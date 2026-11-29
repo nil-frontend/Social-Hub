@@ -1,60 +1,46 @@
-# Social-Hub: Roadmap (V1 Milestone)
+# Social-Hub: Roadmap (Milestone 2 - V2)
 
-## Milestone 1: Multi-Channel YouTube Video Distribution Platform
+## Milestone 2: Multi-Platform Expansion (Meta Suite, AI Engine, Content Calendar, Analytics)
 
 ```mermaid
 flowchart TD
-    P1["Phase 1: Project Scaffolding & Apple Design System (Done)"] --> P2["Phase 2: Supabase Auth & Multi-Account Database Schema (Done)"]
-    P2 --> P3["Phase 3: YouTube OAuth & Channel Connection Engine (Done)"]
-    P3 --> P4["Phase 4: Resumable Video Upload & Streaming Pipeline (Done)"]
-    P4 --> P5["Phase 5: Metadata Editor & Scheduled Publishing Engine (Done)"]
-    P5 --> P6["Phase 6: Multi-Channel Orchestrator & Activity Dashboard (Done)"]
+    M1["Milestone 1: YouTube V1 Core (Shipped v1.0)"] --> P7["Phase 7: Meta Integration Engine (Facebook & Instagram)"]
+    P7 --> P8["Phase 8: AI Content Engine (Gemini 2.0 Integration)"]
+    P8 --> P9["Phase 9: Interactive Content Calendar & Batch Queue"]
+    P9 --> P10["Phase 10: Cross-Platform Analytics Dashboard"]
 ```
 
 ---
 
-### [x] Phase 1: Project Scaffolding & Apple Design System Setup
-- [x] Initialize Next.js 15 (App Router, TypeScript, React 19, Tailwind CSS v3).
-- [x] Configure Apple Design tokens from `DESIGN.md` in Tailwind theme.
-- [x] Scaffold base layout with global navigation, sidebar, and breadcrumbs.
-- [x] Set up environment variable schemas (`.env.example` and validation).
-- [x] Verified zero-error Next.js production build with all routes prerendered.
+### Archive Reference
+- [x] **Milestone 1 (v1.0)**: Shipped 2026-11-29. See [.planning/milestones/v1.0-ROADMAP.md](milestones/v1.0-ROADMAP.md) and [.planning/milestones/v1.0-REQUIREMENTS.md](milestones/v1.0-REQUIREMENTS.md).
 
-### [x] Phase 2: Supabase Auth & Multi-Account Database Schema
-- [x] Initialize Supabase client for Next.js 15 (SSR / async cookie-based session handling).
-- [x] Create and execute PostgreSQL migrations in live Supabase database (`cpoufdzgjpqvxuanbpxj`):
-  - [x] `profiles`, `social_accounts`, `video_drafts`, `publish_tasks` tables.
-  - [x] Row Level Security (RLS) active and confirmed on all 4 tables (`rowsecurity: true`).
-- [x] AES-256-GCM token encryption & decryption utility.
-- [x] Apple-styled Auth UI (`/login`).
-- [x] Next.js session middleware protecting dashboard routes.
+---
 
-### [x] Phase 3: YouTube OAuth & Channel Connection Engine
-- [x] Google OAuth 2.0 flow with CSRF protection and multi-channel selection (`prompt=consent select_account`).
-- [x] Channel profile discovery (`youtube.channels.list`) and token encryption at rest.
-- [x] Automated token refresh rotation engine (`src/lib/youtube/token-manager.ts`).
-- [x] Channel server actions and Apple-styled channel cards on `/channels`.
-- [x] Real-time channel metrics in overview dashboard.
+### [ ] Phase 7: Meta Integration Engine (Facebook Pages & Instagram Reels)
+- [ ] Implement Meta Graph API OAuth 2.0 flow supporting Facebook login and token exchange for long-lived Page and Instagram Business access tokens.
+- [ ] Build Meta Channel Manager on `/channels`: discover and connect Facebook Pages and linked Instagram accounts.
+- [ ] Implement Facebook Video/Reels publishing pipeline via Graph API resumable upload protocol.
+- [ ] Implement Instagram Reels publishing pipeline via Graph API container creation and release endpoints.
+- [ ] Update `UploadWizard` channel selector and multi-platform dispatcher to broadcast to YouTube, Facebook, and Instagram concurrently.
 
-### [x] Phase 4: Resumable Video Upload & Streaming Pipeline
-- [x] Server-side resumable upload session initializer (`/api/youtube/upload/initiate`).
-- [x] Client-side direct-to-Google streaming engine (`ResumableUploader` class).
-- [x] Apple-styled media uploader UI:
-  - [x] `VideoDropzone` component with preview player and memory lifecycle cleanup.
-  - [x] `ThumbnailPicker` component for 16:9 images.
+### [ ] Phase 8: AI Content Engine (Gemini-Powered Metadata & Hashtags)
+- [ ] Integrate Google Gemini API client with API key management and server actions.
+- [ ] Build "Generate with AI" modal and metadata copilot inside `UploadWizard`.
+- [ ] Support viral title generation (3 creative variants: click-worthy, educational, story-driven).
+- [ ] Generate SEO video descriptions with chapters/timestamps and call-to-actions.
+- [ ] Generate platform-specific YouTube tags and Facebook/Instagram hashtags with 1-click apply.
 
-### [x] Phase 5: Metadata Editor & Scheduled Publishing Engine
-- [x] YouTube Category dictionary (`src/lib/youtube/categories.ts`) covering 14 standard categories.
-- [x] Custom thumbnail attachment route (`/api/youtube/thumbnail/set`) calling YouTube `thumbnails.set`, with graceful handling for unverified channels.
-- [x] Rich tag chip editor (`TagInput` component) enforcing 500-char combined limit.
-- [x] Scheduled date & time picker (`SchedulePicker` component) with local timezone formatting and ISO 8601 conversion.
-- [x] Video draft persistence server actions (`saveVideoDraft`, `getVideoDrafts`, `deleteVideoDraft`).
-- [x] Integrated `UploadWizard` with categories, tags, scheduling, and draft saving.
+### [ ] Phase 9: Interactive Content Calendar & Batch Publishing Queue
+- [ ] Build Apple-styled Content Calendar view on `/calendar` (month, week, and day grid).
+- [ ] Render color-coded platform drop cards with scheduled times, thumbnail previews, and channel badges.
+- [ ] Support interactive rescheduling (drag-and-drop or modal time adjustment).
+- [ ] Implement Batch Video Uploader to queue multiple video drafts simultaneously.
+- [ ] Automated staggered scheduling engine (e.g., distribute 5 videos across consecutive days).
 
-### [x] Phase 6: Multi-Channel Orchestrator & Activity Dashboard
-- [x] Multi-Channel selector allowing creators to select multiple destination channels simultaneously.
-- [x] Multi-channel dispatch engine (`dispatchMultiChannelUpload`): initiates parallel resumable streaming sessions directly to Google endpoints.
-- [x] Real-time progress modal (`UploadProgressModal`) tracking per-channel percentage, upload speeds, YouTube watch links, and errors.
-- [x] Publishing history view (`/history`) displaying all past distribution jobs with direct watch links and status badges.
-- [x] Real-time overview metrics and recent activity feed on `/dashboard`.
-- [x] Production build verified with Next.js 15 App Router across all dynamic and static routes.
+### [ ] Phase 10: Cross-Platform Analytics & Intelligence Dashboard
+- [ ] Integrate YouTube Data API v3 Analytics (views, likes, comments, watch time).
+- [ ] Integrate Meta Graph API Insights (Page video views, Instagram Reels plays and engagement).
+- [ ] Build unified Analytics Dashboard on `/analytics` with Apple-styled metric tiles.
+- [ ] Render interactive comparative performance charts (views and engagement by platform over time).
+- [ ] Implement top-performing content leaderboard with best-performing drop time insights.

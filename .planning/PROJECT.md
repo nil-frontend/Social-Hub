@@ -1,15 +1,17 @@
 # Social-Hub: Multi-Account Video Distribution Platform
 
 ## 1. Vision & Overview
-**Social-Hub** is a creator-first distribution platform enabling creators, media teams, and agencies to connect multiple social media accounts (multiple YouTube channels, and in future versions, Facebook pages/groups and Instagram profiles) and distribute video content across selected channels simultaneously from a single unified workspace.
+**Social-Hub** is a creator-first distribution platform enabling creators, media teams, and agencies to connect multiple social media accounts (multiple YouTube channels, Facebook pages/groups, and Instagram profiles) and distribute video content across selected channels simultaneously from a single unified workspace.
 
-For **Version 1 (V1)**, the platform focuses on:
-1. **User Authentication & Workspace Management**: Secure user accounts powered by Supabase Auth.
-2. **Multi-Channel YouTube Connectivity**: Connect and manage multiple distinct YouTube channels (even across different Google accounts or brand channels) with OAuth 2.0 and token auto-refresh.
-3. **High-Performance Video Uploader**: Browser-to-YouTube Resumable Upload pipeline (direct streaming from client to Google API via signed session URLs, eliminating server bandwidth bottlenecks and supporting up to 1GB videos in MP4, MOV, and WebM formats).
-4. **Comprehensive Video Metadata & Scheduling**: Full control over Title, Description, Tags, Privacy status (Public, Unlisted, Private), COPPA ("Made for Kids") compliance, Custom Thumbnail uploads, and Scheduled Release (`publishAt` timestamp).
-5. **Multi-Channel Publishing Orchestrator**: Publish or schedule videos to multiple selected YouTube channels with real-time per-channel progress and direct YouTube video link generation.
-6. **Apple Design System UI**: Built strictly adhering to Apple's Human Interface Guidelines and `DESIGN.md` (SF Pro typography, Action Blue `#0066cc` accents, capsule/pill CTAs, alternating parchment and white surfaces, zero gratuitous shadows/gradients).
+### Current State
+- **Shipped Version**: `v1.0.0` (Milestone 1) — Multi-Channel YouTube Video Distribution Platform.
+- **Active Milestone**: Milestone 2 (V2) — Multi-Platform Expansion (Meta Suite, AI Engine, Content Calendar, Cross-Platform Analytics).
+
+### Version 2 (V2) Core Pillars
+1. **Meta Integration Suite**: Connect Facebook Pages and Instagram Professional/Creator accounts; broadcast videos and Reels across YouTube + Facebook + Instagram simultaneously.
+2. **AI Content Engine**: Powered by Google Gemini 2.0 to auto-generate viral video titles, descriptions, chapters, tags, and platform-specific hashtags.
+3. **Interactive Content Calendar & Batch Queue**: Visual calendar for managing scheduled drops with drag-and-drop rescheduling and batch video queueing.
+4. **Cross-Platform Analytics**: Unified performance intelligence dashboard tracking views, reach, engagement, and top-performing content across connected channels.
 
 ---
 
