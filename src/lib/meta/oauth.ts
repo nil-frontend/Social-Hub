@@ -345,18 +345,152 @@ export async function fetchFacebookPagesOnly(
 
 /**
  * Discovers ONLY verified Instagram Professional / Creator accounts.
+ * Uses a 5-tier discovery pipeline to support direct Instagram logins,
+ * Meta Unified Logins with granular target_ids, and Page-linked accounts.
  */
 export async function fetchInstagramAccountsOnly(
-  userAccessToken: string
+  userAccessToken: string,
+  credentials?: { appId?: string; appSecret?: string }
 ): Promise<InstagramAccountInfo[]> {
-  const { instagramAccounts, pages } = await fetchFacebookPagesAndInstagram(userAccessToken);
+  const instagramAccounts: InstagramAccountInfo[] = [];
 
-  // If accounts were found through Facebook Pages, return them
-  if (instagramAccounts.length > 0) {
-    return instagramAccounts;
+  const creds = credentials || getInstagramCredentials();
+  const appId = creds.appId;
+  const appSecret = creds.appSecret;
+
+  // Tier 1: Inspect token via /debug_token to extract exact target_ids from granular_scopes
+  if (appId && appSecret) {
+    try {
+      const debugUrl = new URL(`${META_GRAPH_BASE_URL}/debug_token`);
+      debugUrl.searchParams.set("input_token", userAccessToken);
+      debugUrl.searchParams.set("access_token", `${appId}|${appSecret}`);
+
+      const debugRes = await fetch(debugUrl.toString(), { method: "GET" });
+      if (debugRes.ok) {
+        const debugJson = await debugRes.json();
+        const data = debugJson.data || {};
+        const granularScopes = data.granular_scopes || [];
+
+        const targetIds = new Set<string>();
+        for (const gs of granularScopes) {
+          if (gs.target_ids && Array.isArray(gs.target_ids)) {
+            for (const tid of gs.target_ids) {
+              targetIds.add(String(tid));
+            }
+          }
+        }
+
+        // Also check if user_id or target_ids at root
+        if (data.target_ids && Array.isArray(data.target_ids)) {
+          for (const tid of data.target_ids) {
+            targetIds.add(String(tid));
+          }
+        }
+
+        // For each target ID, fetch profile details directly
+        for (const tid of targetIds) {
+          try {
+            const igNodeUrl = new URL(`${META_GRAPH_BASE_URL}/${tid}`);
+            igNodeUrl.searchParams.set("fields", "id,username,profile_picture_url,name");
+            igNodeUrl.searchParams.set("access_token", userAccessToken);
+
+            const nodeRes = await fetch(igNodeUrl.toString(), { method: "GET" });
+            if (nodeRes.ok) {
+              const nodeData = await nodeRes.json();
+              if (nodeData.id && (nodeData.username || nodeData.name)) {
+                instagramAccounts.push({
+                  id: nodeData.id,
+                  username: nodeData.username || nodeData.name,
+                  avatarUrl: nodeData.profile_picture_url || null,
+                  linkedPageId: nodeData.id,
+                  accessToken: userAccessToken,
+                });
+              }
+            }
+          } catch (nodeErr) {
+            console.warn(`Error resolving target_id ${tid}:`, nodeErr);
+          }
+        }
+
+        if (instagramAccounts.length > 0) {
+          return instagramAccounts;
+        }
+      }
+    } catch (debugErr) {
+      console.warn("debug_token resolution failed:", debugErr);
+    }
   }
 
-  // Fallback 1: Query Business Portfolios for directly attached Instagram accounts
+  // Tier 2: Direct Instagram User Endpoint (graph.instagram.com/v21.0/me)
+  try {
+    const igDirectUrl = new URL("https://graph.instagram.com/v21.0/me");
+    igDirectUrl.searchParams.set("fields", "id,username,account_type,profile_picture_url");
+    igDirectUrl.searchParams.set("access_token", userAccessToken);
+
+    const igDirectRes = await fetch(igDirectUrl.toString(), { method: "GET" });
+    if (igDirectRes.ok) {
+      const igUser = await igDirectRes.json();
+      if (igUser.id && igUser.username) {
+        instagramAccounts.push({
+          id: igUser.id,
+          username: igUser.username,
+          avatarUrl: igUser.profile_picture_url || null,
+          linkedPageId: igUser.id,
+          accessToken: userAccessToken,
+        });
+        return instagramAccounts;
+      }
+    }
+  } catch (err) {
+    console.warn("Direct graph.instagram.com/me lookup failed:", err);
+  }
+
+  // Tier 3: Check Facebook Pages with linked Instagram business account (/me/accounts)
+  try {
+    const { pages, instagramAccounts: pageIgAccounts } = await fetchFacebookPagesAndInstagram(userAccessToken);
+    if (pageIgAccounts.length > 0) {
+      return pageIgAccounts;
+    }
+  } catch (err) {
+    console.warn("Facebook Pages Instagram lookup failed:", err);
+  }
+
+  // Tier 4: Fallback to Graph API /me?fields=instagram_business_accounts,instagram_accounts
+  try {
+    const meUrl = new URL(`${META_GRAPH_BASE_URL}/me`);
+    meUrl.searchParams.set(
+      "fields",
+      "id,name,instagram_business_accounts{id,username,profile_picture_url},instagram_accounts{id,username,profile_picture_url}"
+    );
+    meUrl.searchParams.set("access_token", userAccessToken);
+
+    const meRes = await fetch(meUrl.toString(), { method: "GET" });
+    if (meRes.ok) {
+      const meJson = await meRes.json();
+      const accountsList = [
+        ...(meJson.instagram_business_accounts?.data || []),
+        ...(meJson.instagram_accounts?.data || []),
+      ];
+      for (const ig of accountsList) {
+        if (ig.id && ig.username && !instagramAccounts.some((a) => a.id === ig.id)) {
+          instagramAccounts.push({
+            id: ig.id,
+            username: ig.username,
+            avatarUrl: ig.profile_picture_url || null,
+            linkedPageId: meJson.id,
+            accessToken: userAccessToken,
+          });
+        }
+      }
+      if (instagramAccounts.length > 0) {
+        return instagramAccounts;
+      }
+    }
+  } catch (err) {
+    console.warn("/me fallback failed:", err);
+  }
+
+  // Tier 5: Fallback to Meta Business Portfolio /me/businesses
   try {
     const bizUrl = new URL(`${META_GRAPH_BASE_URL}/me/businesses`);
     bizUrl.searchParams.set("fields", "id,name,instagram_accounts{id,username,profile_picture_url}");
@@ -369,46 +503,21 @@ export async function fetchInstagramAccountsOnly(
       for (const b of businesses) {
         if (b.instagram_accounts?.data) {
           for (const ig of b.instagram_accounts.data) {
-            instagramAccounts.push({
-              id: ig.id,
-              username: ig.username,
-              avatarUrl: ig.profile_picture_url || null,
-              linkedPageId: pages[0]?.id || b.id,
-              accessToken: pages[0]?.accessToken || userAccessToken,
-            });
+            if (ig.id && ig.username && !instagramAccounts.some((a) => a.id === ig.id)) {
+              instagramAccounts.push({
+                id: ig.id,
+                username: ig.username,
+                avatarUrl: ig.profile_picture_url || null,
+                linkedPageId: b.id,
+                accessToken: userAccessToken,
+              });
+            }
           }
         }
       }
     }
   } catch (err) {
-    console.warn("Could not fetch Instagram accounts from businesses fallback:", err);
-  }
-
-  // Fallback 2: Check if /me?fields=instagram_accounts returns anything
-  if (instagramAccounts.length === 0) {
-    try {
-      const meUrl = new URL(`${META_GRAPH_BASE_URL}/me`);
-      meUrl.searchParams.set("fields", "id,name,instagram_accounts{id,username,profile_picture_url}");
-      meUrl.searchParams.set("access_token", userAccessToken);
-
-      const meRes = await fetch(meUrl.toString(), { method: "GET" });
-      if (meRes.ok) {
-        const meJson = await meRes.json();
-        if (meJson.instagram_accounts?.data) {
-          for (const ig of meJson.instagram_accounts.data) {
-            instagramAccounts.push({
-              id: ig.id,
-              username: ig.username,
-              avatarUrl: ig.profile_picture_url || null,
-              linkedPageId: pages[0]?.id || meJson.id,
-              accessToken: pages[0]?.accessToken || userAccessToken,
-            });
-          }
-        }
-      }
-    } catch (err) {
-      console.warn("Could not fetch Instagram accounts from /me fallback:", err);
-    }
+    console.warn("Businesses fallback failed:", err);
   }
 
   return instagramAccounts;

@@ -66,7 +66,7 @@ export async function GET(request: NextRequest) {
     const longLived = await exchangeForLongLivedUserToken(shortLived.access_token, creds);
 
     // 3. Discover only verified Instagram Professional / Creator accounts
-    const instagramAccounts = await fetchInstagramAccountsOnly(longLived.access_token);
+    const instagramAccounts = await fetchInstagramAccountsOnly(longLived.access_token, creds);
 
     if (instagramAccounts.length === 0) {
       channelsUrl.searchParams.set(
