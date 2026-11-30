@@ -92,18 +92,18 @@ function LoginForm() {
         </p>
       </div>
 
-      {/* Apple Style Segmented Tab Toggle */}
-      <div className="flex bg-apple-pearl p-1 rounded-apple-pill border border-apple-hairline mb-6">
+      {/* Minimalist Segmented Tab Toggle */}
+      <div className="flex bg-neutral-100 p-1 rounded-[6px] border border-neutral-200 mb-5">
         <button
           type="button"
           onClick={() => {
             setMode("signin");
             setGoogleError(null);
           }}
-          className={`flex-1 py-1.5 text-[13px] font-medium rounded-apple-pill transition-all ${
+          className={`flex-1 py-1.5 text-[13px] font-medium rounded-[4px] transition-colors cursor-pointer ${
             mode === "signin"
-              ? "bg-apple-canvas text-apple-ink shadow-apple-soft"
-              : "text-apple-ink-muted hover:text-apple-ink"
+              ? "bg-white text-neutral-900 shadow-apple-soft"
+              : "text-neutral-500 hover:text-neutral-900"
           }`}
         >
           Sign In
@@ -114,10 +114,10 @@ function LoginForm() {
             setMode("signup");
             setGoogleError(null);
           }}
-          className={`flex-1 py-1.5 text-[13px] font-medium rounded-apple-pill transition-all ${
+          className={`flex-1 py-1.5 text-[13px] font-medium rounded-[4px] transition-colors cursor-pointer ${
             mode === "signup"
-              ? "bg-apple-canvas text-apple-ink shadow-apple-soft"
-              : "text-apple-ink-muted hover:text-apple-ink"
+              ? "bg-white text-neutral-900 shadow-apple-soft"
+              : "text-neutral-500 hover:text-neutral-900"
           }`}
         >
           Create Account
@@ -125,14 +125,14 @@ function LoginForm() {
       </div>
 
       {/* Auth Form Card */}
-      <AppleCard variant="canvas" className="p-8 shadow-apple-soft">
-        <div className="space-y-5">
+      <AppleCard variant="canvas" className="p-6 shadow-apple-soft">
+        <div className="space-y-4">
           {/* Google Sign In Button */}
           <button
             type="button"
             onClick={handleGoogleSignIn}
             disabled={googleLoading || isPending}
-            className="w-full h-11 px-4 rounded-apple-pill bg-white hover:bg-neutral-50 active:scale-[0.98] border border-apple-smoke text-apple-ink shadow-sm flex items-center justify-center gap-3 text-[14px] font-medium transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+            className="w-full h-10 px-4 rounded-[4px] bg-white hover:bg-neutral-50 border border-neutral-200 hover:border-neutral-300 text-neutral-900 flex items-center justify-center gap-2.5 text-[13.5px] font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
           >
             {googleLoading ? (
               <Loader2 className="w-4 h-4 animate-spin text-apple-blue" />

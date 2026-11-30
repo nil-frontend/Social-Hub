@@ -1,34 +1,24 @@
-import { SubNavFrosted } from "@/components/layout/sub-nav-frosted";
-import { DashboardLayout } from "@/components/layout/dashboard-layout";
+import { AppShell } from "@/components/layout/app-shell";
 import { AppleCard } from "@/components/ui/apple/card";
 
 export default function UploadLoading() {
   return (
-    <>
-      <SubNavFrosted title="Distribute Video" subtitle="Multi-Channel Publisher" />
-      <DashboardLayout>
-        <div className="max-w-4xl mx-auto space-y-8">
-          {/* Stepper Skeleton */}
-          <div className="flex justify-between max-w-xl mx-auto">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-full bg-apple-pearl animate-pulse" />
-                <div className="h-3 w-16 bg-apple-pearl rounded-full animate-pulse hidden sm:block" />
-              </div>
-            ))}
-          </div>
-
-          {/* Wizard Card Skeleton */}
-          <AppleCard variant="canvas" className="p-8 space-y-6">
-            <div className="h-6 w-48 bg-apple-pearl rounded-md animate-pulse" />
-            <div className="h-4 w-72 bg-apple-pearl rounded-full animate-pulse" />
-            <div className="h-64 w-full bg-apple-pearl/60 rounded-3xl animate-pulse border border-apple-hairline" />
-            <div className="flex justify-end gap-3 pt-4">
-              <div className="h-10 w-28 bg-apple-pearl rounded-apple-pill animate-pulse" />
-            </div>
+    <AppShell title="Distribute Video" subtitle="Multi-Channel Publisher & Batch Queue">
+      <div className="space-y-6">
+        <div className="h-9 w-64 bg-neutral-100 rounded-[6px] animate-pulse" />
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <AppleCard variant="canvas" className="lg:col-span-2 p-6 space-y-4">
+            <div className="h-5 w-44 bg-neutral-100 rounded-[4px] animate-pulse" />
+            <div className="h-52 w-full bg-neutral-50 rounded-[8px] animate-pulse border border-neutral-200" />
+            <div className="h-10 w-full bg-neutral-100 rounded-[4px] animate-pulse" />
+          </AppleCard>
+          <AppleCard variant="canvas" className="p-6 space-y-3">
+            <div className="h-5 w-32 bg-neutral-100 rounded-[4px] animate-pulse" />
+            <div className="h-12 w-full bg-neutral-100 rounded-[4px] animate-pulse" />
+            <div className="h-10 w-full bg-neutral-100 rounded-[4px] animate-pulse" />
           </AppleCard>
         </div>
-      </DashboardLayout>
-    </>
+      </div>
+    </AppShell>
   );
 }

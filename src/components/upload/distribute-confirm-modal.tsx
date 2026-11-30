@@ -86,19 +86,19 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
     : "Unknown size";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-950/45">
       <div
-        className="w-full max-w-xl bg-apple-canvas rounded-3xl border border-apple-smoke/70 shadow-2xl overflow-hidden flex flex-col max-h-[90vh] animate-in zoom-in-95 duration-200"
+        className="w-full max-w-xl bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden flex flex-col max-h-[90vh]"
         role="dialog"
         aria-modal="true"
       >
         {/* Modal Header */}
-        <div className="px-6 py-5 border-b border-apple-hairline flex items-center justify-between bg-apple-parchment/40">
+        <div className="px-5 py-4 border-b border-neutral-200 flex items-center justify-between bg-neutral-50">
           <div>
-            <h3 className="text-lg font-semibold tracking-tight text-apple-ink">
+            <h3 className="text-[15px] font-semibold text-neutral-900">
               Confirm Video Distribution
             </h3>
-            <p className="text-[13px] text-apple-ink-muted">
+            <p className="text-xs text-neutral-500">
               Review details and select destination channels before publishing.
             </p>
           </div>
@@ -106,16 +106,16 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isDispatching}
-            className="w-8 h-8 rounded-full bg-apple-smoke/30 hover:bg-apple-smoke/60 flex items-center justify-center text-apple-ink transition-colors cursor-pointer"
+            className="w-7 h-7 rounded-[4px] bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center text-neutral-600 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="px-6 py-5 overflow-y-auto space-y-6 text-sm">
+        <div className="px-5 py-4 overflow-y-auto space-y-5 text-sm">
           {/* Video Overview Tile */}
-          <div className="p-4 rounded-2xl bg-apple-parchment/70 border border-apple-hairline flex gap-4 items-start">
+          <div className="p-3.5 rounded-[6px] bg-neutral-50 border border-neutral-200 flex gap-3.5 items-start">
             {thumbnailPreview ? (
               <img
                 src={thumbnailPreview}

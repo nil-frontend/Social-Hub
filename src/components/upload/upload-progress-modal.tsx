@@ -45,10 +45,10 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
   const failureCount = channelList.filter((c) => c.status === "failed").length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-950/45">
       <AppleCard
         variant="canvas"
-        className="w-full max-w-xl p-8 shadow-apple-product space-y-6 max-h-[90vh] flex flex-col"
+        className="w-full max-w-xl p-6 rounded-[8px] shadow-apple-product space-y-5 max-h-[90vh] flex flex-col"
       >
         {/* Modal Header */}
         <div className="space-y-1 text-center sm:text-left">
@@ -157,7 +157,7 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
                         href={channel.videoUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs bg-emerald-50 text-emerald-700 border border-emerald-200/60 hover:bg-emerald-100 px-2.5 py-1 rounded-apple-pill font-medium transition-colors"
+                        className="inline-flex items-center gap-1 text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 px-2.5 py-1 rounded-[4px] font-medium transition-colors"
                       >
                         <span>{isFacebook ? "View on FB" : isInstagram ? "View Reel" : "Watch"}</span>
                         <ExternalLink className="w-3 h-3" />
@@ -177,15 +177,15 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
                   </div>
                 </div>
 
-                {/* Animated Action Blue Progress Bar */}
-                <div className="w-full bg-apple-divider-soft h-1.5 rounded-full overflow-hidden">
+                {/* Sharp 2px Progress Bar */}
+                <div className="w-full bg-neutral-100 h-1.5 rounded-[2px] overflow-hidden">
                   <div
-                    className={`h-full transition-all duration-300 rounded-full ${
+                    className={`h-full transition-all duration-300 rounded-[2px] ${
                       isFailed
                         ? "bg-rose-500"
                         : isSuccess
                         ? "bg-emerald-500"
-                        : "bg-apple-blue"
+                        : "bg-neutral-900"
                     }`}
                     style={{
                       width: isSuccess ? "100%" : `${channel.percentage}%`,

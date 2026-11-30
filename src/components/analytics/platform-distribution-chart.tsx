@@ -39,7 +39,7 @@ export const PlatformDistributionChart: React.FC<PlatformDistributionProps> = ({
       </div>
 
       {/* Proportional Stacked Bar */}
-      <div className="h-3 w-full rounded-full overflow-hidden flex bg-apple-parchment border border-apple-hairline">
+      <div className="h-2.5 w-full rounded-[2px] overflow-hidden flex bg-neutral-100 border border-neutral-200">
         <div
           style={{ width: `${totalViews > 0 ? ytShare : 33.3}%` }}
           className="bg-red-500 transition-all duration-500"

@@ -22,25 +22,25 @@ export const AppleButton = React.forwardRef<HTMLButtonElement, AppleButtonProps>
     ref
   ) => {
     const baseStyles =
-      "inline-flex items-center justify-center font-normal transition-all duration-150 select-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:scale-[0.96]";
+      "inline-flex items-center justify-center font-medium transition-colors duration-150 select-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:translate-y-[0.5px] rounded-[4px]";
 
     const sizeStyles = {
-      sm: "h-8 px-3.5 text-[13px] rounded-apple-pill gap-1.5",
-      md: "h-10 px-5 text-[15px] rounded-apple-pill gap-2",
-      lg: "h-12 px-7 text-[17px] rounded-apple-pill gap-2.5",
+      sm: "h-8 px-3 text-[12px] gap-1.5",
+      md: "h-9 px-3.5 text-[13px] gap-1.5",
+      lg: "h-10 px-4 text-[14px] gap-2",
     };
 
     const variantStyles = {
       primary:
-        "bg-apple-blue text-white hover:bg-apple-blue-focus active:bg-apple-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-apple-blue-focus shadow-sm",
+        "bg-neutral-900 text-white hover:bg-neutral-800 border border-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neutral-900 shadow-apple-soft",
       secondary:
-        "bg-apple-canvas text-apple-blue border border-apple-blue/20 hover:border-apple-blue hover:bg-apple-pearl active:bg-apple-canvas",
+        "bg-white text-neutral-800 border border-neutral-200 hover:bg-neutral-50 hover:border-neutral-300",
       "utility-dark":
-        "bg-apple-ink text-white hover:bg-[#2c2c2e] rounded-apple-sm text-[14px] h-9 px-4",
+        "bg-neutral-900 text-white hover:bg-neutral-800 border border-neutral-900",
       ghost:
-        "bg-transparent text-apple-ink hover:bg-black/5 active:bg-black/10 rounded-apple-md",
+        "bg-transparent text-neutral-700 hover:bg-neutral-100 hover:text-neutral-900",
       danger:
-        "bg-rose-600 text-white hover:bg-rose-700 active:bg-rose-800 rounded-apple-pill",
+        "bg-rose-600 text-white hover:bg-rose-700 border border-rose-600",
     };
 
     return (
@@ -51,9 +51,9 @@ export const AppleButton = React.forwardRef<HTMLButtonElement, AppleButtonProps>
         {...props}
       >
         {isLoading ? (
-          <span className="flex items-center gap-2">
+          <span className="flex items-center gap-1.5">
             <svg
-              className="animate-spin h-4 w-4"
+              className="animate-spin h-3.5 w-3.5"
               xmlns="http://www.w3.org/2000/svg"
               fill="none"
               viewBox="0 0 24 24"
@@ -83,3 +83,4 @@ export const AppleButton = React.forwardRef<HTMLButtonElement, AppleButtonProps>
 );
 
 AppleButton.displayName = "AppleButton";
+export const Button = AppleButton;

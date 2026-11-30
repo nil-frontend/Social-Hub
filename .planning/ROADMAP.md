@@ -32,13 +32,13 @@ flowchart TD
 - [x] Add daily `pg_cron` orphan storage cleanup (>7 days) and `Retry` action for failed storage-backed tasks.
 - [x] Implement Hybrid Calendar Sync in `/calendar`: sync reschedule/cancel actions with YouTube API, Facebook Graph API, and queued Storage/DB tasks.
 
-### [ ] Phase 13: Anti-Slop Design System, Unified AppShell, Toasts & `cmdk`
-- [ ] Install `react-hot-toast` and `cmdk`.
-- [ ] Enforce `antislop` rules in `tailwind.config.ts` and `globals.css`: max `8px` radius (`2px`/`4px`/`6px`/`8px`), hairline borders, `tabular-nums`, zero pills/blur/gradients.
-- [ ] Build `AppShell` replacing dual `GlobalNav` + `DashboardLayout`: collapsible left sidebar (`224px` / `56px` with `[` shortcut + tooltips), minimal `48px` sticky top bar, `⌘K` Command Palette (`cmdk`), and `react-hot-toast` Toaster (`6px` radius).
-- [ ] Build clean core UI primitives (`Button`, `Card`, `Badge`, `AlertBanner`, `Modal`, `Tooltip`).
+### [x] Phase 13: Anti-Slop Design System, Unified AppShell, Toasts & `cmdk`
+- [x] Install `react-hot-toast` and `cmdk`.
+- [x] Enforce `antislop` rules in `tailwind.config.ts` and `globals.css`: max `8px` radius (`2px`/`4px`/`6px`/`8px`), hairline borders, `tabular-nums`, zero pills/blur/gradients.
+- [x] Build `AppShell` replacing dual `GlobalNav` + `DashboardLayout`: collapsible left sidebar (`224px` / `56px` with `[` shortcut + tooltips), minimal `48px` sticky top bar, `⌘K` Command Palette (`cmdk`), and `react-hot-toast` Toaster (`6px` radius).
+- [x] Build clean core UI primitives (`Button`, `Card`, `Badge`, `AlertBanner`, `Input`, `Textarea`).
 
-### [ ] Phase 14: Page-by-Page Minimalist UI/UX Reconstruction
-- [ ] Refactor `/dashboard`, `/channels`, `/upload` (`UploadWizard`, `BatchUploadWizard`, `SchedulePicker`), `/calendar`, `/analytics`, `/history`, `/login`, and `/` onto the new sharp UI layer.
-- [ ] Wire `react-hot-toast` feedback and compact inline platform constraint warnings across all user workflows.
-- [ ] Run full verification (`tsc --noEmit`, `npm run build`, and `antislop` compliance audit across all components).
+### [x] Phase 14: Page-by-Page Minimalist UI/UX Reconstruction
+- [x] Refactor `/dashboard`, `/channels`, `/upload` (`UploadWizard`, `BatchUploadWizard`, `SchedulePicker`), `/calendar`, `/analytics`, `/history`, `/login`, and `/` onto the new sharp UI layer.
+- [x] Wire `react-hot-toast` feedback and compact inline platform constraint warnings across all user workflows.
+- [x] Run full verification (`tsc --noEmit`, `npm run build`, and `antislop` compliance audit across all components).

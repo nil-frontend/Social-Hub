@@ -3,8 +3,8 @@
 ## Current Status
 - **Milestone 1 (v1.0)**: Shipped & Archived (`2026-11-29`)
 - **Milestone 2 (v2.0)**: Shipped & Archived (`2026-11-30`)
-- **Active Milestone**: Milestone 3 (V3 — Crash Protection, Instagram Background Scheduler & Anti-Slop UI/UX)
-- **Active Phase**: Phase 13 — Anti-Slop Design System, Unified AppShell, Toasts & `cmdk` (Phase 12 complete)
+- **Active Milestone**: Milestone 3 (V3 — Shipped & Verified)
+- **Active Phase**: Milestone 3 Complete (Phases 11–14)
 
 ---
 
@@ -20,8 +20,8 @@
 ## Milestone 3 Phased Plan
 - [x] **Phase 11**: Crash Protection, Zod Validation & Safety Guards
 - [x] **Phase 12**: Instagram Background Scheduler & Hybrid Calendar Sync
-- [ ] **Phase 13**: Anti-Slop Design System, Unified AppShell, Toasts & `cmdk`
-- [ ] **Phase 14**: Page-by-Page Minimalist UI/UX Reconstruction
+- [x] **Phase 13**: Anti-Slop Design System, Unified AppShell, Toasts & `cmdk`
+- [x] **Phase 14**: Page-by-Page Minimalist UI/UX Reconstruction
 
 ---
 

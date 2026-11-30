@@ -127,47 +127,47 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
   const totalTagChars = activeTags.join(", ").length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-8 animate-in fade-in duration-200">
-      {/* Frosted Backdrop */}
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-8">
+      {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-md transition-opacity"
+        className="fixed inset-0 bg-neutral-950/45 transition-opacity"
         onClick={onClose}
       />
 
       {/* Modal Surface */}
-      <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col bg-apple-canvas rounded-apple-xl border border-apple-hairline shadow-apple-card z-10 overflow-hidden">
+      <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col bg-white rounded-[8px] border border-neutral-200 shadow-apple-product z-10 overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4.5 border-b border-apple-hairline bg-apple-canvas/90 backdrop-blur-sm flex items-center justify-between shrink-0">
+        <div className="px-5 py-4 border-b border-neutral-200 bg-white flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-purple-50 border border-purple-200/60 flex items-center justify-center shadow-xs">
-              <Sparkles className="w-5 h-5 text-purple-600" />
+            <div className="w-8 h-8 rounded-[6px] bg-purple-50 border border-purple-200 flex items-center justify-center">
+              <Sparkles className="w-4 h-4 text-purple-600" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-[16px] font-semibold text-apple-ink tracking-tight">
+                <h2 className="text-[15px] font-semibold text-neutral-900 tracking-tight">
                   AI Content Engine
                 </h2>
                 <AppleBadge variant="neutral" className="text-[10px] uppercase font-mono">
                   Gemini 2.0 Flash
                 </AppleBadge>
               </div>
-              <p className="text-[12px] text-apple-ink-muted">
+              <p className="text-[12px] text-neutral-500">
                 Auto-generate viral titles, SEO description with chapters, search tags & platform hashtags.
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-apple-ink-muted hover:text-apple-ink hover:bg-apple-parchment transition-colors"
+            className="w-7 h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Modal Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Input & Tone Controls */}
-          <div className="space-y-4 p-5 rounded-2xl bg-apple-parchment/60 border border-apple-hairline">
+          <div className="space-y-4 p-4 rounded-[6px] bg-neutral-50 border border-neutral-200">
             <div className="space-y-1.5">
               <label className="text-xs font-medium text-apple-ink flex items-center justify-between">
                 <span>Video Topic, Context, or Draft Hook</span>

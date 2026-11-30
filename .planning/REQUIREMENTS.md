@@ -23,17 +23,17 @@
 - [x] **SCHED-05**: Hybrid Calendar Sync — rescheduling or canceling drops in `/calendar` calls YouTube `videos.update`/`delete`, Facebook `POST`/`DELETE /{video_id}`, or updates/cancels queued `publish_tasks` & deletes queued Storage objects.
 
 ## 3. Anti-Slop Design System, App Shell & Notifications (UI)
-- [ ] **UI-01**: Refactor `tailwind.config.ts` and global CSS tokens under `antislop` discipline: strict border radius ceiling `<= 8px` (`2px`, `4px`, `6px`, max `8px`), `1px` hairline borders, `tabular-nums`, zero pill buttons/blur/gratuitous gradients.
-- [ ] **UI-02**: Replace competing `GlobalNav` + `DashboardLayout` with unified `AppShell`: collapsible left sidebar (`224px` expanded / `56px` collapsed with `[` shortcut + tooltips) + `48px` sticky top bar (breadcrumb, `⌘K` trigger, max 1 primary CTA).
-- [ ] **UI-03**: Integrate `react-hot-toast` with sharp `6px` radius styling, `1px` border, and semantic icons (`emerald` success, `amber` warning, `rose` error) across all client mutations.
-- [ ] **UI-04**: Integrate `cmdk` (`⌘K` Command Palette) for instant keyboard jump to pages, actions, and channels.
-- [ ] **UI-05**: Rebuild core sharp primitives (`Button`, `Card`, `Badge`, `AlertBanner`, `Modal`, `Tooltip`) replacing bubbly `apple/*` styles.
+- [x] **UI-01**: Refactor `tailwind.config.ts` and global CSS tokens under `antislop` discipline: strict border radius ceiling `<= 8px` (`2px`, `4px`, `6px`, max `8px`), `1px` hairline borders, `tabular-nums`, zero pill buttons/blur/gratuitous gradients.
+- [x] **UI-02**: Replace competing `GlobalNav` + `DashboardLayout` with unified `AppShell`: collapsible left sidebar (`224px` expanded / `56px` collapsed with `[` shortcut + tooltips) + `48px` sticky top bar (breadcrumb, `⌘K` trigger, max 1 primary CTA).
+- [x] **UI-03**: Integrate `react-hot-toast` with sharp `6px` radius styling, `1px` border, and semantic icons (`emerald` success, `amber` warning, `rose` error) across all client mutations.
+- [x] **UI-04**: Integrate `cmdk` (`⌘K` Command Palette) for instant keyboard jump to pages, actions, and channels.
+- [x] **UI-05**: Rebuild core sharp primitives (`Button`, `Card`, `Badge`, `AlertBanner`, `Input`, `Textarea`) replacing bubbly `apple/*` styles.
 
 ## 4. Full Page UI/UX Reconstruction (RECON)
-- [ ] **RECON-01**: Reconstruct `/dashboard` (compact KPI strip with `tabular-nums`, upcoming queue table, token health alerts).
-- [ ] **RECON-02**: Reconstruct `/channels` (crisp connection cards, semantic status badges, token health warning + reconnect triggers).
-- [ ] **RECON-03**: Reconstruct `/upload` (`UploadWizard`, `BatchUploadWizard`, `SchedulePicker` with inline platform constraint warnings & `react-hot-toast` feedback).
-- [ ] **RECON-04**: Reconstruct `/calendar` (clean `6px` grid, `4px` status tags, sharp reschedule/cancel modal synced with external APIs).
-- [ ] **RECON-05**: Reconstruct `/analytics` (high-density metric cards, crisp comparative charts, leaderboard).
-- [ ] **RECON-06**: Reconstruct `/history` (clean distribution log table with status badges, external links, and Retry actions).
-- [ ] **RECON-07**: Reconstruct `/login` & landing `/` with matching sharp minimalist aesthetic (`<= 8px` radius).
+- [x] **RECON-01**: Reconstruct `/dashboard` (compact KPI strip with `tabular-nums`, upcoming queue table, token health alerts).
+- [x] **RECON-02**: Reconstruct `/channels` (crisp connection cards, semantic status badges, token health warning + reconnect triggers).
+- [x] **RECON-03**: Reconstruct `/upload` (`UploadWizard`, `BatchUploadWizard`, `SchedulePicker` with inline platform constraint warnings & `react-hot-toast` feedback).
+- [x] **RECON-04**: Reconstruct `/calendar` (clean `6px` grid, `4px` status tags, sharp reschedule/cancel modal synced with external APIs).
+- [x] **RECON-05**: Reconstruct `/analytics` (high-density metric cards, crisp comparative charts, leaderboard).
+- [x] **RECON-06**: Reconstruct `/history` (clean distribution log table with status badges, external links, and Retry actions).
+- [x] **RECON-07**: Reconstruct `/login` & landing `/` with matching sharp minimalist aesthetic (`<= 8px` radius).

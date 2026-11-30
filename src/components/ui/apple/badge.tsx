@@ -14,24 +14,24 @@ export const AppleBadge: React.FC<AppleBadgeProps> = ({
   ...props
 }) => {
   const sizeStyles = {
-    sm: "px-2 py-0.5 text-[11px]",
-    md: "px-2.5 py-1 text-[12px]",
+    sm: "px-1.5 py-0.5 text-[11px]",
+    md: "px-2 py-0.5 text-[12px]",
   };
 
   const variantStyles = {
-    youtube: "bg-red-50 text-red-700 border border-red-200/60 font-medium",
-    facebook: "bg-blue-50 text-blue-700 border border-blue-200/60 font-medium",
-    instagram: "bg-pink-50 text-pink-700 border border-pink-200/60 font-medium",
-    neutral: "bg-apple-parchment text-apple-ink-subtle border border-apple-hairline",
-    success: "bg-emerald-50 text-emerald-700 border border-emerald-200/60 font-medium",
-    warning: "bg-amber-50 text-amber-700 border border-amber-200/60 font-medium",
-    error: "bg-rose-50 text-rose-700 border border-rose-200/60 font-medium",
+    youtube: "bg-red-50 text-red-700 border border-red-200/80 font-medium",
+    facebook: "bg-blue-50 text-blue-700 border border-blue-200/80 font-medium",
+    instagram: "bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200/80 font-medium",
+    neutral: "bg-neutral-100 text-neutral-700 border border-neutral-200 font-medium",
+    success: "bg-emerald-50 text-emerald-700 border border-emerald-200/80 font-medium",
+    warning: "bg-amber-50 text-amber-800 border border-amber-200/80 font-medium",
+    error: "bg-rose-50 text-rose-700 border border-rose-200/80 font-medium",
   };
 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full select-none",
+        "inline-flex items-center gap-1 rounded-[4px] select-none tabular-nums",
         sizeStyles[size],
         variantStyles[variant],
         className
@@ -42,3 +42,5 @@ export const AppleBadge: React.FC<AppleBadgeProps> = ({
     </span>
   );
 };
+
+export const Badge = AppleBadge;

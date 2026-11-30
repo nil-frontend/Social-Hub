@@ -17,37 +17,28 @@ export const GlobalNav = async () => {
     "Creator";
 
   return (
-    <header className="sticky top-0 z-50 h-[44px] bg-apple-black text-white/90 backdrop-blur-md px-6 flex items-center justify-between border-b border-white/10 text-[12px] tracking-tight">
+    <header className="sticky top-0 z-50 h-[48px] bg-[#0a0a0a] text-white/90 px-6 flex items-center justify-between border-b border-white/10 text-[12px] tracking-tight">
       <div className="max-w-7xl mx-auto w-full flex items-center justify-between">
         <Link href="/" prefetch={true} className="flex items-center gap-2 hover:opacity-90 transition-opacity">
-          <BrandIcon size={22} />
+          <BrandIcon size={20} />
           <span className="font-semibold tracking-tight text-[13.5px] text-white">Social-Hub</span>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-8 text-[12px] text-white/70">
+        <nav className="hidden md:flex items-center gap-6 text-[12px] text-white/70">
           <Link href="/dashboard" prefetch={true} className="hover:text-white transition-colors">
-            Dashboard
+            Workspace
           </Link>
-          <Link href="/channels" prefetch={true} className="hover:text-white transition-colors">
-            Channels
+          <Link href="/privacy" prefetch={true} className="hover:text-white transition-colors">
+            Privacy
           </Link>
-          <Link href="/upload" prefetch={true} className="hover:text-white transition-colors">
-            Distribute Video
-          </Link>
-          <Link href="/calendar" prefetch={true} className="hover:text-white transition-colors">
-            Calendar
-          </Link>
-          <Link href="/analytics" prefetch={true} className="hover:text-white transition-colors">
-            Analytics
-          </Link>
-          <Link href="/history" prefetch={true} className="hover:text-white transition-colors">
-            Publish History
+          <Link href="/terms" prefetch={true} className="hover:text-white transition-colors">
+            Terms
           </Link>
         </nav>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5">
           {user ? (
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-2">
               <UserNavDropdown
                 email={user.email || ""}
                 displayName={displayName}
@@ -56,7 +47,7 @@ export const GlobalNav = async () => {
               <form action={signOut} className="hidden sm:block">
                 <button
                   type="submit"
-                  className="flex items-center gap-1.5 text-[11px] bg-white/10 hover:bg-white/20 active:scale-95 text-white/90 hover:text-white px-2.5 py-1 rounded-apple-pill transition-all cursor-pointer"
+                  className="flex items-center gap-1.5 text-[11.5px] bg-white/10 hover:bg-white/20 text-white/90 hover:text-white px-2.5 py-1 rounded-[4px] transition-colors cursor-pointer"
                   title="Sign Out"
                 >
                   <LogOut className="w-3 h-3" />
@@ -68,7 +59,7 @@ export const GlobalNav = async () => {
             <Link
               href="/login"
               prefetch={true}
-              className="text-[12px] bg-apple-blue hover:bg-apple-blue-focus active:scale-95 text-white px-4 py-1 rounded-apple-pill font-medium transition-all shadow-sm"
+              className="text-[12px] bg-white hover:bg-neutral-200 text-neutral-900 px-3 py-1 rounded-[4px] font-medium transition-colors"
             >
               Sign In
             </Link>

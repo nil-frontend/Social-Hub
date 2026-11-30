@@ -41,20 +41,20 @@ export const MetricSummaryCard: React.FC<MetricSummaryCardProps> = ({
         <span className="text-xs font-semibold text-apple-ink-muted uppercase tracking-wider">
           {title}
         </span>
-        <div className="w-8 h-8 rounded-xl bg-apple-parchment border border-apple-hairline flex items-center justify-center text-apple-ink">
+        <div className="w-8 h-8 rounded-[4px] bg-neutral-50 border border-neutral-200 flex items-center justify-center text-neutral-700">
           {icon}
         </div>
       </div>
 
       <div className="space-y-1">
         <div className="flex items-baseline gap-2.5">
-          <span className="text-2xl sm:text-3xl font-bold tracking-tight text-apple-ink">
+          <span className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900 tabular-nums">
             {formattedValue}
           </span>
 
           {trend !== undefined && (
             <span
-              className={`inline-flex items-center gap-0.5 text-xs font-semibold px-2 py-0.5 rounded-full ${
+              className={`inline-flex items-center gap-0.5 text-xs font-semibold px-1.5 py-0.5 rounded-[4px] tabular-nums ${
                 isPositive
                   ? "bg-emerald-50 text-emerald-700"
                   : "bg-rose-50 text-rose-700"

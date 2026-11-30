@@ -54,7 +54,7 @@ export const ReleaseSlotInsights: React.FC<ReleaseSlotInsightsProps> = ({ slots 
                   <span>{slot.day}</span>
                 </span>
                 {slot.recommended && (
-                  <span className="text-[10px] uppercase font-bold text-purple-700 bg-purple-100/80 px-2 py-0.5 rounded-full flex items-center gap-1">
+                  <span className="text-[10px] uppercase font-bold text-purple-700 bg-purple-100/80 px-1.5 py-0.5 rounded-[4px] flex items-center gap-1">
                     <Zap className="w-2.5 h-2.5 fill-purple-700" />
                     <span>Peak Slot</span>
                   </span>

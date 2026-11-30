@@ -2,6 +2,7 @@
 
 import React, { useTransition } from "react";
 import Image from "next/image";
+import toast from "react-hot-toast";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { disconnectChannel, toggleChannelActive } from "@/app/actions/channels";
@@ -30,14 +31,29 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
   const handleDisconnect = () => {
     if (confirm(`Are you sure you want to disconnect "${channel.account_name}"?`)) {
       startTransition(async () => {
-        await disconnectChannel(channel.id);
+        try {
+          await disconnectChannel(channel.id);
+          toast.success(`Disconnected ${channel.account_name}`);
+        } catch (err: any) {
+          toast.error(err?.message || "Failed to disconnect channel");
+        }
       });
     }
   };
 
   const handleToggle = () => {
     startTransition(async () => {
-      await toggleChannelActive(channel.id, !channel.is_active);
+      const nextState = !channel.is_active;
+      try {
+        await toggleChannelActive(channel.id, nextState);
+        toast.success(
+          nextState
+            ? `${channel.account_name} activated`
+            : `${channel.account_name} paused`
+        );
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to update channel state");
+      }
     });
   };
 
@@ -65,15 +81,15 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
   return (
     <AppleCard
       variant="canvas"
-      className={`p-6 transition-all duration-200 ${
-        !channel.is_active ? "opacity-60 bg-apple-parchment/60" : ""
+      className={`p-5 transition-colors duration-150 ${
+        !channel.is_active ? "opacity-70 bg-neutral-50" : ""
       }`}
     >
       <div className="flex items-start justify-between gap-4">
         {/* Left: Avatar + Details */}
-        <div className="flex items-start gap-4 min-w-0">
+        <div className="flex items-start gap-3.5 min-w-0">
           <div
-            className={`relative w-14 h-14 rounded-2xl overflow-hidden ${fallbackBg} border border-apple-hairline shrink-0 flex items-center justify-center`}
+            className={`relative w-12 h-12 rounded-[6px] overflow-hidden ${fallbackBg} border border-neutral-200 shrink-0 flex items-center justify-center`}
           >
             {channel.account_avatar_url ? (
               <Image
@@ -155,15 +171,15 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
         </div>
 
         {/* Right: Actions */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={handleToggle}
             disabled={isPending}
-            className={`p-2 rounded-apple-pill border transition-all ${
+            className={`p-2 rounded-[4px] border transition-colors cursor-pointer ${
               channel.is_active
                 ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                : "border-apple-hairline bg-apple-pearl text-apple-ink-muted hover:text-apple-ink"
+                : "border-neutral-200 bg-neutral-50 text-neutral-500 hover:text-neutral-900"
             }`}
             title={channel.is_active ? "Channel is Active (Click to Pause)" : "Channel is Paused (Click to Activate)"}
           >
@@ -174,7 +190,7 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
             type="button"
             onClick={handleDisconnect}
             disabled={isPending}
-            className="p-2 rounded-apple-pill border border-apple-hairline hover:border-rose-200 hover:bg-rose-50 text-apple-ink-muted hover:text-rose-600 transition-all"
+            className="p-2 rounded-[4px] border border-neutral-200 hover:border-rose-200 hover:bg-rose-50 text-neutral-500 hover:text-rose-600 transition-colors cursor-pointer"
             title="Disconnect Channel"
           >
             <Trash2 className="w-3.5 h-3.5" />

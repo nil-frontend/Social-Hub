@@ -8,17 +8,17 @@ export interface AppleCardProps extends React.HTMLAttributes<HTMLDivElement> {
 
 export const AppleCard = React.forwardRef<HTMLDivElement, AppleCardProps>(
   ({ className, variant = "canvas", hasHover = false, children, ...props }, ref) => {
-    const baseStyles = "rounded-2xl transition-all duration-200 overflow-hidden";
+    const baseStyles = "rounded-[6px] transition-colors duration-150 overflow-hidden";
 
     const variantStyles = {
-      canvas: "bg-apple-canvas border border-apple-hairline text-apple-ink",
-      parchment: "bg-apple-parchment border border-apple-divider-soft text-apple-ink",
-      dark: "bg-apple-tile-1 border border-white/10 text-white",
-      utility: "bg-apple-canvas border border-apple-hairline/80 shadow-apple-soft text-apple-ink",
+      canvas: "bg-white border border-neutral-200 text-neutral-900 shadow-apple-soft",
+      parchment: "bg-neutral-50 border border-neutral-200/80 text-neutral-900",
+      dark: "bg-neutral-900 border border-neutral-800 text-white",
+      utility: "bg-white border border-neutral-200 shadow-apple-soft text-neutral-900",
     };
 
     const hoverStyles = hasHover
-      ? "hover:border-apple-ink/20 hover:shadow-apple-product active:scale-[0.99]"
+      ? "hover:border-neutral-300"
       : "";
 
     return (
@@ -34,3 +34,4 @@ export const AppleCard = React.forwardRef<HTMLDivElement, AppleCardProps>(
 );
 
 AppleCard.displayName = "AppleCard";
+export const Card = AppleCard;

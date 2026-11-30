@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
+import toast from "react-hot-toast";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { rescheduleDropAction, cancelScheduledDropAction } from "@/app/actions/calendar";
@@ -73,10 +74,16 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
     setIsUpdating(false);
 
     if (res.success) {
+      if (res.warning) {
+        toast(res.warning, { duration: 5000 });
+      } else {
+        toast.success("Scheduled drop updated.");
+      }
       onRescheduled(drop.draftId, isoString);
       onClose();
     } else {
       setErrorMessage(res.error || "Failed to update scheduled drop.");
+      toast.error(res.error || "Failed to update scheduled drop.");
     }
   };
 
@@ -92,10 +99,16 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
     setIsCancelling(false);
 
     if (res.success) {
+      if (res.warning) {
+        toast(res.warning, { duration: 5000 });
+      } else {
+        toast.success("Scheduled drop cancelled.");
+      }
       onCancelled(drop.draftId);
       onClose();
     } else {
       setErrorMessage(res.error || "Failed to cancel scheduled drop.");
+      toast.error(res.error || "Failed to cancel scheduled drop.");
     }
   };
 
@@ -121,42 +134,42 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
     Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-md transition-opacity"
+        className="fixed inset-0 bg-neutral-950/45 transition-opacity"
         onClick={onClose}
       />
 
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-lg bg-apple-canvas rounded-apple-xl border border-apple-hairline shadow-apple-card z-10 overflow-hidden">
+      <div className="relative w-full max-w-lg bg-white rounded-[8px] border border-neutral-200 shadow-apple-product z-10 overflow-hidden">
         {/* Header */}
-        <div className="px-6 py-4.5 border-b border-apple-hairline bg-apple-canvas/90 backdrop-blur-sm flex items-center justify-between">
+        <div className="px-5 py-4 border-b border-neutral-200 bg-white flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-xl bg-apple-parchment flex items-center justify-center border border-apple-hairline">
-              <Calendar className="w-4 h-4 text-apple-ink" />
+            <div className="w-8 h-8 rounded-[6px] bg-neutral-100 flex items-center justify-center border border-neutral-200">
+              <Calendar className="w-4 h-4 text-neutral-700" />
             </div>
             <div>
-              <h3 className="text-[15px] font-semibold text-apple-ink">
+              <h3 className="text-[14.5px] font-semibold text-neutral-900">
                 Scheduled Drop Details
               </h3>
-              <p className="text-[11px] text-apple-ink-muted">
-                Inspect release status or reschedule to a new drop window.
+              <p className="text-[11px] text-neutral-500">
+                Inspect release status or reschedule across synced platforms.
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="w-7 h-7 rounded-full flex items-center justify-center text-apple-ink-muted hover:text-apple-ink hover:bg-apple-parchment transition-colors"
+            className="w-7 h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-800 hover:bg-neutral-100 transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-6 space-y-5">
+        <div className="p-5 space-y-4">
           {/* Video Metadata Card */}
-          <div className="p-4 rounded-xl bg-apple-parchment/60 border border-apple-hairline space-y-3">
+          <div className="p-3.5 rounded-[6px] bg-neutral-50 border border-neutral-200 space-y-2.5">
             <div className="flex items-start justify-between gap-3">
               <h4 className="text-[14px] font-semibold text-apple-ink leading-snug">
                 {drop.title}

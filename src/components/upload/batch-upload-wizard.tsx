@@ -3,6 +3,7 @@
 import React, { useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
@@ -160,14 +161,16 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
     setIsSubmitting(false);
 
     if (res.success) {
+      toast.success(`Queued ${res.count} videos into Content Calendar.`);
       setSuccessMessage(
         `Successfully queued ${res.count} videos into your Content Calendar!`
       );
       setQueue([]);
       setTimeout(() => {
         router.push("/calendar");
-      }, 2000);
+      }, 1500);
     } else {
+      toast.error(res.error || "Failed to schedule batch queue.");
       setErrorMessage(res.error || "Failed to schedule batch queue.");
     }
   };

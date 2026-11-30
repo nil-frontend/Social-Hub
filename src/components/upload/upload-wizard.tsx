@@ -3,6 +3,7 @@
 import React, { useState, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import toast from "react-hot-toast";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
@@ -142,9 +143,11 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
 
       if (res.error) {
         setDraftNotice(`Error: ${res.error}`);
+        toast.error(res.error);
       } else {
         if (res.draftId) setCurrentDraftId(res.draftId);
-        setDraftNotice("Draft saved to workspace successfully!");
+        setDraftNotice("Draft saved to workspace.");
+        toast.success("Draft saved to workspace.");
         setTimeout(() => setDraftNotice(null), 3000);
       }
     });
@@ -152,8 +155,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
 
   const handleAutoGenerateTags = async () => {
     if (!title.trim()) {
-      setDraftNotice("Please enter a video title first to auto-generate tags.");
-      setTimeout(() => setDraftNotice(null), 3500);
+      toast.error("Enter a video title first to auto-generate tags.");
       return;
     }
     setIsGeneratingTags(true);
@@ -161,11 +163,9 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
     setIsGeneratingTags(false);
     if (res.success && res.data) {
       setTags(res.data);
-      setDraftNotice(`Generated ${res.data.length} search tags under 500 characters!`);
-      setTimeout(() => setDraftNotice(null), 3500);
+      toast.success(`Generated ${res.data.length} search tags.`);
     } else {
-      setDraftNotice(res.error || "Failed to generate tags.");
-      setTimeout(() => setDraftNotice(null), 4000);
+      toast.error(res.error || "Failed to generate tags.");
     }
   };
 
@@ -216,8 +216,10 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
           setProgressMap(newMap);
         },
       });
+      toast.success(isScheduled ? "Scheduled release queued!" : "Video distribution finished!");
     } catch (err: any) {
       console.error("Distribution failed:", err);
+      toast.error(err?.message || "Distribution failed.");
     } finally {
       setIsDispatching(false);
     }
@@ -312,7 +314,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                 type="button"
                 onClick={() => setIsAIModalOpen(true)}
                 disabled={isDispatching}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-purple-700 hover:text-purple-800 bg-purple-50 hover:bg-purple-100/80 px-3 py-1 rounded-apple-pill border border-purple-200/60 transition-all shadow-2xs active:scale-[0.98] cursor-pointer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-700 hover:text-neutral-900 bg-white hover:bg-neutral-50 px-2.5 py-1 rounded-[4px] border border-neutral-200 transition-colors cursor-pointer"
               >
                 <Sparkles className="w-3 h-3 text-purple-600" />
                 <span>AI Copilot</span>
@@ -516,11 +518,11 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
             </AppleCard>
           </section>
 
-          {/* Bottom Action Bar (Convenient Bottom Distribution) */}
-          <section className="p-5 rounded-2xl bg-apple-canvas border border-apple-hairline shadow-apple-soft flex flex-col sm:flex-row items-center justify-between gap-4">
+          {/* Bottom Action Bar */}
+          <section className="p-4 rounded-[6px] bg-white border border-neutral-200 shadow-apple-soft flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-apple-blue/10 text-apple-blue flex items-center justify-center shrink-0">
-                <UploadCloud className="w-5 h-5" />
+              <div className="w-9 h-9 rounded-[6px] bg-neutral-100 border border-neutral-200 text-neutral-800 flex items-center justify-center shrink-0">
+                <UploadCloud className="w-4 h-4" />
               </div>
               <div>
                 <h4 className="text-[14px] font-semibold text-apple-ink tracking-tight">
@@ -602,14 +604,14 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
             </div>
 
             {/* Platform Filter Tabs */}
-            <div className="flex items-center gap-1.5 mb-3 overflow-x-auto pb-1 text-xs">
+            <div className="flex items-center gap-1 mb-3 overflow-x-auto pb-1 text-xs">
               <button
                 type="button"
                 onClick={() => setPlatformFilter("all")}
-                className={`px-2.5 py-1 rounded-full transition-all ${
+                className={`px-2.5 py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer ${
                   platformFilter === "all"
-                    ? "bg-apple-ink text-white font-medium"
-                    : "bg-apple-parchment text-apple-ink-muted hover:text-apple-ink"
+                    ? "bg-neutral-900 border-neutral-900 text-white font-medium"
+                    : "bg-neutral-50 border-neutral-200 text-neutral-600 hover:text-neutral-900"
                 }`}
               >
                 All ({channels.length})
@@ -617,10 +619,10 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               <button
                 type="button"
                 onClick={() => setPlatformFilter("youtube")}
-                className={`px-2.5 py-1 rounded-full transition-all ${
+                className={`px-2.5 py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer ${
                   platformFilter === "youtube"
-                    ? "bg-red-600 text-white font-medium"
-                    : "bg-apple-parchment text-apple-ink-muted hover:text-apple-ink"
+                    ? "bg-red-600 border-red-600 text-white font-medium"
+                    : "bg-neutral-50 border-neutral-200 text-neutral-600 hover:text-neutral-900"
                 }`}
               >
                 YouTube ({channels.filter((c) => c.platform === "youtube").length})
@@ -628,10 +630,10 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               <button
                 type="button"
                 onClick={() => setPlatformFilter("facebook")}
-                className={`px-2.5 py-1 rounded-full transition-all ${
+                className={`px-2.5 py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer ${
                   platformFilter === "facebook"
-                    ? "bg-blue-600 text-white font-medium"
-                    : "bg-apple-parchment text-apple-ink-muted hover:text-apple-ink"
+                    ? "bg-blue-600 border-blue-600 text-white font-medium"
+                    : "bg-neutral-50 border-neutral-200 text-neutral-600 hover:text-neutral-900"
                 }`}
               >
                 Facebook ({channels.filter((c) => c.platform === "facebook").length})
@@ -639,10 +641,10 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               <button
                 type="button"
                 onClick={() => setPlatformFilter("instagram")}
-                className={`px-2.5 py-1 rounded-full transition-all ${
+                className={`px-2.5 py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer ${
                   platformFilter === "instagram"
-                    ? "bg-pink-600 text-white font-medium"
-                    : "bg-apple-parchment text-apple-ink-muted hover:text-apple-ink"
+                    ? "bg-fuchsia-600 border-fuchsia-600 text-white font-medium"
+                    : "bg-neutral-50 border-neutral-200 text-neutral-600 hover:text-neutral-900"
                 }`}
               >
                 Instagram ({channels.filter((c) => c.platform === "instagram").length})
@@ -667,14 +669,14 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                     <div
                       key={channel.id}
                       onClick={() => toggleChannel(channel.id)}
-                      className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all select-none ${
+                      className={`p-2.5 rounded-[6px] border flex items-center justify-between cursor-pointer transition-colors select-none ${
                         isSelected
-                          ? "border-apple-blue bg-apple-blue/5 shadow-apple-soft"
-                          : "border-apple-hairline hover:bg-apple-parchment/60"
+                          ? "border-neutral-900 bg-neutral-50"
+                          : "border-neutral-200 hover:bg-neutral-50/70"
                       } ${isDispatching ? "opacity-75 cursor-not-allowed" : ""}`}
                     >
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className={`w-8 h-8 rounded-lg overflow-hidden ${fallbackBg} shrink-0 flex items-center justify-center`}>
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className={`w-8 h-8 rounded-[4px] overflow-hidden ${fallbackBg} border border-neutral-200 shrink-0 flex items-center justify-center`}>
                           {channel.account_avatar_url ? (
                             <Image
                               src={channel.account_avatar_url}
@@ -707,10 +709,10 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                       </div>
 
                       <div
-                        className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                        className={`w-4 h-4 rounded-[2px] flex items-center justify-center shrink-0 transition-colors ${
                           isSelected
-                            ? "bg-apple-blue text-white"
-                            : "border border-apple-hairline bg-apple-canvas"
+                            ? "bg-neutral-900 text-white"
+                            : "border border-neutral-300 bg-white"
                         }`}
                       >
                         {isSelected && <Check className="w-3 h-3" />}

@@ -16,17 +16,17 @@ export const UploadTabsContainer: React.FC<UploadTabsContainerProps> = ({
   const [activeTab, setActiveTab] = useState<"single" | "batch">("single");
 
   return (
-    <div className="space-y-6">
-      {/* Apple-styled Segmented Tab Switcher */}
+    <div className="space-y-5">
+      {/* Minimalist Segmented Tab Switcher */}
       <div className="flex items-center justify-center sm:justify-start">
-        <div className="inline-flex items-center bg-apple-parchment p-1 rounded-2xl border border-apple-hairline shadow-2xs">
+        <div className="inline-flex items-center bg-neutral-100 p-1 rounded-[6px] border border-neutral-200">
           <button
             type="button"
             onClick={() => setActiveTab("single")}
-            className={`px-4 py-1.5 text-xs font-medium rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-[4px] transition-colors flex items-center gap-1.5 cursor-pointer ${
               activeTab === "single"
-                ? "bg-apple-canvas text-apple-ink shadow-2xs font-semibold"
-                : "text-apple-ink-muted hover:text-apple-ink"
+                ? "bg-white text-neutral-900 shadow-apple-soft font-semibold"
+                : "text-neutral-500 hover:text-neutral-900"
             }`}
           >
             <UploadCloud className="w-3.5 h-3.5" />
@@ -36,10 +36,10 @@ export const UploadTabsContainer: React.FC<UploadTabsContainerProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab("batch")}
-            className={`px-4 py-1.5 text-xs font-medium rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
+            className={`px-3.5 py-1.5 text-xs font-medium rounded-[4px] transition-colors flex items-center gap-1.5 cursor-pointer ${
               activeTab === "batch"
-                ? "bg-apple-canvas text-apple-ink shadow-2xs font-semibold"
-                : "text-apple-ink-muted hover:text-apple-ink"
+                ? "bg-white text-neutral-900 shadow-apple-soft font-semibold"
+                : "text-neutral-500 hover:text-neutral-900"
             }`}
           >
             <Layers className="w-3.5 h-3.5" />

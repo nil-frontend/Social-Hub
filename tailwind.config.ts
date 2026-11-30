@@ -10,29 +10,29 @@ const config: Config = {
     extend: {
       colors: {
         apple: {
-          // Action & Brand Blues
+          // Primary Ink & Accent (Monochrome Ink + Subtle Link Blue)
           blue: "#0066cc",
-          "blue-focus": "#0071e3",
+          "blue-focus": "#0052a3",
           "blue-sky": "#2997ff",
-          
+
           // Inks & Text
-          ink: "#1d1d1f",
-          "ink-muted": "#7a7a7a",
-          "ink-subtle": "#333333",
-          "body-muted": "#cccccc",
+          ink: "#111827",
+          "ink-muted": "#6b7280",
+          "ink-subtle": "#374151",
+          "body-muted": "#9ca3af",
 
-          // Canvases & Surfaces
+          // Crisp Daylight Canvases & Surfaces
           canvas: "#ffffff",
-          parchment: "#f5f5f7",
-          pearl: "#fafafc",
-          "tile-1": "#272729",
-          "tile-2": "#2a2a2c",
-          "tile-3": "#252527",
-          black: "#000000",
+          parchment: "#fafafa",
+          pearl: "#f4f4f5",
+          "tile-1": "#111827",
+          "tile-2": "#1f2937",
+          "tile-3": "#18181b",
+          black: "#0a0a0a",
 
-          // Borders & Dividers
-          hairline: "#e0e0e0",
-          "divider-soft": "#f0f0f0",
+          // Hairline Borders & Dividers
+          hairline: "#e5e7eb",
+          "divider-soft": "#f3f4f6",
           border: "rgba(0, 0, 0, 0.08)",
         },
       },
@@ -40,8 +40,8 @@ const config: Config = {
         sans: [
           "-apple-system",
           "BlinkMacSystemFont",
+          '"Inter"',
           '"SF Pro Text"',
-          '"SF Pro Display"',
           "system-ui",
           "sans-serif",
         ],
@@ -49,25 +49,34 @@ const config: Config = {
           '"SF Pro Display"',
           "-apple-system",
           "BlinkMacSystemFont",
+          '"Inter"',
           "system-ui",
           "sans-serif",
         ],
       },
       fontSize: {
-        "apple-body": ["17px", { lineHeight: "1.47", letterSpacing: "-0.374px" }],
-        "apple-headline": ["40px", { lineHeight: "1.1", letterSpacing: "-0.28px" }],
-        "apple-tagline": ["21px", { lineHeight: "1.19", letterSpacing: "0.231px" }],
-        "apple-caption": ["14px", { lineHeight: "1.43", letterSpacing: "-0.224px" }],
+        "apple-body": ["15px", { lineHeight: "1.5", letterSpacing: "-0.01em" }],
+        "apple-headline": ["32px", { lineHeight: "1.15", letterSpacing: "-0.02em" }],
+        "apple-tagline": ["18px", { lineHeight: "1.35", letterSpacing: "-0.01em" }],
+        "apple-caption": ["13px", { lineHeight: "1.4", letterSpacing: "-0.005em" }],
       },
+      // Strict antislop border-radius ceiling (<= 8px)
       borderRadius: {
-        "apple-sm": "8px",
-        "apple-md": "11px",
-        "apple-lg": "18px",
-        "apple-pill": "9999px",
+        "sharp-xs": "2px",
+        "sharp-sm": "4px",
+        "sharp-md": "6px",
+        "sharp-lg": "8px",
+        "apple-sm": "4px",
+        "apple-md": "6px",
+        "apple-lg": "8px",
+        "apple-pill": "4px",
+        xl: "6px",
+        "2xl": "8px",
+        "3xl": "8px",
       },
       boxShadow: {
-        "apple-product": "0 3px 20px rgba(0, 0, 0, 0.08)",
-        "apple-soft": "0 1px 3px rgba(0, 0, 0, 0.04)",
+        "apple-product": "0 8px 24px rgba(0, 0, 0, 0.08)",
+        "apple-soft": "0 1px 2px rgba(0, 0, 0, 0.04)",
       },
     },
   },

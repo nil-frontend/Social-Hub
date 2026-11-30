@@ -54,10 +54,10 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight text-apple-ink">
+            <h1 className="text-[17px] font-semibold tracking-tight text-neutral-900">
               Content Calendar
             </h1>
-            <span className="text-xs bg-apple-parchment text-apple-ink-muted border border-apple-hairline px-2 py-0.5 rounded-full font-medium">
+            <span className="text-xs bg-neutral-100 text-neutral-600 border border-neutral-200 px-2 py-0.5 rounded-[4px] font-medium tabular-nums">
               {counts.all} Scheduled Drop{counts.all !== 1 ? "s" : ""}
             </span>
           </div>
