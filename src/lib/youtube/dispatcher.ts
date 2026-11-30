@@ -2,6 +2,11 @@ import { ResumableUploader } from "@/lib/youtube/resumable-uploader";
 import { uploadToFacebookPage } from "@/lib/meta/facebook-uploader";
 import { uploadToInstagramReels } from "@/lib/meta/instagram-uploader";
 import { createPublishTasks, updatePublishTask } from "@/app/actions/tasks";
+import {
+  formatYouTubePayload,
+  formatFacebookPayload,
+  formatInstagramPayload,
+} from "@/lib/ai/metadata-transformer";
 import type { SocialAccount } from "@/types/database";
 
 export interface ChannelUploadProgress {
@@ -81,14 +86,20 @@ export async function dispatchMultiChannelUpload(
 
       // ROUTE A: YouTube Channel Upload
       if (channel.platform === "youtube") {
+        const ytPayload = formatYouTubePayload({
+          title: metadata.title,
+          description: metadata.description,
+          tags: metadata.tags,
+        });
+
         const initRes = await fetch("/api/youtube/upload/initiate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             socialAccountId: channel.id,
-            title: metadata.title,
-            description: metadata.description,
-            tags: metadata.tags,
+            title: ytPayload.title,
+            description: ytPayload.description,
+            tags: ytPayload.tags,
             categoryId: metadata.categoryId,
             privacyStatus: metadata.privacyStatus,
             madeForKids: metadata.madeForKids,
@@ -183,12 +194,18 @@ export async function dispatchMultiChannelUpload(
           });
         }
 
+        const fbPayload = formatFacebookPayload({
+          title: metadata.title,
+          description: metadata.description,
+          tags: metadata.tags,
+        });
+
         const fbResult = await uploadToFacebookPage({
           videoFile,
           socialAccountId: channel.id,
           metadata: {
-            title: metadata.title,
-            description: metadata.description,
+            title: fbPayload.title,
+            description: fbPayload.description,
             scheduledPublishAt: metadata.scheduledPublishAt,
           },
           taskId,
@@ -222,13 +239,19 @@ export async function dispatchMultiChannelUpload(
           });
         }
 
+        const igPayload = formatInstagramPayload({
+          title: metadata.title,
+          description: metadata.description,
+          tags: metadata.tags,
+        });
+
         const igResult = await uploadToInstagramReels({
           videoFile,
           socialAccountId: channel.id,
           metadata: {
             title: metadata.title,
-            description: metadata.description,
-            tags: metadata.tags,
+            description: igPayload.caption,
+            tags: metadata.tags || [],
           },
           taskId,
           onProgress: (percent, speed) => {

@@ -1,0 +1,144 @@
+"use server";
+
+import { createClient } from "@/lib/supabase/server";
+import {
+  generateVideoMetadata,
+  generateTitleVariants,
+  generateTags,
+  type GenerateMetadataInput,
+  type GeneratedMetadataOutput,
+} from "@/lib/ai/gemini-client";
+
+export interface AIActionResponse<T> {
+  success: boolean;
+  data?: T;
+  error?: string;
+}
+
+/**
+ * Server action to generate full video metadata suite using Gemini 2.0.
+ * Requires an authenticated Supabase user.
+ */
+export async function generateVideoMetadataAction(
+  input: GenerateMetadataInput
+): Promise<AIActionResponse<GeneratedMetadataOutput>> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return {
+        success: false,
+        error: "Authentication required. Please sign in to use the AI Content Engine.",
+      };
+    }
+
+    if (!input.topicOrSummary || input.topicOrSummary.trim().length === 0) {
+      return {
+        success: false,
+        error: "Please provide a video topic, title idea, or summary.",
+      };
+    }
+
+    const metadata = await generateVideoMetadata(input);
+    return {
+      success: true,
+      data: metadata,
+    };
+  } catch (err: any) {
+    console.error("generateVideoMetadataAction error:", err);
+    return {
+      success: false,
+      error:
+        err?.message ||
+        "An unexpected error occurred while generating metadata with Gemini.",
+    };
+  }
+}
+
+/**
+ * Server action to regenerate alternative title variations.
+ */
+export async function regenerateTitlesAction(
+  topicOrSummary: string,
+  tone: "viral" | "educational" | "storytelling" = "viral"
+): Promise<AIActionResponse<string[]>> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return {
+        success: false,
+        error: "Authentication required.",
+      };
+    }
+
+    if (!topicOrSummary?.trim()) {
+      return {
+        success: false,
+        error: "Topic or video summary is required to generate titles.",
+      };
+    }
+
+    const titles = await generateTitleVariants(topicOrSummary, tone);
+    return {
+      success: true,
+      data: titles,
+    };
+  } catch (err: any) {
+    console.error("regenerateTitlesAction error:", err);
+    return {
+      success: false,
+      error: err?.message || "Failed to generate title variations.",
+    };
+  }
+}
+
+/**
+ * Server action to generate SEO tags under 500 characters.
+ */
+export async function regenerateTagsAction(
+  title: string,
+  description: string
+): Promise<AIActionResponse<string[]>> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return {
+        success: false,
+        error: "Authentication required.",
+      };
+    }
+
+    if (!title?.trim()) {
+      return {
+        success: false,
+        error: "Title is required to generate search tags.",
+      };
+    }
+
+    const tags = await generateTags(title, description || "");
+    return {
+      success: true,
+      data: tags,
+    };
+  } catch (err: any) {
+    console.error("regenerateTagsAction error:", err);
+    return {
+      success: false,
+      error: err?.message || "Failed to generate search tags.",
+    };
+  }
+}

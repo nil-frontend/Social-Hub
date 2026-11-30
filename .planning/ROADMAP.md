@@ -24,12 +24,12 @@ flowchart TD
 - [x] Implement Instagram Reels publishing pipeline via Graph API container creation and release endpoints.
 - [x] Update `UploadWizard` channel selector and multi-platform dispatcher to broadcast to YouTube, Facebook, and Instagram concurrently.
 
-### [ ] Phase 8: AI Content Engine (Gemini-Powered Metadata & Hashtags)
-- [ ] Integrate Google Gemini API client with API key management and server actions.
-- [ ] Build "Generate with AI" modal and metadata copilot inside `UploadWizard`.
-- [ ] Support viral title generation (3 creative variants: click-worthy, educational, story-driven).
-- [ ] Generate SEO video descriptions with chapters/timestamps and call-to-actions.
-- [ ] Generate platform-specific YouTube tags and Facebook/Instagram hashtags with 1-click apply.
+### [x] Phase 8: AI Content Engine (Gemini-Powered Metadata & Hashtags)
+- [x] Integrate Google Gemini API client with API key management and server actions.
+- [x] Build "Generate with AI" modal and metadata copilot inside `UploadWizard`.
+- [x] Support viral title generation (3 creative variants: click-worthy, educational, story-driven).
+- [x] Generate SEO video descriptions with chapters/timestamps and call-to-actions.
+- [x] Generate platform-specific YouTube tags and Facebook/Instagram hashtags with 1-click apply.
 
 ### [ ] Phase 9: Interactive Content Calendar & Batch Publishing Queue
 - [ ] Build Apple-styled Content Calendar view on `/calendar` (month, week, and day grid).

@@ -13,14 +13,16 @@ import { TagInput } from "@/components/upload/tag-input";
 import { SchedulePicker } from "@/components/upload/schedule-picker";
 import { UploadProgressModal } from "@/components/upload/upload-progress-modal";
 import { DistributeConfirmModal } from "@/components/upload/distribute-confirm-modal";
+import { AIMetadataModal } from "@/components/upload/ai-metadata-modal";
 import { YOUTUBE_CATEGORIES } from "@/lib/youtube/categories";
 import { saveVideoDraft } from "@/app/actions/drafts";
+import { regenerateTagsAction } from "@/app/actions/ai";
 import { 
   dispatchMultiChannelUpload, 
   type ChannelUploadProgress 
 } from "@/lib/youtube/dispatcher";
 import type { SocialAccount } from "@/types/database";
-import { Tv, Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, Share2, Instagram } from "lucide-react";
+import { Tv, Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, Share2, Instagram, Sparkles, Wand2 } from "lucide-react";
 
 interface UploadWizardProps {
   channels: SocialAccount[];
@@ -31,6 +33,8 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
   const [isDispatching, setIsDispatching] = useState(false);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
   const [isProgressModalOpen, setIsProgressModalOpen] = useState(false);
+  const [isAIModalOpen, setIsAIModalOpen] = useState(false);
+  const [isGeneratingTags, setIsGeneratingTags] = useState(false);
   const [progressMap, setProgressMap] = useState<Record<string, ChannelUploadProgress>>({});
 
   const [selectedChannelIds, setSelectedChannelIds] = useState<string[]>(
@@ -124,6 +128,25 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
     });
   };
 
+  const handleAutoGenerateTags = async () => {
+    if (!title.trim()) {
+      setDraftNotice("Please enter a video title first to auto-generate tags.");
+      setTimeout(() => setDraftNotice(null), 3500);
+      return;
+    }
+    setIsGeneratingTags(true);
+    const res = await regenerateTagsAction(title, description);
+    setIsGeneratingTags(false);
+    if (res.success && res.data) {
+      setTags(res.data);
+      setDraftNotice(`Generated ${res.data.length} search tags under 500 characters!`);
+      setTimeout(() => setDraftNotice(null), 3500);
+    } else {
+      setDraftNotice(res.error || "Failed to generate tags.");
+      setTimeout(() => setDraftNotice(null), 4000);
+    }
+  };
+
   const handleDistribute = async () => {
     if (!videoFile || !title || selectedChannelIds.length === 0) return;
 
@@ -190,17 +213,32 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
           </p>
         </div>
 
-        {/* Save Draft Action */}
-        <AppleButton
-          variant="secondary"
-          size="sm"
-          onClick={handleSaveDraft}
-          isLoading={isSavingDraft}
-          disabled={!title || isDispatching}
-        >
-          <Bookmark className="w-3.5 h-3.5" />
-          <span>Save Draft</span>
-        </AppleButton>
+        <div className="flex items-center gap-2">
+          {/* AI Content Engine Modal Trigger */}
+          <AppleButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => setIsAIModalOpen(true)}
+            disabled={isDispatching}
+            className="bg-purple-50 hover:bg-purple-100/80 text-purple-700 border-purple-200/60 shadow-xs"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-purple-600" />
+            <span>Generate with AI</span>
+          </AppleButton>
+
+          {/* Save Draft Action */}
+          <AppleButton
+            variant="secondary"
+            size="sm"
+            onClick={handleSaveDraft}
+            isLoading={isSavingDraft}
+            disabled={!title || isDispatching}
+          >
+            <Bookmark className="w-3.5 h-3.5" />
+            <span>Save Draft</span>
+          </AppleButton>
+        </div>
       </div>
 
       {draftNotice && (
@@ -244,17 +282,38 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
 
           {/* Step 3: Video Details / Metadata Form */}
           <section className="space-y-4">
-            <h3 className="text-[15px] font-semibold text-apple-ink">
-              3. Video Details & Optimization
-            </h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-[15px] font-semibold text-apple-ink">
+                3. Video Details & Optimization
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsAIModalOpen(true)}
+                disabled={isDispatching}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-purple-700 hover:text-purple-800 bg-purple-50 hover:bg-purple-100/80 px-3 py-1 rounded-apple-pill border border-purple-200/60 transition-all shadow-2xs active:scale-[0.98] cursor-pointer"
+              >
+                <Sparkles className="w-3 h-3 text-purple-600" />
+                <span>AI Copilot</span>
+              </button>
+            </div>
 
             <AppleCard variant="canvas" className="p-6 space-y-5 shadow-apple-soft">
               {/* Title */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-medium text-apple-ink">
-                    Title <span className="text-rose-500">*</span>
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-medium text-apple-ink">
+                      Title <span className="text-rose-500">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setIsAIModalOpen(true)}
+                      className="inline-flex items-center gap-1 text-[11px] text-purple-600 hover:text-purple-800 font-medium hover:underline transition-colors cursor-pointer"
+                    >
+                      <Sparkles className="w-2.5 h-2.5" />
+                      <span>AI Suggest</span>
+                    </button>
+                  </div>
                   <span className="text-[11px] text-apple-ink-muted">
                     {title.length}/100
                   </span>
@@ -272,9 +331,26 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               {/* Description */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-medium text-apple-ink">
-                    Description
-                  </label>
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-medium text-apple-ink">
+                      Description
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!description.includes("TIMESTAMPS:")) {
+                          setDescription((prev) =>
+                            prev
+                              ? `${prev}\n\nTIMESTAMPS:\n0:00 - Introduction\n`
+                              : `TIMESTAMPS:\n0:00 - Introduction\n`
+                          );
+                        }
+                      }}
+                      className="text-[11px] text-apple-blue hover:underline cursor-pointer"
+                    >
+                      + Add Timestamps
+                    </button>
+                  </div>
                   <span className="text-[11px] text-apple-ink-muted">
                     {description.length}/5000
                   </span>
@@ -289,13 +365,27 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                 />
               </div>
 
-              {/* Rich Tag Chip Input */}
-              <TagInput
-                tags={tags}
-                onChange={setTags}
-                maxTotalChars={500}
-                disabled={isDispatching}
-              />
+              {/* Rich Tag Chip Input with AI helper */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-apple-ink">Tags & Keywords</span>
+                  <button
+                    type="button"
+                    onClick={handleAutoGenerateTags}
+                    disabled={isGeneratingTags || isDispatching}
+                    className="inline-flex items-center gap-1 text-[11px] text-purple-600 hover:text-purple-800 font-medium hover:underline transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    <Sparkles className="w-2.5 h-2.5" />
+                    <span>{isGeneratingTags ? "Generating Tags..." : "AI Auto-Tags"}</span>
+                  </button>
+                </div>
+                <TagInput
+                  tags={tags}
+                  onChange={setTags}
+                  maxTotalChars={500}
+                  disabled={isDispatching}
+                />
+              </div>
 
               {/* Category, Privacy & COPPA Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
@@ -694,6 +784,22 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
         onClose={() => setIsProgressModalOpen(false)}
         videoTitle={title}
         progressMap={progressMap}
+      />
+
+      {/* AI Content Engine Copilot Modal */}
+      <AIMetadataModal
+        isOpen={isAIModalOpen}
+        onClose={() => setIsAIModalOpen(false)}
+        initialTopic={title || (videoFile?.name ? videoFile.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ") : "")}
+        durationSeconds={videoMetadata?.duration}
+        onApply={(meta) => {
+          setTitle(meta.title);
+          setDescription(meta.description);
+          setTags(meta.tags);
+          setCategoryId(meta.categoryId);
+          setDraftNotice("AI metadata applied to form successfully! (Title, Description, Tags, Category)");
+          setTimeout(() => setDraftNotice(null), 4000);
+        }}
       />
     </div>
   );

@@ -1,0 +1,237 @@
+export interface GenerateMetadataInput {
+  topicOrSummary: string;
+  rawTitle?: string;
+  tone?: "viral" | "educational" | "storytelling";
+  durationSeconds?: number;
+  targetPlatforms?: ("youtube" | "facebook" | "instagram")[];
+}
+
+export interface GeneratedMetadataOutput {
+  titles: {
+    viral: string;
+    educational: string;
+    storytelling: string;
+  };
+  selectedTitle: string;
+  description: string;
+  chapters: { time: string; title: string }[];
+  tags: string[];
+  hashtags: {
+    youtube: string[];
+    instagram: string[];
+    facebook: string[];
+  };
+  recommendedCategoryId: string;
+}
+
+const PRIMARY_MODEL = "gemini-2.0-flash";
+const FALLBACK_MODEL = "gemini-1.5-flash";
+
+/**
+ * Invokes Google Gemini API with native structured JSON output to produce
+ * a complete, platform-optimized video metadata suite.
+ */
+export async function generateVideoMetadata(
+  input: GenerateMetadataInput
+): Promise<GeneratedMetadataOutput> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === "placeholder-gemini-api-key") {
+    throw new Error(
+      "GEMINI_API_KEY is not configured in .env.local. Follow docs/GEMINI_API_SETUP_GUIDE.md to obtain a free key from Google AI Studio."
+    );
+  }
+
+  const prompt = buildMetadataPrompt(input);
+
+  try {
+    return await callGeminiModel(PRIMARY_MODEL, apiKey, prompt);
+  } catch (err: any) {
+    console.warn(`Primary model ${PRIMARY_MODEL} failed, attempting fallback to ${FALLBACK_MODEL}:`, err?.message);
+    return await callGeminiModel(FALLBACK_MODEL, apiKey, prompt);
+  }
+}
+
+/**
+ * Lightweight helper to regenerate 5 title alternatives given a topic and tone.
+ */
+export async function generateTitleVariants(
+  topicOrSummary: string,
+  tone: "viral" | "educational" | "storytelling" = "viral"
+): Promise<string[]> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is not configured in .env.local.");
+  }
+
+  const prompt = `
+Generate 5 distinct high-performing video titles for a video about: "${topicOrSummary}".
+Tone: ${tone}.
+Each title must be strictly under 100 characters.
+Output strictly JSON matching this schema:
+{
+  "titles": ["Title 1", "Title 2", "Title 3", "Title 4", "Title 5"]
+}
+`;
+
+  const res = await callGeminiModel<{ titles: string[] }>(PRIMARY_MODEL, apiKey, prompt);
+  return res.titles || [];
+}
+
+/**
+ * Lightweight helper to regenerate search tags under 500 combined characters.
+ */
+export async function generateTags(
+  title: string,
+  description: string
+): Promise<string[]> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error("GEMINI_API_KEY is not configured in .env.local.");
+  }
+
+  const prompt = `
+Generate 15 high-ranking YouTube and Google search tags for a video with:
+Title: "${title}"
+Description: "${description.slice(0, 500)}"
+
+Rules:
+1. Each tag must be 1 to 4 words.
+2. The TOTAL combined length of all tags when joined by commas must NOT exceed 450 characters (to stay strictly within YouTube's 500-char limit).
+Output strictly JSON:
+{
+  "tags": ["tag1", "tag2", "tag3"]
+}
+`;
+
+  const res = await callGeminiModel<{ tags: string[] }>(PRIMARY_MODEL, apiKey, prompt);
+  return enforceTagCharacterLimit(res.tags || []);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Internal Helpers                                                           */
+/* -------------------------------------------------------------------------- */
+
+async function callGeminiModel<T = GeneratedMetadataOutput>(
+  model: string,
+  apiKey: string,
+  prompt: string
+): Promise<T> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [
+        {
+          parts: [{ text: prompt }],
+        },
+      ],
+      generationConfig: {
+        response_mime_type: "application/json",
+        temperature: 0.7,
+      },
+    }),
+  });
+
+  if (!response.ok) {
+    const errorJson = await response.json().catch(() => ({}));
+    throw new Error(
+      errorJson?.error?.message || `Gemini API request failed with HTTP ${response.status}`
+    );
+  }
+
+  const json = await response.json();
+  const textOutput = json?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+  if (!textOutput) {
+    throw new Error("Gemini returned an empty response.");
+  }
+
+  const parsed = JSON.parse(textOutput) as T;
+
+  // If this is the full metadata output, enforce YouTube tag limit and sanitize
+  if ((parsed as any).tags) {
+    (parsed as any).tags = enforceTagCharacterLimit((parsed as any).tags);
+  }
+
+  return parsed;
+}
+
+function buildMetadataPrompt(input: GenerateMetadataInput): string {
+  const durationInfo = input.durationSeconds
+    ? `The video duration is ${Math.round(input.durationSeconds)} seconds.`
+    : "";
+
+  return `
+You are an expert social media growth strategist, YouTube SEO specialist, and viral content consultant.
+Generate a complete, high-converting metadata suite for a video with the following context:
+
+Context / Raw Notes / Draft Title: "${input.topicOrSummary}"
+${input.rawTitle ? `Current Title Idea: "${input.rawTitle}"` : ""}
+${durationInfo}
+Preferred Tone: ${input.tone || "viral"}
+
+Requirements:
+1. "titles":
+   - "viral": Punchy, high curiosity-gap title (under 95 chars).
+   - "educational": Search-optimized, clear benefit title (under 95 chars).
+   - "storytelling": Intriguing narrative hook title (under 95 chars).
+2. "selectedTitle": The single best title based on the preferred tone.
+3. "description": A compelling multi-paragraph description.
+   - Paragraph 1: Powerful hook that appears before the "Show More" fold.
+   - Paragraph 2: Key takeaways and video overview.
+   - "TIMESTAMPS:": Structured chapter list starting at "0:00 - Introduction" with realistic time increments.
+   - Call to Action: Subscribe, comment question, and social links placeholder.
+4. "chapters": Array of chapter objects with "time" (e.g. "0:00", "1:45") and "title".
+5. "tags": Array of 12-18 high-intent search tags (total combined length when joined with commas must be <450 chars).
+6. "hashtags":
+   - "youtube": 3-4 hashtags (include #shorts if duration < 60s).
+   - "instagram": 6-8 high-velocity Instagram Reels hashtags.
+   - "facebook": 3-5 broad topical hashtags.
+7. "recommendedCategoryId": Choose one valid YouTube category ID from this exact list:
+   - "1" (Film & Animation), "2" (Autos & Vehicles), "10" (Music), "15" (Pets & Animals), "17" (Sports), "19" (Travel & Events), "20" (Gaming), "22" (People & Blogs), "23" (Comedy), "24" (Entertainment), "25" (News & Politics), "26" (Howto & Style), "27" (Education), "28" (Science & Technology).
+
+Output strictly valid JSON matching this schema:
+{
+  "titles": {
+    "viral": "string",
+    "educational": "string",
+    "storytelling": "string"
+  },
+  "selectedTitle": "string",
+  "description": "string",
+  "chapters": [
+    { "time": "0:00", "title": "Introduction" }
+  ],
+  "tags": ["tag1", "tag2"],
+  "hashtags": {
+    "youtube": ["#tag1", "#tag2"],
+    "instagram": ["#tag1", "#tag2"],
+    "facebook": ["#tag1", "#tag2"]
+  },
+  "recommendedCategoryId": "22"
+}
+`;
+}
+
+function enforceTagCharacterLimit(tags: string[]): string[] {
+  const result: string[] = [];
+  let currentLength = 0;
+
+  for (const tag of tags) {
+    const cleanTag = tag.trim().replace(/^#/, "");
+    if (!cleanTag) continue;
+
+    // Additional length including comma separator
+    const additionalLength = result.length > 0 ? cleanTag.length + 1 : cleanTag.length;
+    if (currentLength + additionalLength > 480) {
+      break; // Stop to stay strictly below YouTube's 500-char limit
+    }
+
+    result.push(cleanTag);
+    currentLength += additionalLength;
+  }
+
+  return result;
+}
