@@ -66,19 +66,30 @@ export async function GET(request: NextRequest) {
     const longLived = await exchangeForLongLivedUserToken(shortLived.access_token, creds);
 
     // 3. Discover only verified Instagram Professional / Creator accounts
-    const instagramAccounts = await fetchInstagramAccountsOnly(longLived.access_token, creds);
+    let instagramAccounts = await fetchInstagramAccountsOnly(longLived.access_token, creds);
+    let tokenToPersist = longLived.access_token;
+
+    // Fallback: Try with short-lived token if long-lived exchange altered scopes
+    if (instagramAccounts.length === 0) {
+      console.log("Trying discovery with short-lived token fallback...");
+      const shortAccounts = await fetchInstagramAccountsOnly(shortLived.access_token, creds);
+      if (shortAccounts.length > 0) {
+        instagramAccounts = shortAccounts;
+        tokenToPersist = shortLived.access_token;
+      }
+    }
 
     if (instagramAccounts.length === 0) {
       channelsUrl.searchParams.set(
         "error",
         encodeURIComponent(
-          "No Instagram Professional/Creator account found. Please ensure your Instagram account is switched to a Professional (Creator or Business) account in the Instagram app and linked to your Page."
+          "No Instagram account could be discovered for this token. Please ensure your dev server was restarted so .env.local variables are active, and that your Instagram account is linked to your Meta Portfolio or Page."
         )
       );
       return NextResponse.redirect(channelsUrl);
     }
 
-    const encryptedUserToken = encryptToken(longLived.access_token);
+    const encryptedUserToken = encryptToken(tokenToPersist);
 
     // 4. Upsert discovered Instagram accounts into social_accounts
     for (const ig of instagramAccounts) {

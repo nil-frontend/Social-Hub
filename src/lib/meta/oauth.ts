@@ -1,3 +1,13 @@
+import fs from "fs";
+import path from "path";
+
+function appendDebugLog(msg: string) {
+  try {
+    const logPath = path.join(process.cwd(), ".planning", "oauth_debug.log");
+    fs.appendFileSync(logPath, `[${new Date().toISOString()}] ${msg}\n`);
+  } catch {}
+}
+
 export interface MetaTokenResponse {
   access_token: string;
   token_type: string;
@@ -358,6 +368,8 @@ export async function fetchInstagramAccountsOnly(
   const appId = creds.appId;
   const appSecret = creds.appSecret;
 
+  appendDebugLog(`Starting Instagram account discovery for token: ${userAccessToken.substring(0, 10)}...`);
+
   // Tier 1: Inspect token via /debug_token to extract exact target_ids from granular_scopes
   if (appId && appSecret) {
     try {
@@ -366,12 +378,16 @@ export async function fetchInstagramAccountsOnly(
       debugUrl.searchParams.set("access_token", `${appId}|${appSecret}`);
 
       const debugRes = await fetch(debugUrl.toString(), { method: "GET" });
+      appendDebugLog(`Tier 1 debug_token status: ${debugRes.status}`);
+
       if (debugRes.ok) {
         const debugJson = await debugRes.json();
         const data = debugJson.data || {};
-        const granularScopes = data.granular_scopes || [];
+        appendDebugLog(`Tier 1 debug_token data: ${JSON.stringify(data)}`);
 
+        const granularScopes = data.granular_scopes || [];
         const targetIds = new Set<string>();
+
         for (const gs of granularScopes) {
           if (gs.target_ids && Array.isArray(gs.target_ids)) {
             for (const tid of gs.target_ids) {
@@ -386,50 +402,62 @@ export async function fetchInstagramAccountsOnly(
             targetIds.add(String(tid));
           }
         }
+        if (data.user_id) {
+          targetIds.add(String(data.user_id));
+        }
 
-        // For each target ID, fetch profile details directly
+        appendDebugLog(`Tier 1 resolved target_ids: ${Array.from(targetIds).join(", ")}`);
+
+        // For each target ID, fetch profile details directly (NO 'name' field as IGUser rejects it with #100)
         for (const tid of targetIds) {
           try {
             const igNodeUrl = new URL(`${META_GRAPH_BASE_URL}/${tid}`);
-            igNodeUrl.searchParams.set("fields", "id,username,profile_picture_url,name");
+            igNodeUrl.searchParams.set("fields", "id,username,profile_picture_url");
             igNodeUrl.searchParams.set("access_token", userAccessToken);
 
             const nodeRes = await fetch(igNodeUrl.toString(), { method: "GET" });
+            const nodeText = await nodeRes.text();
+            appendDebugLog(`Tier 1 target_id ${tid} response (${nodeRes.status}): ${nodeText}`);
+
             if (nodeRes.ok) {
-              const nodeData = await nodeRes.json();
-              if (nodeData.id && (nodeData.username || nodeData.name)) {
+              const nodeData = JSON.parse(nodeText);
+              if (nodeData.id && nodeData.username) {
                 instagramAccounts.push({
                   id: nodeData.id,
-                  username: nodeData.username || nodeData.name,
+                  username: nodeData.username,
                   avatarUrl: nodeData.profile_picture_url || null,
                   linkedPageId: nodeData.id,
                   accessToken: userAccessToken,
                 });
               }
             }
-          } catch (nodeErr) {
-            console.warn(`Error resolving target_id ${tid}:`, nodeErr);
+          } catch (nodeErr: any) {
+            appendDebugLog(`Error resolving target_id ${tid}: ${nodeErr?.message}`);
           }
         }
 
         if (instagramAccounts.length > 0) {
+          appendDebugLog(`Tier 1 successfully found ${instagramAccounts.length} Instagram account(s)!`);
           return instagramAccounts;
         }
       }
-    } catch (debugErr) {
-      console.warn("debug_token resolution failed:", debugErr);
+    } catch (debugErr: any) {
+      appendDebugLog(`debug_token resolution failed: ${debugErr?.message}`);
     }
   }
 
-  // Tier 2: Direct Instagram User Endpoint (graph.instagram.com/v21.0/me)
+  // Tier 2: Direct Instagram User Endpoint (graph.instagram.com/me)
   try {
     const igDirectUrl = new URL("https://graph.instagram.com/v21.0/me");
-    igDirectUrl.searchParams.set("fields", "id,username,account_type,profile_picture_url");
+    igDirectUrl.searchParams.set("fields", "id,username,profile_picture_url");
     igDirectUrl.searchParams.set("access_token", userAccessToken);
 
     const igDirectRes = await fetch(igDirectUrl.toString(), { method: "GET" });
+    const igDirectText = await igDirectRes.text();
+    appendDebugLog(`Tier 2 graph.instagram.com/me (${igDirectRes.status}): ${igDirectText}`);
+
     if (igDirectRes.ok) {
-      const igUser = await igDirectRes.json();
+      const igUser = JSON.parse(igDirectText);
       if (igUser.id && igUser.username) {
         instagramAccounts.push({
           id: igUser.id,
@@ -441,8 +469,8 @@ export async function fetchInstagramAccountsOnly(
         return instagramAccounts;
       }
     }
-  } catch (err) {
-    console.warn("Direct graph.instagram.com/me lookup failed:", err);
+  } catch (err: any) {
+    appendDebugLog(`Tier 2 failed: ${err?.message}`);
   }
 
   // Tier 3: Check Facebook Pages with linked Instagram business account (/me/accounts)
