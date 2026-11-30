@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useTransition } from "react";
+import React, { useState, useTransition } from "react";
 import toast from "react-hot-toast";
 import { RotateCcw } from "lucide-react";
 import { AppleButton } from "@/components/ui/apple/button";
+import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { retryScheduledTaskAction } from "@/app/actions/tasks";
 
 interface RetryTaskButtonProps {
@@ -12,10 +13,12 @@ interface RetryTaskButtonProps {
 
 export const RetryTaskButton: React.FC<RetryTaskButtonProps> = ({ taskId }) => {
   const [isPending, startTransition] = useTransition();
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
-  const handleRetry = () => {
+  const handleConfirmRetry = () => {
     startTransition(async () => {
       const res = await retryScheduledTaskAction(taskId);
+      setConfirmOpen(false);
       if (res.success) {
         toast.success("Task re-queued. It will execute on the next worker tick.");
       } else {
@@ -25,14 +28,26 @@ export const RetryTaskButton: React.FC<RetryTaskButtonProps> = ({ taskId }) => {
   };
 
   return (
-    <AppleButton
-      variant="secondary"
-      size="sm"
-      onClick={handleRetry}
-      isLoading={isPending}
-    >
-      <RotateCcw className="w-3.5 h-3.5" />
-      <span>Retry</span>
-    </AppleButton>
+    <>
+      <AppleButton
+        variant="secondary"
+        size="sm"
+        onClick={() => setConfirmOpen(true)}
+        isLoading={isPending}
+      >
+        <RotateCcw className="w-3.5 h-3.5" />
+        <span>Retry</span>
+      </AppleButton>
+
+      <ConfirmModal
+        isOpen={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        onConfirm={handleConfirmRetry}
+        isLoading={isPending}
+        title="Confirm Retry Upload"
+        description="This will re-queue the failed video in background storage and publish it automatically on the next worker cycle."
+        confirmLabel="Confirm & Re-Queue"
+      />
+    </>
   );
 };

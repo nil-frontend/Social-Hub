@@ -311,7 +311,9 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
           >
             <UploadCloud className="w-4 h-4 mr-1.5" />
             <span>
-              Confirm & Distribute ({selectedChannelIds.length})
+              {isScheduled
+                ? `Confirm & Schedule (${selectedChannelIds.length})`
+                : `Confirm & Publish Now (${selectedChannelIds.length})`}
             </span>
           </AppleButton>
         </div>

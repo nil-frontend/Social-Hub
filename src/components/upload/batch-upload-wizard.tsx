@@ -8,6 +8,7 @@ import { Reorder } from "motion/react";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
+import { ConfirmModal } from "@/components/ui/confirm-modal";
 import {
   SortableBatchItem,
   type BatchQueueItem,
@@ -73,6 +74,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
   const [intervalPreset, setIntervalPreset] = useState<StaggerIntervalPreset>("24h");
 
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -178,8 +180,8 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
     );
   };
 
-  // Submit batch queue
-  const handleSubmitBatch = async () => {
+  // Validate before opening confirmation modal
+  const handleOpenBatchConfirm = () => {
     if (queue.length === 0) return;
     if (selectedChannelIds.length === 0) {
       setErrorMessage("Please select at least one connected channel for this batch.");
@@ -200,6 +202,14 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
       }
     }
 
+    setErrorMessage(null);
+    setIsConfirmOpen(true);
+  };
+
+  // Submit batch queue after confirmation
+  const handleSubmitBatch = async () => {
+    if (queue.length === 0) return;
+
     setIsSubmitting(true);
     setErrorMessage(null);
 
@@ -213,6 +223,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
 
     const res = await saveBatchVideoDrafts(batchDrafts);
     setIsSubmitting(false);
+    setIsConfirmOpen(false);
 
     if (res.success) {
       toast.success(`Queued ${res.count} videos into Content Calendar.`);
@@ -507,7 +518,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
               className="w-full shadow-apple-soft"
               disabled={queue.length === 0 || selectedChannelIds.length === 0 || isSubmitting}
               isLoading={isSubmitting}
-              onClick={handleSubmitBatch}
+              onClick={handleOpenBatchConfirm}
             >
               <Calendar className="w-4 h-4 mr-1.5" />
               <span>
@@ -519,6 +530,49 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
           </AppleCard>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={isConfirmOpen}
+        onClose={() => setIsConfirmOpen(false)}
+        onConfirm={handleSubmitBatch}
+        isLoading={isSubmitting}
+        title="Confirm Batch Schedule"
+        description={`You are about to queue ${queue.length} video${
+          queue.length !== 1 ? "s" : ""
+        } onto your Content Calendar.`}
+        confirmLabel={`Confirm & Schedule (${queue.length})`}
+        details={[
+          { label: "Total Videos", value: `${queue.length}` },
+          {
+            label: "Target Channels",
+            value: `${selectedChannelIds.length} channel${
+              selectedChannelIds.length !== 1 ? "s" : ""
+            }`,
+          },
+          {
+            label: "First Release",
+            value: queue[0]
+              ? new Date(queue[0].scheduledAt).toLocaleString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })
+              : "-",
+          },
+          {
+            label: "Last Release",
+            value: queue[queue.length - 1]
+              ? new Date(queue[queue.length - 1].scheduledAt).toLocaleString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })
+              : "-",
+          },
+        ]}
+      />
     </div>
   );
 };

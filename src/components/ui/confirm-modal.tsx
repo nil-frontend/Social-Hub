@@ -1,0 +1,124 @@
+"use client";
+
+import React from "react";
+import { AlertTriangle, CheckCircle2, HelpCircle, X } from "lucide-react";
+import { AppleButton } from "@/components/ui/apple/button";
+
+export interface ConfirmDetailRow {
+  label: string;
+  value: string;
+}
+
+interface ConfirmModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  description: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  variant?: "primary" | "danger";
+  isLoading?: boolean;
+  details?: ConfirmDetailRow[];
+}
+
+export const ConfirmModal: React.FC<ConfirmModalProps> = ({
+  isOpen,
+  onClose,
+  onConfirm,
+  title,
+  description,
+  confirmLabel = "Confirm",
+  cancelLabel = "Cancel",
+  variant = "primary",
+  isLoading = false,
+  details = [],
+}) => {
+  if (!isOpen) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-neutral-950/45"
+      onClick={() => !isLoading && onClose()}
+    >
+      <div
+        className="w-full max-w-md bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div
+              className={`w-7 h-7 rounded-[4px] border flex items-center justify-center shrink-0 ${
+                variant === "danger"
+                  ? "bg-rose-50 border-rose-200 text-rose-600"
+                  : "bg-neutral-100 border-neutral-200 text-neutral-800"
+              }`}
+            >
+              {variant === "danger" ? (
+                <AlertTriangle className="w-4 h-4" strokeWidth={1.65} />
+              ) : (
+                <HelpCircle className="w-4 h-4" strokeWidth={1.65} />
+              )}
+            </div>
+            <h3 className="text-[14.5px] font-semibold text-neutral-900">
+              {title}
+            </h3>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isLoading}
+            className="w-7 h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-200/60 transition-colors cursor-pointer disabled:opacity-50"
+            aria-label="Close confirmation"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-5 space-y-4">
+          <p className="text-[13px] text-neutral-600 leading-relaxed">
+            {description}
+          </p>
+
+          {details.length > 0 && (
+            <div className="p-3 rounded-[6px] bg-neutral-50 border border-neutral-200 space-y-1.5 text-xs">
+              {details.map((row, idx) => (
+                <div key={idx} className="flex items-center justify-between gap-3">
+                  <span className="text-neutral-500">{row.label}</span>
+                  <span className="font-medium text-neutral-900 text-right tabular-nums truncate">
+                    {row.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-neutral-200 bg-neutral-50 flex items-center justify-end gap-2">
+          <AppleButton
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={onClose}
+            disabled={isLoading}
+          >
+            {cancelLabel}
+          </AppleButton>
+          <AppleButton
+            type="button"
+            variant={variant === "danger" ? "danger" : "primary"}
+            size="sm"
+            onClick={onConfirm}
+            isLoading={isLoading}
+          >
+            {variant !== "danger" && <CheckCircle2 className="w-3.5 h-3.5" />}
+            <span>{confirmLabel}</span>
+          </AppleButton>
+        </div>
+      </div>
+    </div>
+  );
+};

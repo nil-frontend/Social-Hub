@@ -5,6 +5,7 @@ import Image from "next/image";
 import toast from "react-hot-toast";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
+import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { rescheduleDropAction, cancelScheduledDropAction } from "@/app/actions/calendar";
 import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
 import type { CalendarDrop } from "@/types/calendar";
@@ -39,6 +40,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
   const [selectedDateTime, setSelectedDateTime] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<"reschedule" | "cancel" | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Initialize datetime input from drop's local time
@@ -58,40 +60,44 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
 
   if (!isOpen || !drop) return null;
 
-  const handleSaveReschedule = async () => {
+  const validateAndRequestReschedule = () => {
     if (!selectedDateTime) return;
-    setIsUpdating(true);
     setErrorMessage(null);
 
     const targetDate = new Date(selectedDateTime);
     if (isNaN(targetDate.getTime())) {
       setErrorMessage("Please select a valid date and time.");
-      setIsUpdating(false);
       return;
     }
 
     const diffMs = targetDate.getTime() - Date.now();
     if (diffMs <= 0) {
       setErrorMessage("Scheduled release time must be in the future.");
-      setIsUpdating(false);
       return;
     }
     if (drop.platform === "facebook") {
       if (diffMs < 10 * 60 * 1000) {
         setErrorMessage("Facebook requires scheduled videos to be at least 10 minutes ahead.");
-        setIsUpdating(false);
         return;
       }
       if (diffMs > 30 * 24 * 60 * 60 * 1000) {
         setErrorMessage("Facebook native scheduling only supports up to 30 days ahead.");
-        setIsUpdating(false);
         return;
       }
     }
 
-    const isoString = targetDate.toISOString();
+    setConfirmAction("reschedule");
+  };
+
+  const handleSaveReschedule = async () => {
+    if (!selectedDateTime) return;
+    setIsUpdating(true);
+    setErrorMessage(null);
+
+    const isoString = new Date(selectedDateTime).toISOString();
     const res = await rescheduleDropAction(drop.draftId, isoString);
     setIsUpdating(false);
+    setConfirmAction(null);
 
     if (res.success) {
       if (res.warning) {
@@ -108,15 +114,12 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
   };
 
   const handleCancelDrop = async () => {
-    if (!confirm("Are you sure you want to cancel this scheduled drop? The video will be saved as a draft.")) {
-      return;
-    }
-
     setIsCancelling(true);
     setErrorMessage(null);
 
     const res = await cancelScheduledDropAction(drop.draftId);
     setIsCancelling(false);
+    setConfirmAction(null);
 
     if (res.success) {
       if (res.warning) {
@@ -328,7 +331,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
           {drop.status === "scheduled" ? (
             <button
               type="button"
-              onClick={handleCancelDrop}
+              onClick={() => setConfirmAction("cancel")}
               disabled={isCancelling || isUpdating}
               className="text-xs text-rose-600 hover:text-rose-700 flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
             >
@@ -347,7 +350,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
               <AppleButton
                 variant="primary"
                 size="sm"
-                onClick={handleSaveReschedule}
+                onClick={validateAndRequestReschedule}
                 isLoading={isUpdating}
                 disabled={isCancelling}
               >
@@ -357,6 +360,46 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
           </div>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={confirmAction === "reschedule"}
+        onClose={() => setConfirmAction(null)}
+        onConfirm={handleSaveReschedule}
+        isLoading={isUpdating}
+        title="Confirm Reschedule"
+        description="Update the release schedule across your connected platform and calendar?"
+        confirmLabel="Confirm New Time"
+        details={[
+          { label: "Video", value: drop.title },
+          { label: "Platform", value: platformInfo.name },
+          {
+            label: "New Time",
+            value: selectedDateTime
+              ? new Date(selectedDateTime).toLocaleString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  hour: "numeric",
+                  minute: "2-digit",
+                })
+              : "-",
+          },
+        ]}
+      />
+
+      <ConfirmModal
+        isOpen={confirmAction === "cancel"}
+        onClose={() => setConfirmAction(null)}
+        onConfirm={handleCancelDrop}
+        isLoading={isCancelling}
+        variant="danger"
+        title="Cancel Scheduled Drop?"
+        description="This will unschedule the drop across YouTube, Facebook, or your Instagram storage queue and move the video back to drafts."
+        confirmLabel="Confirm Cancel Drop"
+        details={[
+          { label: "Video", value: drop.title },
+          { label: "Channel", value: drop.channelName },
+        ]}
+      />
     </div>
   );
 };
