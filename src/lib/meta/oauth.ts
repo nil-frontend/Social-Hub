@@ -349,6 +349,67 @@ export async function fetchFacebookPagesOnly(
 export async function fetchInstagramAccountsOnly(
   userAccessToken: string
 ): Promise<InstagramAccountInfo[]> {
-  const { instagramAccounts } = await fetchFacebookPagesAndInstagram(userAccessToken);
+  const { instagramAccounts, pages } = await fetchFacebookPagesAndInstagram(userAccessToken);
+
+  // If accounts were found through Facebook Pages, return them
+  if (instagramAccounts.length > 0) {
+    return instagramAccounts;
+  }
+
+  // Fallback 1: Query Business Portfolios for directly attached Instagram accounts
+  try {
+    const bizUrl = new URL(`${META_GRAPH_BASE_URL}/me/businesses`);
+    bizUrl.searchParams.set("fields", "id,name,instagram_accounts{id,username,profile_picture_url}");
+    bizUrl.searchParams.set("access_token", userAccessToken);
+
+    const bizRes = await fetch(bizUrl.toString(), { method: "GET" });
+    if (bizRes.ok) {
+      const bizJson = await bizRes.json();
+      const businesses = bizJson.data || [];
+      for (const b of businesses) {
+        if (b.instagram_accounts?.data) {
+          for (const ig of b.instagram_accounts.data) {
+            instagramAccounts.push({
+              id: ig.id,
+              username: ig.username,
+              avatarUrl: ig.profile_picture_url || null,
+              linkedPageId: pages[0]?.id || b.id,
+              accessToken: pages[0]?.accessToken || userAccessToken,
+            });
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn("Could not fetch Instagram accounts from businesses fallback:", err);
+  }
+
+  // Fallback 2: Check if /me?fields=instagram_accounts returns anything
+  if (instagramAccounts.length === 0) {
+    try {
+      const meUrl = new URL(`${META_GRAPH_BASE_URL}/me`);
+      meUrl.searchParams.set("fields", "id,name,instagram_accounts{id,username,profile_picture_url}");
+      meUrl.searchParams.set("access_token", userAccessToken);
+
+      const meRes = await fetch(meUrl.toString(), { method: "GET" });
+      if (meRes.ok) {
+        const meJson = await meRes.json();
+        if (meJson.instagram_accounts?.data) {
+          for (const ig of meJson.instagram_accounts.data) {
+            instagramAccounts.push({
+              id: ig.id,
+              username: ig.username,
+              avatarUrl: ig.profile_picture_url || null,
+              linkedPageId: pages[0]?.id || meJson.id,
+              accessToken: pages[0]?.accessToken || userAccessToken,
+            });
+          }
+        }
+      }
+    } catch (err) {
+      console.warn("Could not fetch Instagram accounts from /me fallback:", err);
+    }
+  }
+
   return instagramAccounts;
 }
