@@ -1,7 +1,9 @@
 import { SubNavFrosted } from "@/components/layout/sub-nav-frosted";
 import { DashboardLayout } from "@/components/layout/dashboard-layout";
-import { UploadWizard } from "@/components/upload/upload-wizard";
+import { UploadTabsContainer } from "@/components/upload/upload-tabs-container";
 import { getConnectedChannels } from "@/app/actions/channels";
+
+export const dynamic = "force-dynamic";
 
 export default async function UploadPage() {
   const channels = await getConnectedChannels();
@@ -10,11 +12,11 @@ export default async function UploadPage() {
     <>
       <SubNavFrosted
         title="Distribute Video"
-        subtitle="Multi-Channel Publisher"
+        subtitle="Multi-Channel Publisher & Batch Queue"
       />
 
       <DashboardLayout>
-        <UploadWizard channels={channels} />
+        <UploadTabsContainer channels={channels} />
       </DashboardLayout>
     </>
   );

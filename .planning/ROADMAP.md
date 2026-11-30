@@ -31,12 +31,12 @@ flowchart TD
 - [x] Generate SEO video descriptions with chapters/timestamps and call-to-actions.
 - [x] Generate platform-specific YouTube tags and Facebook/Instagram hashtags with 1-click apply.
 
-### [ ] Phase 9: Interactive Content Calendar & Batch Publishing Queue
-- [ ] Build Apple-styled Content Calendar view on `/calendar` (month, week, and day grid).
-- [ ] Render color-coded platform drop cards with scheduled times, thumbnail previews, and channel badges.
-- [ ] Support interactive rescheduling (drag-and-drop or modal time adjustment).
-- [ ] Implement Batch Video Uploader to queue multiple video drafts simultaneously.
-- [ ] Automated staggered scheduling engine (e.g., distribute 5 videos across consecutive days).
+### [x] Phase 9: Interactive Content Calendar & Batch Publishing Queue
+- [x] Build Apple-styled Content Calendar view on `/calendar` (month, week, and day grid).
+- [x] Render color-coded platform drop cards with scheduled times, thumbnail previews, and channel badges.
+- [x] Support interactive rescheduling (drag-and-drop or modal time adjustment).
+- [x] Implement Batch Video Uploader to queue multiple video drafts simultaneously.
+- [x] Automated staggered scheduling engine (e.g., distribute 5 videos across consecutive days).
 
 ### [ ] Phase 10: Cross-Platform Analytics & Intelligence Dashboard
 - [ ] Integrate YouTube Data API v3 Analytics (views, likes, comments, watch time).

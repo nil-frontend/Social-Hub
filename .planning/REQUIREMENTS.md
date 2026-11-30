@@ -21,11 +21,11 @@
 - [x] **AI-05**: 1-click "Apply to Form" action allowing creators to instantly populate metadata fields.
 
 ## 3. Interactive Content Calendar & Batch Queue (CAL-QUEUE)
-- [ ] **CAL-01**: Apple-styled monthly, weekly, and daily Content Calendar view (`/calendar`) showing all scheduled drops across YouTube, Facebook, and Instagram.
-- [ ] **CAL-02**: Color-coded platform cards on the calendar (YouTube Red, Facebook Blue, Instagram Gradient/Purple) displaying video title, time, and target channel.
-- [ ] **CAL-03**: Interactive drag-and-drop or 1-click modal to reschedule scheduled drops directly on the calendar.
-- [ ] **CAL-04**: Batch Video Uploader: Queue multiple video files simultaneously, assigning individual metadata and staggered release dates/times.
-- [ ] **CAL-05**: Bulk status monitor tracking parallel rendering and upload pipelines across queued batch jobs.
+- [x] **CAL-01**: Apple-styled monthly, weekly, and daily Content Calendar view (`/calendar`) showing all scheduled drops across YouTube, Facebook, and Instagram.
+- [x] **CAL-02**: Color-coded platform cards on the calendar (YouTube Red, Facebook Blue, Instagram Gradient/Purple) displaying video title, time, and target channel.
+- [x] **CAL-03**: Interactive drag-and-drop or 1-click modal to reschedule scheduled drops directly on the calendar.
+- [x] **CAL-04**: Batch Video Uploader: Queue multiple video files simultaneously, assigning individual metadata and staggered release dates/times.
+- [x] **CAL-05**: Bulk status monitor tracking parallel rendering and upload pipelines across queued batch jobs.
 
 ## 4. Cross-Platform Analytics & Performance Dashboard (ANALYTICS)
 - [ ] **ANA-01**: YouTube Data API v3 Analytics integration fetching view counts, like counts, comment counts, and estimated minutes watched.

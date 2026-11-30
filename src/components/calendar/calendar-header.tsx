@@ -1,0 +1,209 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import { AppleButton } from "@/components/ui/apple/button";
+import type { CalendarViewMode } from "@/types/calendar";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Calendar as CalendarIcon,
+  Plus,
+  Tv,
+  Share2,
+  Instagram,
+  Layers,
+} from "lucide-react";
+
+interface CalendarHeaderProps {
+  currentDate: Date;
+  onNavigatePrev: () => void;
+  onNavigateNext: () => void;
+  onNavigateToday: () => void;
+  viewMode: CalendarViewMode;
+  onViewModeChange: (mode: CalendarViewMode) => void;
+  platformFilter: "all" | "youtube" | "facebook" | "instagram";
+  onPlatformFilterChange: (p: "all" | "youtube" | "facebook" | "instagram") => void;
+  counts: {
+    all: number;
+    youtube: number;
+    facebook: number;
+    instagram: number;
+  };
+}
+
+export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
+  currentDate,
+  onNavigatePrev,
+  onNavigateNext,
+  onNavigateToday,
+  viewMode,
+  onViewModeChange,
+  platformFilter,
+  onPlatformFilterChange,
+  counts,
+}) => {
+  const monthName = currentDate.toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+  });
+
+  return (
+    <div className="space-y-4">
+      {/* Top Bar: Title, Date Nav, and Action */}
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="text-xl font-semibold tracking-tight text-apple-ink">
+              Content Calendar
+            </h1>
+            <span className="text-xs bg-apple-parchment text-apple-ink-muted border border-apple-hairline px-2 py-0.5 rounded-full font-medium">
+              {counts.all} Scheduled Drop{counts.all !== 1 ? "s" : ""}
+            </span>
+          </div>
+          <p className="text-[14px] text-apple-ink-muted">
+            Plan, inspect, and reschedule cross-platform video distributions.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          {/* Quick Schedule Drop Link */}
+          <Link href="/upload" prefetch={true}>
+            <AppleButton size="sm" variant="primary" className="shadow-apple-soft">
+              <Plus className="w-3.5 h-3.5 mr-1" />
+              <span>Schedule Drop</span>
+            </AppleButton>
+          </Link>
+        </div>
+      </div>
+
+      {/* Control Bar: Month Navigation, Segmented View Mode, and Platform Filter */}
+      <div className="flex flex-wrap items-center justify-between gap-3 p-2.5 rounded-2xl bg-apple-canvas border border-apple-hairline shadow-2xs">
+        {/* Navigation & Month Title */}
+        <div className="flex items-center gap-2">
+          <div className="flex items-center bg-apple-parchment rounded-xl p-0.5 border border-apple-hairline">
+            <button
+              onClick={onNavigatePrev}
+              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-apple-canvas text-apple-ink-muted hover:text-apple-ink transition-colors cursor-pointer"
+              title="Previous Month"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              onClick={onNavigateToday}
+              className="px-2.5 h-7 text-xs font-medium rounded-lg hover:bg-apple-canvas text-apple-ink transition-colors cursor-pointer"
+            >
+              Today
+            </button>
+            <button
+              onClick={onNavigateNext}
+              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-apple-canvas text-apple-ink-muted hover:text-apple-ink transition-colors cursor-pointer"
+              title="Next Month"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+          </div>
+
+          <h2 className="text-[15px] font-semibold text-apple-ink tracking-tight pl-1">
+            {monthName}
+          </h2>
+        </div>
+
+        {/* Filters and View Switcher */}
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Platform Filters */}
+          <div className="flex items-center bg-apple-parchment p-0.5 rounded-xl border border-apple-hairline text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => onPlatformFilterChange("all")}
+              className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                platformFilter === "all"
+                  ? "bg-apple-canvas text-apple-ink shadow-2xs font-semibold"
+                  : "text-apple-ink-muted hover:text-apple-ink"
+              }`}
+            >
+              <Layers className="w-3 h-3" />
+              <span>All ({counts.all})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onPlatformFilterChange("youtube")}
+              className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                platformFilter === "youtube"
+                  ? "bg-apple-canvas text-red-600 shadow-2xs font-semibold"
+                  : "text-apple-ink-muted hover:text-apple-ink"
+              }`}
+            >
+              <Tv className="w-3 h-3 text-red-600" />
+              <span>YouTube ({counts.youtube})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onPlatformFilterChange("facebook")}
+              className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                platformFilter === "facebook"
+                  ? "bg-apple-canvas text-blue-600 shadow-2xs font-semibold"
+                  : "text-apple-ink-muted hover:text-apple-ink"
+              }`}
+            >
+              <Share2 className="w-3 h-3 text-blue-600" />
+              <span>Facebook ({counts.facebook})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onPlatformFilterChange("instagram")}
+              className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+                platformFilter === "instagram"
+                  ? "bg-apple-canvas text-pink-600 shadow-2xs font-semibold"
+                  : "text-apple-ink-muted hover:text-apple-ink"
+              }`}
+            >
+              <Instagram className="w-3 h-3 text-pink-600" />
+              <span>Instagram ({counts.instagram})</span>
+            </button>
+          </div>
+
+          {/* View Mode Switcher */}
+          <div className="flex items-center bg-apple-parchment p-0.5 rounded-xl border border-apple-hairline text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => onViewModeChange("month")}
+              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                viewMode === "month"
+                  ? "bg-apple-canvas text-apple-ink shadow-2xs font-semibold"
+                  : "text-apple-ink-muted hover:text-apple-ink"
+              }`}
+            >
+              Month
+            </button>
+            <button
+              type="button"
+              onClick={() => onViewModeChange("week")}
+              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                viewMode === "week"
+                  ? "bg-apple-canvas text-apple-ink shadow-2xs font-semibold"
+                  : "text-apple-ink-muted hover:text-apple-ink"
+              }`}
+            >
+              Week
+            </button>
+            <button
+              type="button"
+              onClick={() => onViewModeChange("day")}
+              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+                viewMode === "day"
+                  ? "bg-apple-canvas text-apple-ink shadow-2xs font-semibold"
+                  : "text-apple-ink-muted hover:text-apple-ink"
+              }`}
+            >
+              Day
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};

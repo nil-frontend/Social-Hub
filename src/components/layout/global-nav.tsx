@@ -34,6 +34,9 @@ export const GlobalNav = async () => {
           <Link href="/upload" prefetch={true} className="hover:text-white transition-colors">
             Distribute Video
           </Link>
+          <Link href="/calendar" prefetch={true} className="hover:text-white transition-colors">
+            Calendar
+          </Link>
           <Link href="/history" prefetch={true} className="hover:text-white transition-colors">
             Publish History
           </Link>

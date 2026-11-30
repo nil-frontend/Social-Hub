@@ -1,0 +1,319 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import Image from "next/image";
+import { AppleButton } from "@/components/ui/apple/button";
+import { AppleBadge } from "@/components/ui/apple/badge";
+import { rescheduleDropAction, cancelScheduledDropAction } from "@/app/actions/calendar";
+import type { CalendarDrop } from "@/types/calendar";
+import {
+  X,
+  Calendar,
+  Clock,
+  Tv,
+  Share2,
+  Instagram,
+  CheckCircle2,
+  AlertCircle,
+  ExternalLink,
+  Trash2,
+} from "lucide-react";
+
+interface RescheduleModalProps {
+  drop: CalendarDrop | null;
+  isOpen: boolean;
+  onClose: () => void;
+  onRescheduled: (draftId: string, newDateTimeIso: string) => void;
+  onCancelled: (draftId: string) => void;
+}
+
+export const RescheduleModal: React.FC<RescheduleModalProps> = ({
+  drop,
+  isOpen,
+  onClose,
+  onRescheduled,
+  onCancelled,
+}) => {
+  const [selectedDateTime, setSelectedDateTime] = useState("");
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // Initialize datetime input from drop's local time
+  useEffect(() => {
+    if (drop && drop.scheduledAt) {
+      const d = new Date(drop.scheduledAt);
+      if (!isNaN(d.getTime())) {
+        // Format to YYYY-MM-DDTHH:mm for datetime-local input
+        const pad = (n: number) => n.toString().padStart(2, "0");
+        const formatted = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(
+          d.getDate()
+        )}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+        setSelectedDateTime(formatted);
+      }
+    }
+  }, [drop]);
+
+  if (!isOpen || !drop) return null;
+
+  const handleSaveReschedule = async () => {
+    if (!selectedDateTime) return;
+    setIsUpdating(true);
+    setErrorMessage(null);
+
+    const targetDate = new Date(selectedDateTime);
+    if (isNaN(targetDate.getTime())) {
+      setErrorMessage("Please select a valid date and time.");
+      setIsUpdating(false);
+      return;
+    }
+
+    const isoString = targetDate.toISOString();
+    const res = await rescheduleDropAction(drop.draftId, isoString);
+    setIsUpdating(false);
+
+    if (res.success) {
+      onRescheduled(drop.draftId, isoString);
+      onClose();
+    } else {
+      setErrorMessage(res.error || "Failed to update scheduled drop.");
+    }
+  };
+
+  const handleCancelDrop = async () => {
+    if (!confirm("Are you sure you want to cancel this scheduled drop? The video will be saved as a draft.")) {
+      return;
+    }
+
+    setIsCancelling(true);
+    setErrorMessage(null);
+
+    const res = await cancelScheduledDropAction(drop.draftId);
+    setIsCancelling(false);
+
+    if (res.success) {
+      onCancelled(drop.draftId);
+      onClose();
+    } else {
+      setErrorMessage(res.error || "Failed to cancel scheduled drop.");
+    }
+  };
+
+  const platformInfo = {
+    youtube: {
+      name: "YouTube",
+      icon: <Tv className="w-3.5 h-3.5 text-red-600" />,
+      badge: "bg-red-50 text-red-700 border-red-200",
+    },
+    facebook: {
+      name: "Facebook Page",
+      icon: <Share2 className="w-3.5 h-3.5 text-blue-600" />,
+      badge: "bg-blue-50 text-blue-700 border-blue-200",
+    },
+    instagram: {
+      name: "Instagram Reel",
+      icon: <Instagram className="w-3.5 h-3.5 text-pink-600" />,
+      badge: "bg-pink-50 text-pink-700 border-pink-200",
+    },
+  }[drop.platform];
+
+  const userTimezone =
+    Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+      {/* Backdrop */}
+      <div
+        className="fixed inset-0 bg-black/60 backdrop-blur-md transition-opacity"
+        onClick={onClose}
+      />
+
+      {/* Modal Dialog */}
+      <div className="relative w-full max-w-lg bg-apple-canvas rounded-apple-xl border border-apple-hairline shadow-apple-card z-10 overflow-hidden">
+        {/* Header */}
+        <div className="px-6 py-4.5 border-b border-apple-hairline bg-apple-canvas/90 backdrop-blur-sm flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-xl bg-apple-parchment flex items-center justify-center border border-apple-hairline">
+              <Calendar className="w-4 h-4 text-apple-ink" />
+            </div>
+            <div>
+              <h3 className="text-[15px] font-semibold text-apple-ink">
+                Scheduled Drop Details
+              </h3>
+              <p className="text-[11px] text-apple-ink-muted">
+                Inspect release status or reschedule to a new drop window.
+              </p>
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="w-7 h-7 rounded-full flex items-center justify-center text-apple-ink-muted hover:text-apple-ink hover:bg-apple-parchment transition-colors"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Content */}
+        <div className="p-6 space-y-5">
+          {/* Video Metadata Card */}
+          <div className="p-4 rounded-xl bg-apple-parchment/60 border border-apple-hairline space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <h4 className="text-[14px] font-semibold text-apple-ink leading-snug">
+                {drop.title}
+              </h4>
+              <span
+                className={`text-[10px] font-medium px-2 py-0.5 rounded-full border shrink-0 flex items-center gap-1 ${platformInfo.badge}`}
+              >
+                {platformInfo.icon}
+                <span>{platformInfo.name}</span>
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 text-xs text-apple-ink-muted">
+              {drop.channelAvatarUrl && (
+                <Image
+                  src={drop.channelAvatarUrl}
+                  alt={drop.channelName}
+                  width={18}
+                  height={18}
+                  className="rounded-full object-cover"
+                />
+              )}
+              <span>{drop.channelName}</span>
+              <span>•</span>
+              <span className="capitalize">{drop.status}</span>
+            </div>
+
+            {drop.platformVideoUrl && (
+              <a
+                href={drop.platformVideoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs text-apple-blue font-medium hover:underline pt-1"
+              >
+                <span>View Live Video</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
+
+          {/* Rescheduling Form */}
+          {drop.status === "scheduled" && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <label className="text-xs font-semibold text-apple-ink uppercase tracking-wider flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-apple-ink-muted" />
+                  <span>Release Date & Time</span>
+                </label>
+                <span className="text-[11px] text-apple-ink-muted font-mono">
+                  {userTimezone}
+                </span>
+              </div>
+
+              <input
+                type="datetime-local"
+                value={selectedDateTime}
+                onChange={(e) => setSelectedDateTime(e.target.value)}
+                className="w-full bg-apple-canvas text-apple-ink text-[13.5px] border border-apple-hairline rounded-xl px-3.5 py-2.5 outline-none focus:border-apple-blue-focus focus:ring-2 focus:ring-apple-blue/20 transition-all cursor-pointer font-medium"
+              />
+
+              {/* Quick Offset Presets */}
+              <div className="flex items-center gap-1.5 pt-1">
+                <span className="text-[11px] text-apple-ink-muted">Quick Presets:</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const now = new Date();
+                    now.setHours(now.getHours() + 2);
+                    const pad = (n: number) => n.toString().padStart(2, "0");
+                    setSelectedDateTime(
+                      `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(
+                        now.getDate()
+                      )}T${pad(now.getHours())}:${pad(now.getMinutes())}`
+                    );
+                  }}
+                  className="px-2 py-0.5 text-[11px] rounded-md bg-apple-parchment hover:bg-apple-hairline text-apple-ink border border-apple-hairline transition-colors"
+                >
+                  +2 Hours
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const d = new Date(selectedDateTime || Date.now());
+                    d.setDate(d.getDate() + 1);
+                    const pad = (n: number) => n.toString().padStart(2, "0");
+                    setSelectedDateTime(
+                      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(
+                        d.getDate()
+                      )}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+                    );
+                  }}
+                  className="px-2 py-0.5 text-[11px] rounded-md bg-apple-parchment hover:bg-apple-hairline text-apple-ink border border-apple-hairline transition-colors"
+                >
+                  +1 Day
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const d = new Date(selectedDateTime || Date.now());
+                    d.setDate(d.getDate() + 7);
+                    const pad = (n: number) => n.toString().padStart(2, "0");
+                    setSelectedDateTime(
+                      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(
+                        d.getDate()
+                      )}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+                    );
+                  }}
+                  className="px-2 py-0.5 text-[11px] rounded-md bg-apple-parchment hover:bg-apple-hairline text-apple-ink border border-apple-hairline transition-colors"
+                >
+                  +1 Week
+                </button>
+              </div>
+            </div>
+          )}
+
+          {errorMessage && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200/80 text-rose-800 text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+        </div>
+
+        {/* Footer Actions */}
+        <div className="px-6 py-4 border-t border-apple-hairline bg-apple-canvas/90 backdrop-blur-sm flex items-center justify-between">
+          {drop.status === "scheduled" ? (
+            <button
+              type="button"
+              onClick={handleCancelDrop}
+              disabled={isCancelling || isUpdating}
+              className="text-xs text-rose-600 hover:text-rose-700 flex items-center gap-1.5 transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>{isCancelling ? "Cancelling..." : "Cancel Drop"}</span>
+            </button>
+          ) : (
+            <div />
+          )}
+
+          <div className="flex items-center gap-2.5">
+            <AppleButton variant="ghost" size="sm" onClick={onClose}>
+              Close
+            </AppleButton>
+            {drop.status === "scheduled" && (
+              <AppleButton
+                variant="primary"
+                size="sm"
+                onClick={handleSaveReschedule}
+                isLoading={isUpdating}
+                disabled={isCancelling}
+              >
+                Save New Time
+              </AppleButton>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
