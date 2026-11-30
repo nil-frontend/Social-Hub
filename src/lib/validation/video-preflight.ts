@@ -150,15 +150,6 @@ function evaluatePreflightRules(
     ext === "mov";
 
   if (platforms.includes("instagram")) {
-    if (isScheduled) {
-      errors.push({
-        platform: "instagram",
-        severity: "error",
-        message:
-          "Instagram scheduling is guarded until background storage queue is enabled in Phase 12. Uncheck Instagram or publish immediately.",
-      });
-    }
-
     if (!isMp4OrMov) {
       warnings.push({
         platform: "instagram",

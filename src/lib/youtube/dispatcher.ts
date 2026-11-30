@@ -1,6 +1,7 @@
 import { ResumableUploader } from "@/lib/youtube/resumable-uploader";
 import { uploadToFacebookPage } from "@/lib/meta/facebook-uploader";
 import { uploadToInstagramReels } from "@/lib/meta/instagram-uploader";
+import { uploadScheduledVideoToStorage } from "@/lib/storage/scheduled-uploader";
 import { validateFacebookScheduleWindow } from "@/lib/validation/schemas";
 import { createPublishTasks, updatePublishTask } from "@/app/actions/tasks";
 import {
@@ -15,7 +16,7 @@ export interface ChannelUploadProgress {
   channelName: string;
   avatarUrl: string | null;
   platform?: "youtube" | "facebook" | "instagram";
-  status: "pending" | "initiating" | "uploading" | "thumbnail" | "published" | "failed";
+  status: "pending" | "initiating" | "uploading" | "thumbnail" | "scheduled" | "published" | "failed";
   percentage: number;
   speedBytesPerSec: number;
   videoId?: string;
@@ -76,6 +77,19 @@ export async function dispatchMultiChannelUpload(
   for (const t of tasks) {
     taskIdMap[t.social_account_id] = t.id;
   }
+
+  // Deduplicate scheduled Supabase Storage upload across multiple scheduled IG channels
+  let sharedIgStoragePromise: Promise<string> | null = null;
+  const getOrUploadScheduledIgPath = (onProg: (p: number, s: number) => void) => {
+    if (!sharedIgStoragePromise) {
+      sharedIgStoragePromise = uploadScheduledVideoToStorage({
+        videoFile,
+        draftId: metadata.draftId || null,
+        onProgress: onProg,
+      }).then((res) => res.storagePath);
+    }
+    return sharedIgStoragePromise;
+  };
 
   // 2. Upload to all target channels across platforms in parallel
   const uploadPromises = targetChannels.map(async (channel) => {
@@ -235,13 +249,57 @@ export async function dispatchMultiChannelUpload(
         onProgress({ ...progressMap });
       }
 
-      // ROUTE C: Instagram Reels Upload
+      // ROUTE C: Instagram Reels Upload (Immediate OR Scheduled via Storage + pg_cron)
       else if (channel.platform === "instagram") {
-        // Safety guard: Never silently publish Instagram immediately when scheduledPublishAt is requested
+        const igPayload = formatInstagramPayload({
+          title: metadata.title,
+          description: metadata.description,
+          tags: metadata.tags,
+        });
+
         if (metadata.scheduledPublishAt) {
-          throw new Error(
-            "Instagram Reels scheduling requires the background storage queue (Phase 12). Uncheck Instagram or publish immediately."
-          );
+          if (!taskId) {
+            throw new Error("Missing publish task ID for scheduled Instagram upload.");
+          }
+
+          progressMap[channel.id].status = "uploading";
+          onProgress({ ...progressMap });
+
+          await updatePublishTask(taskId, {
+            status: "uploading",
+            progress_percent: 0,
+          });
+
+          const storagePath = await getOrUploadScheduledIgPath((percent, speed) => {
+            progressMap[channel.id].percentage = percent;
+            progressMap[channel.id].speedBytesPerSec = speed;
+            onProgress({ ...progressMap });
+          });
+
+          const scheduleRes = await fetch("/api/meta/instagram/schedule", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              socialAccountId: channel.id,
+              taskId,
+              storagePath,
+              caption: igPayload.caption,
+              scheduledPublishAt: new Date(metadata.scheduledPublishAt).toISOString(),
+            }),
+          });
+
+          if (!scheduleRes.ok) {
+            const errJson = await scheduleRes.json().catch(() => ({}));
+            throw new Error(
+              errJson.error || `Failed to queue scheduled Instagram Reel (${scheduleRes.status})`
+            );
+          }
+
+          progressMap[channel.id].status = "scheduled";
+          progressMap[channel.id].percentage = 100;
+          progressMap[channel.id].speedBytesPerSec = 0;
+          onProgress({ ...progressMap });
+          return;
         }
 
         progressMap[channel.id].status = "uploading";
@@ -253,12 +311,6 @@ export async function dispatchMultiChannelUpload(
             progress_percent: 0,
           });
         }
-
-        const igPayload = formatInstagramPayload({
-          title: metadata.title,
-          description: metadata.description,
-          tags: metadata.tags,
-        });
 
         const igResult = await uploadToInstagramReels({
           videoFile,

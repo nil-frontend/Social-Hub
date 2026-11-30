@@ -1,0 +1,91 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { parseBody, instagramScheduleSchema } from "@/lib/validation/schemas";
+
+export async function POST(request: NextRequest) {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rawBody = await request.json().catch(() => null);
+    const parsed = parseBody(instagramScheduleSchema, rawBody);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+
+    const { socialAccountId, taskId, storagePath, caption, scheduledPublishAt } = parsed.data;
+
+    // Enforce user-scoped path isolation
+    if (!storagePath.startsWith(`${user.id}/`)) {
+      return NextResponse.json({ error: "Forbidden storage path." }, { status: 403 });
+    }
+
+    const scheduledDate = new Date(scheduledPublishAt);
+    if (scheduledDate.getTime() <= Date.now()) {
+      return NextResponse.json(
+        { error: "Scheduled release time must be in the future." },
+        { status: 400 }
+      );
+    }
+
+    // Verify account belongs to user and is active Instagram account
+    const { data: account, error: accErr } = await supabase
+      .from("social_accounts")
+      .select("id, platform, is_active")
+      .eq("id", socialAccountId)
+      .eq("user_id", user.id)
+      .single();
+
+    if (accErr || !account || account.platform !== "instagram") {
+      return NextResponse.json(
+        { error: "Instagram account not found or access denied." },
+        { status: 404 }
+      );
+    }
+
+    if (!account.is_active) {
+      return NextResponse.json(
+        { error: "Instagram account is inactive. Please reconnect it in Channels." },
+        { status: 400 }
+      );
+    }
+
+    const { error: updateErr } = await supabase
+      .from("publish_tasks")
+      .update({
+        status: "scheduled",
+        progress_percent: 100,
+        storage_path: storagePath,
+        caption: caption.slice(0, 2200),
+        scheduled_publish_at: scheduledDate.toISOString(),
+        container_id: null,
+        retry_count: 0,
+        next_retry_at: null,
+        error_message: null,
+      })
+      .eq("id", taskId)
+      .eq("user_id", user.id);
+
+    if (updateErr) {
+      return NextResponse.json({ error: updateErr.message }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      success: true,
+      taskId,
+      scheduledPublishAt: scheduledDate.toISOString(),
+    });
+  } catch (err: any) {
+    console.error("Error queuing scheduled Instagram task:", err);
+    return NextResponse.json(
+      { error: err?.message || "Failed to queue scheduled Instagram Reel." },
+      { status: 500 }
+    );
+  }
+}

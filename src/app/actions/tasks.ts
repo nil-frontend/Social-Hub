@@ -101,6 +101,7 @@ async function cleanupStaleUploadTasks(supabase: any, userId: string) {
       })
       .eq("user_id", userId)
       .in("status", ["pending", "uploading", "processing"])
+      .is("container_id", null)
       .lt("created_at", oneHourAgo);
   } catch (err) {
     console.warn("Failed to cleanup stale upload tasks:", err);
@@ -195,5 +196,64 @@ export async function getPublishStats(): Promise<{
   } catch (err) {
     console.error("Error fetching publish stats:", err);
     return { totalPublished: 0, totalScheduled: 0 };
+  }
+}
+
+/**
+ * Re-queues a failed Instagram task that still has its video backed in Supabase Storage.
+ */
+export async function retryScheduledTaskAction(
+  taskId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: false, error: "Unauthorized" };
+    }
+
+    const supabase = await createClient();
+    const { data: task, error: fetchErr } = await supabase
+      .from("publish_tasks")
+      .select("id, status, storage_path")
+      .eq("id", taskId)
+      .eq("user_id", user.id)
+      .single();
+
+    if (fetchErr || !task) {
+      return { success: false, error: "Task not found." };
+    }
+
+    if (!task.storage_path) {
+      return {
+        success: false,
+        error: "No backed-up storage file exists for this immediate upload. Please upload again.",
+      };
+    }
+
+    const retryAt = new Date(Date.now() + 15_000).toISOString();
+    const { error: updateErr } = await supabase
+      .from("publish_tasks")
+      .update({
+        status: "scheduled",
+        container_id: null,
+        retry_count: 0,
+        next_retry_at: null,
+        scheduled_publish_at: retryAt,
+        error_message: null,
+      })
+      .eq("id", taskId)
+      .eq("user_id", user.id);
+
+    if (updateErr) {
+      return { success: false, error: updateErr.message };
+    }
+
+    revalidatePath("/history");
+    revalidatePath("/calendar");
+    revalidatePath("/dashboard");
+
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err?.message || "Retry failed" };
   }
 }

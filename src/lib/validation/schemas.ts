@@ -53,6 +53,25 @@ export const instagramPublishSchema = z.object({
   taskId: uuidSchema.optional().nullable(),
 });
 
+export const signedUploadSchema = z.object({
+  filename: z.string().min(1, "Filename is required.").max(255),
+  contentType: z.string().min(1).optional().default("video/mp4"),
+  fileSize: z
+    .number()
+    .int()
+    .positive("File size must be positive.")
+    .max(1024 * 1024 * 1024, "Maximum file size is 1 GB."),
+  draftId: uuidSchema.optional().nullable(),
+});
+
+export const instagramScheduleSchema = z.object({
+  socialAccountId: uuidSchema,
+  taskId: uuidSchema,
+  storagePath: z.string().min(1, "storagePath is required."),
+  caption: z.string().max(2200).optional().default(""),
+  scheduledPublishAt: z.string().datetime({ offset: true }),
+});
+
 /**
  * Validates Facebook native scheduling window (10 minutes to 30 days in the future).
  */

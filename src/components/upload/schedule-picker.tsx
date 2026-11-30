@@ -110,10 +110,10 @@ export const SchedulePicker: React.FC<SchedulePickerProps> = ({
       )}
 
       {hasInstagram && (
-        <div className="p-2.5 rounded-[4px] bg-rose-50 border border-rose-200 text-[11px] text-rose-800 flex items-start gap-2">
-          <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+        <div className="p-2.5 rounded-[4px] bg-blue-50 border border-blue-200 text-[11px] text-blue-900 flex items-start gap-2">
+          <Calendar className="w-3.5 h-3.5 text-blue-600 shrink-0 mt-0.5" />
           <span>
-            <strong>Instagram guard active:</strong> Instagram Reels cannot be scheduled until the background queue is wired up (Phase 12). Uncheck Instagram or disable scheduling to publish now.
+            <strong>Instagram Queue Enabled:</strong> Your Reel will be securely staged in storage and auto-published at the scheduled release time.
           </span>
         </div>
       )}

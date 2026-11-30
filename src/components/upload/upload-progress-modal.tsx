@@ -37,9 +37,11 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
 
   const channelList = Object.values(progressMap);
   const isAllFinished = channelList.every(
-    (c) => c.status === "published" || c.status === "failed"
+    (c) => c.status === "published" || c.status === "scheduled" || c.status === "failed"
   );
-  const successCount = channelList.filter((c) => c.status === "published").length;
+  const successCount = channelList.filter(
+    (c) => c.status === "published" || c.status === "scheduled"
+  ).length;
   const failureCount = channelList.filter((c) => c.status === "failed").length;
 
   return (
@@ -71,7 +73,8 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
         <div className="space-y-3 overflow-y-auto pr-1 flex-1">
           {channelList.map((channel) => {
             const isUploading = channel.status === "uploading";
-            const isSuccess = channel.status === "published";
+            const isSuccess = channel.status === "published" || channel.status === "scheduled";
+            const isScheduled = channel.status === "scheduled";
             const isFailed = channel.status === "failed";
             const isThumbnail = channel.status === "thumbnail";
             const isInitiating = channel.status === "initiating";
@@ -133,7 +136,8 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
                         {isInitiating && "Requesting upload session..."}
                         {isUploading && `Uploading • ${formatBytes(channel.speedBytesPerSec)}/s`}
                         {isThumbnail && "Attaching custom thumbnail..."}
-                        {isSuccess && "Published successfully"}
+                        {isScheduled && "Queued for scheduled release"}
+                        {channel.status === "published" && "Published successfully"}
                         {isFailed && `Failed: ${channel.error}`}
                         {channel.status === "pending" && "Waiting..."}
                       </p>

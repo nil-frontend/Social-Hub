@@ -47,6 +47,38 @@ export async function getValidMetaToken(
 }
 
 /**
+ * Admin-context Meta token loader for background workers (no user session cookies).
+ */
+export async function getMetaTokenAdmin(
+  socialAccountId: string
+): Promise<ValidMetaTokenResult> {
+  const admin = createAdminClient();
+
+  const { data: account, error } = await admin
+    .from("social_accounts")
+    .select("*")
+    .eq("id", socialAccountId)
+    .single();
+
+  if (error || !account) {
+    throw new Error("Social account not found.");
+  }
+
+  if (!account.is_active) {
+    throw new Error(`Account "${account.account_name}" is inactive. Please reconnect.`);
+  }
+
+  if (!account.encrypted_access_token) {
+    throw new Error(`Missing encrypted access token for "${account.account_name}".`);
+  }
+
+  return {
+    accessToken: decryptToken(account.encrypted_access_token),
+    account: account as SocialAccount,
+  };
+}
+
+/**
  * Parses and maps Meta Graph API error responses into actionable user-friendly messages.
  */
 export function formatMetaApiError(errResponse: any, fallbackMessage: string): string {

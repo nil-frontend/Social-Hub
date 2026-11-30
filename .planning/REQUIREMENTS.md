@@ -14,13 +14,13 @@
 - [x] **CRASH-06**: Global Next.js error boundaries (`src/app/error.tsx`, `src/app/global-error.tsx`) for clean recovery UI on unexpected runtime exceptions.
 
 ## 2. Instagram Background Scheduler & Hybrid Calendar Sync (SCHED)
-- [ ] **SCHED-01**: Database migration enabling Supabase `pg_cron` + `pg_net` and extending `publish_tasks` (`storage_path`, `container_id`, `scheduled_publish_at`, `retry_count`, `next_retry_at`, `'scheduled'` status) + private `scheduled-videos` Supabase Storage bucket with user-scoped RLS.
-- [ ] **SCHED-02**: Scheduled upload flow uploads video **only** for scheduled IG / queued jobs (FB >30d) to Supabase Storage via resumable upload, leaving immediate YT/FB/IG browser streams fast with zero storage overhead.
-- [ ] **SCHED-03**: `pg_cron` + `pg_net` 1-minute ticker triggering `CRON_SECRET`-protected Next.js worker routes:
+- [x] **SCHED-01**: Database migration enabling Supabase `pg_cron` + `pg_net` and extending `publish_tasks` (`storage_path`, `container_id`, `scheduled_publish_at`, `retry_count`, `next_retry_at`, `'scheduled'` status) + private `scheduled-videos` Supabase Storage bucket with user-scoped RLS.
+- [x] **SCHED-02**: Scheduled upload flow uploads video **only** for scheduled IG / queued jobs (FB >30d) to Supabase Storage via resumable upload, leaving immediate YT/FB/IG browser streams fast with zero storage overhead.
+- [x] **SCHED-03**: `pg_cron` + `pg_net` 1-minute ticker triggering `CRON_SECRET`-protected Next.js worker routes:
   - **Worker A (`/api/workers/instagram/initiate`)**: Atomic SQL lock (`scheduled -> processing`), generate signed URL, call `POST /{ig-user-id}/media`, save `container_id`, set `next_retry_at = NOW() + 45s`.
   - **Worker B (`/api/workers/instagram/publish`)**: Check `status_code`; if `IN_PROGRESS` retry +30s (max 5 attempts); if `FINISHED`, call `POST /{ig-user-id}/media_publish`, mark `published`, and delete temp file from Supabase Storage.
-- [ ] **SCHED-04**: Daily `pg_cron` orphan cleanup sweeping Storage objects older than 7 days whose tasks are already completed/canceled.
-- [ ] **SCHED-05**: Hybrid Calendar Sync — rescheduling or canceling drops in `/calendar` calls YouTube `videos.update`/`delete`, Facebook `POST`/`DELETE /{video_id}`, or updates/cancels queued `publish_tasks` & deletes queued Storage objects.
+- [x] **SCHED-04**: Daily `pg_cron` orphan cleanup sweeping Storage objects older than 7 days whose tasks are already completed/canceled.
+- [x] **SCHED-05**: Hybrid Calendar Sync — rescheduling or canceling drops in `/calendar` calls YouTube `videos.update`/`delete`, Facebook `POST`/`DELETE /{video_id}`, or updates/cancels queued `publish_tasks` & deletes queued Storage objects.
 
 ## 3. Anti-Slop Design System, App Shell & Notifications (UI)
 - [ ] **UI-01**: Refactor `tailwind.config.ts` and global CSS tokens under `antislop` discipline: strict border radius ceiling `<= 8px` (`2px`, `4px`, `6px`, max `8px`), `1px` hairline borders, `tabular-nums`, zero pill buttons/blur/gratuitous gradients.

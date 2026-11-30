@@ -1,8 +1,13 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentUser } from "@/app/actions/auth";
 import { revalidatePath } from "next/cache";
+import { getValidAccessToken } from "@/lib/youtube/token-manager";
+import { getValidMetaToken } from "@/lib/meta/token-manager";
+import { validateFacebookScheduleWindow } from "@/lib/validation/schemas";
+import { cleanupStorageIfUnused } from "@/lib/workers/cron-auth";
 import type { CalendarDrop, DropStatus } from "@/types/calendar";
 import type { Platform } from "@/types/database";
 
@@ -67,7 +72,9 @@ export async function getScheduledDrops(): Promise<CalendarDrop[]> {
 
     // 3. Transform drafts and tasks into unified CalendarDrop objects
     for (const draft of drafts) {
-      const associatedTasks = tasksByDraftId[draft.id] || [];
+      const associatedTasks = (tasksByDraftId[draft.id] || []).filter(
+        (t) => t.status !== "cancelled"
+      );
 
       if (associatedTasks.length > 0) {
         for (const task of associatedTasks) {
@@ -125,12 +132,12 @@ export async function getScheduledDrops(): Promise<CalendarDrop[]> {
 }
 
 /**
- * Reschedules a drop's release date and time in Supabase.
+ * Reschedules a drop's release date/time across Supabase AND synced external platforms (YouTube/Facebook/IG Queue).
  */
 export async function rescheduleDropAction(
   draftId: string,
   newDateTimeIso: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; warning?: string }> {
   try {
     const user = await getCurrentUser();
     if (!user) {
@@ -142,16 +149,101 @@ export async function rescheduleDropAction(
     }
 
     const scheduledDate = new Date(newDateTimeIso);
-    if (isNaN(scheduledDate.getTime())) {
-      return { success: false, error: "Invalid date format provided." };
+    if (isNaN(scheduledDate.getTime()) || scheduledDate.getTime() <= Date.now()) {
+      return { success: false, error: "Scheduled release time must be in the future." };
     }
 
+    const isoString = scheduledDate.toISOString();
     const supabase = await createClient();
+
+    // 1. Fetch associated tasks so we can sync external APIs
+    const { data: tasks } = await supabase
+      .from("publish_tasks")
+      .select(`
+        id, status, platform_video_id, social_account_id,
+        social_accounts ( platform, account_name )
+      `)
+      .eq("draft_id", draftId)
+      .eq("user_id", user.id);
+
+    const warnings: string[] = [];
+
+    for (const task of tasks || []) {
+      const platform = (task.social_accounts as any)?.platform as Platform | undefined;
+      const accountName = (task.social_accounts as any)?.account_name || "Channel";
+
+      if (platform === "facebook" && task.platform_video_id) {
+        const fbWin = validateFacebookScheduleWindow(isoString);
+        if (!fbWin.valid) {
+          return { success: false, error: fbWin.error };
+        }
+        try {
+          const { accessToken } = await getValidMetaToken(task.social_account_id);
+          const fbRes = await fetch(
+            `https://graph.facebook.com/v21.0/${task.platform_video_id}`,
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${accessToken}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                scheduled_publish_time: Math.floor(scheduledDate.getTime() / 1000),
+              }),
+            }
+          );
+          if (!fbRes.ok) {
+            const errBody = await fbRes.json().catch(() => ({}));
+            warnings.push(
+              `Facebook (${accountName}): ${errBody?.error?.message || "Could not update schedule on Meta"}`
+            );
+          }
+        } catch (err: any) {
+          warnings.push(`Facebook (${accountName}): ${err?.message || "Sync failed"}`);
+        }
+      } else if (platform === "youtube" && task.platform_video_id) {
+        try {
+          const ytToken = await getValidAccessToken(task.social_account_id);
+          const ytRes = await fetch(
+            "https://www.googleapis.com/youtube/v3/videos?part=status",
+            {
+              method: "PUT",
+              headers: {
+                Authorization: `Bearer ${ytToken}`,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                id: task.platform_video_id,
+                status: {
+                  privacyStatus: "private",
+                  publishAt: isoString,
+                },
+              }),
+            }
+          );
+          if (!ytRes.ok) {
+            warnings.push(`YouTube (${accountName}): Could not update publishAt on YouTube.`);
+          }
+        } catch (err: any) {
+          warnings.push(`YouTube (${accountName}): ${err?.message || "Sync failed"}`);
+        }
+      } else if (platform === "instagram" && task.status === "scheduled") {
+        await supabase
+          .from("publish_tasks")
+          .update({
+            scheduled_publish_at: isoString,
+            next_retry_at: null,
+            error_message: null,
+          })
+          .eq("id", task.id)
+          .eq("user_id", user.id);
+      }
+    }
 
     const { error } = await supabase
       .from("video_drafts")
       .update({
-        scheduled_publish_at: scheduledDate.toISOString(),
+        scheduled_publish_at: isoString,
         updated_at: new Date().toISOString(),
       })
       .eq("id", draftId)
@@ -167,7 +259,10 @@ export async function rescheduleDropAction(
     revalidatePath("/dashboard");
     revalidatePath("/history");
 
-    return { success: true };
+    return {
+      success: true,
+      warning: warnings.length > 0 ? warnings.join(" | ") : undefined,
+    };
   } catch (err: any) {
     console.error("Exception in rescheduleDropAction:", err);
     return { success: false, error: err?.message || "Failed to reschedule drop." };
@@ -175,11 +270,11 @@ export async function rescheduleDropAction(
 }
 
 /**
- * Cancels a scheduled drop by clearing scheduled_publish_at on the draft.
+ * Cancels a scheduled drop across Supabase, queued Storage objects, and external YT/FB APIs.
  */
 export async function cancelScheduledDropAction(
   draftId: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; warning?: string }> {
   try {
     const user = await getCurrentUser();
     if (!user) {
@@ -187,6 +282,71 @@ export async function cancelScheduledDropAction(
     }
 
     const supabase = await createClient();
+    const admin = createAdminClient();
+    const warnings: string[] = [];
+
+    const { data: tasks } = await supabase
+      .from("publish_tasks")
+      .select(`
+        id, status, platform_video_id, storage_path, social_account_id,
+        social_accounts ( platform, account_name )
+      `)
+      .eq("draft_id", draftId)
+      .eq("user_id", user.id);
+
+    for (const task of tasks || []) {
+      const platform = (task.social_accounts as any)?.platform as Platform | undefined;
+      const accountName = (task.social_accounts as any)?.account_name || "Channel";
+
+      if (platform === "youtube" && task.platform_video_id) {
+        try {
+          const ytToken = await getValidAccessToken(task.social_account_id);
+          const delRes = await fetch(
+            `https://www.googleapis.com/youtube/v3/videos?id=${encodeURIComponent(task.platform_video_id)}`,
+            {
+              method: "DELETE",
+              headers: { Authorization: `Bearer ${ytToken}` },
+            }
+          );
+          if (!delRes.ok && delRes.status !== 404) {
+            warnings.push(`YouTube (${accountName}): Could not delete scheduled video on YouTube.`);
+          }
+        } catch (err: any) {
+          warnings.push(`YouTube (${accountName}): ${err?.message || "Delete sync failed"}`);
+        }
+      } else if (platform === "facebook" && task.platform_video_id) {
+        try {
+          const { accessToken } = await getValidMetaToken(task.social_account_id);
+          const delRes = await fetch(
+            `https://graph.facebook.com/v21.0/${task.platform_video_id}`,
+            {
+              method: "DELETE",
+              headers: { Authorization: `Bearer ${accessToken}` },
+            }
+          );
+          if (!delRes.ok) {
+            warnings.push(`Facebook (${accountName}): Could not delete scheduled video on Meta.`);
+          }
+        } catch (err: any) {
+          warnings.push(`Facebook (${accountName}): ${err?.message || "Delete sync failed"}`);
+        }
+      }
+
+      if (task.status === "scheduled" || task.status === "pending" || task.status === "published") {
+        await supabase
+          .from("publish_tasks")
+          .update({
+            status: "cancelled",
+            completed_at: new Date().toISOString(),
+          })
+          .eq("id", task.id)
+          .eq("user_id", user.id);
+      }
+
+      if (task.storage_path) {
+        await cleanupStorageIfUnused(admin, task.storage_path, task.id);
+      }
+    }
 
     const { error } = await supabase
       .from("video_drafts")
@@ -207,7 +367,10 @@ export async function cancelScheduledDropAction(
     revalidatePath("/dashboard");
     revalidatePath("/history");
 
-    return { success: true };
+    return {
+      success: true,
+      warning: warnings.length > 0 ? warnings.join(" | ") : undefined,
+    };
   } catch (err: any) {
     console.error("Exception in cancelScheduledDropAction:", err);
     return { success: false, error: err?.message || "Failed to cancel drop." };

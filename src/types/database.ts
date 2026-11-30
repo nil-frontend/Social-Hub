@@ -1,6 +1,13 @@
 export type Platform = "youtube" | "facebook" | "instagram";
 export type PrivacyStatus = "public" | "unlisted" | "private";
-export type PublishTaskStatus = "pending" | "uploading" | "processing" | "published" | "failed";
+export type PublishTaskStatus =
+  | "pending"
+  | "scheduled"
+  | "uploading"
+  | "processing"
+  | "published"
+  | "failed"
+  | "cancelled";
 
 export interface Profile {
   id: string;
@@ -58,6 +65,12 @@ export interface PublishTask {
   progress_percent: number;
   platform_video_id: string | null;
   platform_video_url: string | null;
+  storage_path?: string | null;
+  container_id?: string | null;
+  scheduled_publish_at?: string | null;
+  retry_count?: number;
+  next_retry_at?: string | null;
+  caption?: string | null;
   error_message: string | null;
   started_at: string | null;
   completed_at: string | null;
