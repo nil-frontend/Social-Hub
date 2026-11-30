@@ -78,13 +78,13 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
         <div className="space-y-6">
           {/* YouTube Success Banner */}
           {success === "channel_connected" && (
-            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200/60 text-[14px] text-emerald-800 flex items-center justify-between shadow-apple-soft">
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200/60 text-[14px] text-emerald-800 flex items-center justify-between gap-4 shadow-apple-soft">
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <span>YouTube channel successfully connected and verified!</span>
               </div>
-              <Link href="/upload">
-                <AppleButton size="sm" variant="secondary">
+              <Link href="/upload" className="shrink-0">
+                <AppleButton size="sm" variant="secondary" className="whitespace-nowrap">
                   Distribute Video
                 </AppleButton>
               </Link>
@@ -93,15 +93,15 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
 
           {/* Facebook Success Banner */}
           {status === "facebook_connected" && (
-            <div className="p-4 rounded-2xl bg-blue-50 border border-blue-200/60 text-[14px] text-blue-900 flex items-center justify-between shadow-apple-soft">
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200/60 text-[14px] text-emerald-800 flex items-center justify-between gap-4 shadow-apple-soft">
               <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="w-5 h-5 text-blue-600 shrink-0" />
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <span>
                   Facebook Page successfully connected and verified! ({connectedPages || "1"} Page ready for posts & reels).
                 </span>
               </div>
-              <Link href="/upload">
-                <AppleButton size="sm" variant="secondary">
+              <Link href="/upload" className="shrink-0">
+                <AppleButton size="sm" variant="secondary" className="whitespace-nowrap">
                   Distribute Video
                 </AppleButton>
               </Link>
@@ -110,15 +110,15 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
 
           {/* Instagram Success Banner */}
           {status === "instagram_connected" && (
-            <div className="p-4 rounded-2xl bg-pink-50 border border-pink-200/60 text-[14px] text-pink-900 flex items-center justify-between shadow-apple-soft">
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200/60 text-[14px] text-emerald-800 flex items-center justify-between gap-4 shadow-apple-soft">
               <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="w-5 h-5 text-pink-600 shrink-0" />
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <span>
                   Instagram account successfully connected and verified! ({connectedInstagram || "1"} Account ready for Reels publishing).
                 </span>
               </div>
-              <Link href="/upload">
-                <AppleButton size="sm" variant="secondary">
+              <Link href="/upload" className="shrink-0">
+                <AppleButton size="sm" variant="secondary" className="whitespace-nowrap">
                   Distribute Video
                 </AppleButton>
               </Link>
@@ -127,15 +127,15 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
 
           {/* Legacy Meta Success Banner */}
           {status === "meta_connected" && (
-            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200/60 text-[14px] text-emerald-800 flex items-center justify-between shadow-apple-soft">
+            <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200/60 text-[14px] text-emerald-800 flex items-center justify-between gap-4 shadow-apple-soft">
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
                 <span>
                   Meta accounts connected successfully! ({connectedPages || "0"} Facebook Pages, {connectedInstagram || "0"} Instagram accounts).
                 </span>
               </div>
-              <Link href="/upload">
-                <AppleButton size="sm" variant="secondary">
+              <Link href="/upload" className="shrink-0">
+                <AppleButton size="sm" variant="secondary" className="whitespace-nowrap">
                   Distribute Video
                 </AppleButton>
               </Link>
