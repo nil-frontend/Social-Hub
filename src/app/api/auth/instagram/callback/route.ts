@@ -80,11 +80,13 @@ export async function GET(request: NextRequest) {
     }
 
     if (instagramAccounts.length === 0) {
+      console.error(
+        "[Instagram OAuth Callback] No Instagram accounts discovered after running all 8 tiers. Token:",
+        tokenToPersist.substring(0, 10) + "..."
+      );
       channelsUrl.searchParams.set(
         "error",
-        encodeURIComponent(
-          "No Instagram account could be discovered for this token. Please ensure your dev server was restarted so .env.local variables are active, and that your Instagram account is linked to your Meta Portfolio or Page."
-        )
+        "No Instagram account could be discovered for this token. Please ensure that when the Meta dialog opens, you open the Instagram account dropdown and select your Instagram Creator/Business account."
       );
       return NextResponse.redirect(channelsUrl);
     }
@@ -145,7 +147,7 @@ export async function GET(request: NextRequest) {
     console.error("Error completing Instagram OAuth callback:", err);
     channelsUrl.searchParams.set(
       "error",
-      encodeURIComponent(err?.message || "instagram_oauth_callback_failed")
+      err?.message || "instagram_oauth_callback_failed"
     );
     return NextResponse.redirect(channelsUrl);
   }
