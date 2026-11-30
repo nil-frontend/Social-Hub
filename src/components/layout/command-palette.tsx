@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
+import { InstagramPreConnectModal } from "@/components/channels/instagram-connect-modal";
 import {
   LayoutDashboard,
   UploadCloud,
@@ -17,6 +18,7 @@ import {
 
 export const CommandPalette: React.FC = () => {
   const [open, setOpen] = useState(false);
+  const [igModalOpen, setIgModalOpen] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
@@ -44,13 +46,15 @@ export const CommandPalette: React.FC = () => {
     router.push(href);
   };
 
-  if (!open) return null;
+  if (!open && !igModalOpen) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-[100] bg-neutral-950/35 flex items-start justify-center pt-[14vh] px-4"
-      onClick={() => setOpen(false)}
-    >
+    <>
+      {open && (
+        <div
+          className="fixed inset-0 z-[100] bg-neutral-950/35 flex items-start justify-center pt-[14vh] px-4"
+          onClick={() => setOpen(false)}
+        >
       <div
         className="w-full max-w-lg bg-white border border-neutral-200 rounded-[8px] shadow-apple-product overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -140,7 +144,7 @@ export const CommandPalette: React.FC = () => {
                 value="Connect Instagram Account"
                 onSelect={() => {
                   setOpen(false);
-                  window.location.href = "/api/auth/instagram/connect";
+                  setIgModalOpen(true);
                 }}
                 className="flex items-center gap-2.5 px-2.5 py-2 rounded-[4px] text-[13px] text-neutral-700 aria-selected:bg-neutral-100 aria-selected:text-neutral-900 cursor-pointer"
               >
@@ -157,5 +161,16 @@ export const CommandPalette: React.FC = () => {
         </Command>
       </div>
     </div>
+      )}
+
+      <InstagramPreConnectModal
+        isOpen={igModalOpen}
+        onClose={() => setIgModalOpen(false)}
+        onProceed={() => {
+          setIgModalOpen(false);
+          window.location.href = "/api/auth/instagram/connect";
+        }}
+      />
+    </>
   );
 };

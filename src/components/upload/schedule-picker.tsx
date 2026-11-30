@@ -1,8 +1,9 @@
 "use client";
 
 import React from "react";
-import { Calendar, Clock, AlertCircle, AlertTriangle } from "lucide-react";
+import { Calendar, Clock, AlertTriangle } from "lucide-react";
 import type { SocialPlatform } from "@/lib/validation/video-preflight";
+import { formatLocalDateTimeInput, getScheduleBounds } from "@/lib/utils/schedule-bounds";
 
 interface SchedulePickerProps {
   value: string; // ISO or datetime-local string
@@ -17,13 +18,7 @@ export const SchedulePicker: React.FC<SchedulePickerProps> = ({
   disabled = false,
   selectedPlatforms = [],
 }) => {
-  // Compute minimum selectable date (now + 15 minutes) formatted for datetime-local
-  const getMinDateTime = (): string => {
-    const minDate = new Date(Date.now() + 15 * 60 * 1000);
-    const offset = minDate.getTimezoneOffset();
-    const localMin = new Date(minDate.getTime() - offset * 60 * 1000);
-    return localMin.toISOString().slice(0, 16);
-  };
+  const { minAttr, maxAttr, hasFacebookLimit } = getScheduleBounds(selectedPlatforms);
 
   const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const localVal = e.target.value;
@@ -41,9 +36,7 @@ export const SchedulePicker: React.FC<SchedulePickerProps> = ({
     try {
       const dateObj = new Date(value);
       if (isNaN(dateObj.getTime())) return "";
-      const offset = dateObj.getTimezoneOffset();
-      const localDate = new Date(dateObj.getTime() - offset * 60 * 1000);
-      return localDate.toISOString().slice(0, 16);
+      return formatLocalDateTimeInput(dateObj);
     } catch {
       return "";
     }
@@ -95,12 +88,20 @@ export const SchedulePicker: React.FC<SchedulePickerProps> = ({
 
       <input
         type="datetime-local"
-        min={getMinDateTime()}
+        min={minAttr}
+        max={maxAttr}
         value={getInputValue()}
         onChange={handleDateChange}
         disabled={disabled}
         className="w-full bg-apple-canvas text-apple-ink text-[14px] border border-apple-hairline rounded-[4px] px-3.5 py-2 outline-none focus:border-apple-blue-focus focus:ring-2 focus:ring-apple-blue/20 transition-all cursor-pointer tabular-nums"
       />
+
+      {hasFacebookLimit && (
+        <div className="text-[11px] text-neutral-500 flex items-center justify-between tabular-nums">
+          <span>Facebook scheduling window enforced:</span>
+          <span className="font-medium text-neutral-700">+11 min to 30 days ahead</span>
+        </div>
+      )}
 
       {value && (
         <div className="text-xs text-apple-blue flex items-center gap-1.5 font-medium">

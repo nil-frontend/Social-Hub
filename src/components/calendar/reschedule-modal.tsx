@@ -6,6 +6,7 @@ import toast from "react-hot-toast";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { rescheduleDropAction, cancelScheduledDropAction } from "@/app/actions/calendar";
+import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
 import type { CalendarDrop } from "@/types/calendar";
 import {
   X,
@@ -67,6 +68,25 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
       setErrorMessage("Please select a valid date and time.");
       setIsUpdating(false);
       return;
+    }
+
+    const diffMs = targetDate.getTime() - Date.now();
+    if (diffMs <= 0) {
+      setErrorMessage("Scheduled release time must be in the future.");
+      setIsUpdating(false);
+      return;
+    }
+    if (drop.platform === "facebook") {
+      if (diffMs < 10 * 60 * 1000) {
+        setErrorMessage("Facebook requires scheduled videos to be at least 10 minutes ahead.");
+        setIsUpdating(false);
+        return;
+      }
+      if (diffMs > 30 * 24 * 60 * 60 * 1000) {
+        setErrorMessage("Facebook native scheduling only supports up to 30 days ahead.");
+        setIsUpdating(false);
+        return;
+      }
     }
 
     const isoString = targetDate.toISOString();
@@ -132,6 +152,8 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
 
   const userTimezone =
     Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+
+  const { minAttr, maxAttr, hasFacebookLimit } = getScheduleBounds([drop.platform]);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -225,10 +247,18 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
 
               <input
                 type="datetime-local"
+                min={minAttr}
+                max={maxAttr}
                 value={selectedDateTime}
                 onChange={(e) => setSelectedDateTime(e.target.value)}
-                className="w-full bg-apple-canvas text-apple-ink text-[13.5px] border border-apple-hairline rounded-xl px-3.5 py-2.5 outline-none focus:border-apple-blue-focus focus:ring-2 focus:ring-apple-blue/20 transition-all cursor-pointer font-medium"
+                className="w-full bg-white text-neutral-900 text-[13.5px] border border-neutral-200 rounded-[4px] px-3 py-2 outline-none focus:border-neutral-900 focus:ring-2 focus:ring-neutral-900/10 transition-colors cursor-pointer font-medium tabular-nums"
               />
+
+              {hasFacebookLimit && (
+                <p className="text-[11px] text-neutral-500 tabular-nums">
+                  Facebook Pages restrict native schedules between 10 minutes and 30 days ahead.
+                </p>
+              )}
 
               {/* Quick Offset Presets */}
               <div className="flex items-center gap-1.5 pt-1">

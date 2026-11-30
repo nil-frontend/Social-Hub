@@ -14,6 +14,8 @@ import {
   type StaggerIntervalPreset,
 } from "@/lib/calendar/staggered-scheduler";
 import { saveBatchVideoDrafts, type BatchDraftItem } from "@/app/actions/batch";
+import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
+import type { SocialPlatform } from "@/lib/validation/video-preflight";
 import type { SocialAccount } from "@/types/database";
 import {
   UploadCloud,
@@ -50,6 +52,15 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
   const [selectedChannelIds, setSelectedChannelIds] = useState<string[]>(
     channels.filter((c) => c.is_active).map((c) => c.id)
   );
+
+  const selectedPlatforms = Array.from(
+    new Set(
+      channels
+        .filter((c) => selectedChannelIds.includes(c.id))
+        .map((c) => c.platform as SocialPlatform)
+    )
+  );
+  const { minAttr, maxAttr, hasFacebookLimit } = getScheduleBounds(selectedPlatforms);
 
   // Staggering State
   const getDefaultStartDate = () => {
@@ -144,6 +155,20 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
     if (selectedChannelIds.length === 0) {
       setErrorMessage("Please select at least one connected channel for this batch.");
       return;
+    }
+
+    if (hasFacebookLimit) {
+      const now = Date.now();
+      const invalidItem = queue.find((item) => {
+        const ms = new Date(item.scheduledAt).getTime();
+        return ms - now < 10 * 60 * 1000 || ms - now > 30 * 24 * 60 * 60 * 1000;
+      });
+      if (invalidItem) {
+        const msg = `Facebook scheduling requires every item (e.g. "${invalidItem.title}") to be between 10 minutes and 30 days ahead.`;
+        setErrorMessage(msg);
+        toast.error(msg);
+        return;
+      }
     }
 
     setIsSubmitting(true);
@@ -298,10 +323,17 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
                   </label>
                   <input
                     type="datetime-local"
+                    min={minAttr}
+                    max={maxAttr}
                     value={startDateTime}
                     onChange={(e) => setStartDateTime(e.target.value)}
-                    className="w-full bg-apple-parchment/60 text-apple-ink text-[13px] border border-apple-hairline rounded-xl px-3 py-2 outline-none focus:border-apple-blue font-medium"
+                    className="w-full bg-white text-neutral-900 text-[13px] border border-neutral-200 rounded-[4px] px-3 py-2 outline-none focus:border-neutral-900 font-medium tabular-nums"
                   />
+                  {hasFacebookLimit && (
+                    <p className="text-[11px] text-neutral-500">
+                      Facebook Pages restrict schedules between 10 minutes and 30 days ahead.
+                    </p>
+                  )}
                 </div>
 
                 <div className="space-y-1.5">

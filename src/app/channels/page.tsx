@@ -4,6 +4,7 @@ import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { ChannelCard } from "@/components/channels/channel-card";
+import { InstagramConnectTrigger } from "@/components/channels/instagram-connect-modal";
 import { getConnectedChannels } from "@/app/actions/channels";
 import { Tv, Plus, AlertCircle, ArrowUpRight, Share2, Instagram, BookOpen } from "lucide-react";
 
@@ -61,12 +62,12 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
               <span>Add Facebook</span>
             </AppleButton>
           </a>
-          <a href="/api/auth/instagram/connect">
+          <InstagramConnectTrigger>
             <AppleButton size="sm">
               <Instagram className="w-3.5 h-3.5" />
               <span>Add Instagram</span>
             </AppleButton>
-          </a>
+          </InstagramConnectTrigger>
         </div>
       }
     >
@@ -282,10 +283,7 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
                 </div>
               </a>
 
-              <a
-                href="/api/auth/instagram/connect"
-                className="p-4 rounded-[6px] border border-neutral-200 bg-white hover:border-neutral-300 text-left transition-colors group flex flex-col justify-between"
-              >
+              <InstagramConnectTrigger className="p-4 rounded-[6px] border border-neutral-200 bg-white hover:border-neutral-300 text-left transition-colors group flex flex-col justify-between cursor-pointer">
                 <div className="flex items-center justify-between mb-2">
                   <Instagram className="w-4 h-4 text-fuchsia-600" />
                   <Plus className="w-3.5 h-3.5 text-neutral-400 group-hover:text-neutral-900" />
@@ -294,7 +292,7 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
                   <h4 className="text-[13.5px] font-semibold text-neutral-900">Instagram Account</h4>
                   <p className="text-[11.5px] text-neutral-500 mt-0.5">Professional Reels OAuth</p>
                 </div>
-              </a>
+              </InstagramConnectTrigger>
             </div>
 
             <div className="mt-6 pt-4 border-t border-neutral-100 w-full max-w-sm flex items-center justify-center gap-1.5 text-xs text-neutral-400">
