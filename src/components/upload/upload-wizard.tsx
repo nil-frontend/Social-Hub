@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useState, useTransition, useRef, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import toast from "react-hot-toast";
@@ -15,8 +15,10 @@ import { SchedulePicker } from "@/components/upload/schedule-picker";
 import { UploadProgressModal } from "@/components/upload/upload-progress-modal";
 import { DistributeConfirmModal } from "@/components/upload/distribute-confirm-modal";
 import { AIMetadataModal } from "@/components/upload/ai-metadata-modal";
+import { showPublishGraceToast, showScheduledUndoToast } from "@/components/ui/undo-toast";
 import { YOUTUBE_CATEGORIES } from "@/lib/youtube/categories";
 import { saveVideoDraft } from "@/app/actions/drafts";
+import { cancelScheduledDropAction } from "@/app/actions/calendar";
 import { regenerateTagsAction } from "@/app/actions/ai";
 import { 
   dispatchMultiChannelUpload, 
@@ -33,7 +35,15 @@ interface UploadWizardProps {
 export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
   const [isSavingDraft, startDraftTransition] = useTransition();
   const [isDispatching, setIsDispatching] = useState(false);
+  const [isGracePending, setIsGracePending] = useState(false);
+  const graceCancelRef = useRef<(() => void) | null>(null);
   const [isConfirmModalOpen, setIsConfirmModalOpen] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      graceCancelRef.current?.();
+    };
+  }, []);
   const [isProgressModalOpen, setIsProgressModalOpen] = useState(false);
   const [isAIModalOpen, setIsAIModalOpen] = useState(false);
   const [isGeneratingTags, setIsGeneratingTags] = useState(false);
@@ -169,10 +179,10 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
     }
   };
 
-  const handleDistribute = async () => {
+  const executeDistribute = async () => {
     if (!videoFile || !title || selectedChannelIds.length === 0) return;
 
-    setIsConfirmModalOpen(false);
+    const scheduledTarget = isScheduled && scheduledDateTime ? scheduledDateTime : null;
     setIsDispatching(true);
     setIsProgressModalOpen(true);
 
@@ -186,7 +196,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
         category_id: categoryId,
         privacy_status: privacyStatus,
         made_for_kids: madeForKids,
-        scheduled_publish_at: isScheduled && scheduledDateTime ? scheduledDateTime : null,
+        scheduled_publish_at: scheduledTarget,
         original_filename: videoFile.name,
         file_size_bytes: videoFile.size,
       });
@@ -196,6 +206,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
 
       // 2. Select target channels
       const targetChannels = channels.filter((c) => selectedChannelIds.includes(c.id));
+      let latestMap: Record<string, ChannelUploadProgress> = {};
 
       // 3. Launch multi-channel resumable upload pipeline
       await dispatchMultiChannelUpload({
@@ -209,20 +220,85 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
           categoryId,
           privacyStatus,
           madeForKids,
-          scheduledPublishAt: isScheduled && scheduledDateTime ? scheduledDateTime : null,
+          scheduledPublishAt: scheduledTarget,
           draftId,
         },
         onProgress: (newMap) => {
+          latestMap = newMap;
           setProgressMap(newMap);
         },
       });
-      toast.success(isScheduled ? "Scheduled release queued!" : "Video distribution finished!");
+
+      const results = Object.values(latestMap);
+      const anySuccess = results.some(
+        (item) => item.status === "scheduled" || item.status === "published"
+      );
+
+      if (!anySuccess && results.length > 0) {
+        toast.error("All selected channels failed to publish. Check details.");
+        return;
+      }
+
+      if (scheduledTarget && draftId) {
+        showScheduledUndoToast({
+          title: "Scheduled release queued!",
+          description: `Scheduled for ${selectedChannelIds.length} ${
+            selectedChannelIds.length === 1 ? "channel" : "channels"
+          }. Undo within 10s to cancel.`,
+          onUndo: async () => {
+            const res = await cancelScheduledDropAction(draftId);
+            if (res.success) {
+              setIsProgressModalOpen(false);
+              return {
+                ok: true,
+                undoneMessage: "Scheduled release cancelled.",
+                warning: res.warning,
+              };
+            }
+            return {
+              ok: false,
+              error: res.error || "Failed to cancel scheduled release.",
+            };
+          },
+        });
+      } else {
+        toast.success(scheduledTarget ? "Scheduled release queued!" : "Video distribution finished!");
+      }
     } catch (err: any) {
       console.error("Distribution failed:", err);
       toast.error(err?.message || "Distribution failed.");
     } finally {
       setIsDispatching(false);
     }
+  };
+
+  const handleDistribute = () => {
+    if (!videoFile || !title || selectedChannelIds.length === 0 || isDispatching || isGracePending) {
+      return;
+    }
+
+    setIsConfirmModalOpen(false);
+
+    if (!isScheduled) {
+      graceCancelRef.current?.();
+      setIsGracePending(true);
+      graceCancelRef.current = showPublishGraceToast({
+        channelCount: selectedChannelIds.length,
+        seconds: 8,
+        onSendNow: () => {
+          graceCancelRef.current = null;
+          setIsGracePending(false);
+          void executeDistribute();
+        },
+        onUndo: () => {
+          graceCancelRef.current = null;
+          setIsGracePending(false);
+        },
+      });
+      return;
+    }
+
+    void executeDistribute();
   };
 
   return (
@@ -804,13 +880,16 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                 !title ||
                 selectedChannelIds.length === 0 ||
                 hasBlockingPreflightError ||
-                isDispatching
+                isDispatching ||
+                isGracePending
               }
             >
               <UploadCloud className="w-4 h-4 mr-1.5" />
               <span>
                 {isDispatching
                   ? "Distributing..."
+                  : isGracePending
+                  ? "Starting soon..."
                   : `Distribute to ${selectedChannelIds.length} Channel${
                       selectedChannelIds.length !== 1 ? "s" : ""
                     }`}

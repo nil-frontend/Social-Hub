@@ -80,3 +80,54 @@ export async function saveBatchVideoDrafts(items: BatchDraftItem[]): Promise<{
     };
   }
 }
+
+/**
+ * Deletes newly queued batch video drafts when the user clicks Undo on the batch toast.
+ */
+export async function cancelBatchDraftsAction(draftIds: string[]): Promise<{
+  success: boolean;
+  deletedCount: number;
+  error?: string;
+}> {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: false, deletedCount: 0, error: "Unauthorized. Please sign in." };
+    }
+
+    const validIds = Array.from(new Set((draftIds || []).filter(Boolean)));
+    if (validIds.length === 0) {
+      return { success: false, deletedCount: 0, error: "No batch draft IDs provided to undo." };
+    }
+
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("video_drafts")
+      .delete()
+      .in("id", validIds)
+      .eq("user_id", user.id)
+      .select("id");
+
+    if (error) {
+      console.error("Error cancelling batch video drafts:", error);
+      return { success: false, deletedCount: 0, error: error.message };
+    }
+
+    revalidatePath("/calendar");
+    revalidatePath("/upload");
+    revalidatePath("/dashboard");
+    revalidatePath("/history");
+
+    return {
+      success: true,
+      deletedCount: data?.length || 0,
+    };
+  } catch (err: any) {
+    console.error("Exception in cancelBatchDraftsAction:", err);
+    return {
+      success: false,
+      deletedCount: 0,
+      error: err?.message || "Failed to undo batch schedule.",
+    };
+  }
+}

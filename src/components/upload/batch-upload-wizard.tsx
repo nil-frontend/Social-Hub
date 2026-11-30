@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
@@ -9,6 +9,7 @@ import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { showScheduledUndoToast } from "@/components/ui/undo-toast";
 import {
   SortableBatchItem,
   type BatchQueueItem,
@@ -19,7 +20,11 @@ import {
   calculateStaggeredDates,
   type StaggerIntervalPreset,
 } from "@/lib/calendar/staggered-scheduler";
-import { saveBatchVideoDrafts, type BatchDraftItem } from "@/app/actions/batch";
+import {
+  saveBatchVideoDrafts,
+  cancelBatchDraftsAction,
+  type BatchDraftItem,
+} from "@/app/actions/batch";
 import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
 import type { SocialPlatform } from "@/lib/validation/video-preflight";
 import type { SocialAccount } from "@/types/database";
@@ -44,6 +49,15 @@ interface BatchUploadWizardProps {
 export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }) => {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const redirectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) {
+        clearTimeout(redirectTimerRef.current);
+      }
+    };
+  }, []);
 
   const [queue, setQueue] = useState<BatchQueueItem[]>([]);
   const [selectedChannelIds, setSelectedChannelIds] = useState<string[]>(
@@ -221,17 +235,50 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
       privacyStatus: "private", // Safe default for scheduled queue
     }));
 
+    const queuedSnapshot = queue;
     const res = await saveBatchVideoDrafts(batchDrafts);
     setIsSubmitting(false);
     setIsConfirmOpen(false);
 
     if (res.success) {
-      toast.success(`Queued ${res.count} videos into Content Calendar.`);
       setSuccessMessage(
         `Successfully queued ${res.count} videos into your Content Calendar!`
       );
       setQueue([]);
-      setTimeout(() => {
+
+      if (res.draftIds.length > 0) {
+        showScheduledUndoToast({
+          title: `Queued ${res.count} ${res.count === 1 ? "video" : "videos"} into Calendar`,
+          description: "Click Undo within 10s to cancel these scheduled drops.",
+          onUndo: async () => {
+            if (redirectTimerRef.current) {
+              clearTimeout(redirectTimerRef.current);
+              redirectTimerRef.current = null;
+            }
+            const undoRes = await cancelBatchDraftsAction(res.draftIds);
+            if (undoRes.success) {
+              setQueue(queuedSnapshot);
+              setSuccessMessage(null);
+              router.refresh();
+              return {
+                ok: true,
+                undoneMessage: `Removed ${undoRes.deletedCount} queued ${
+                  undoRes.deletedCount === 1 ? "video" : "videos"
+                } from Calendar.`,
+              };
+            }
+            return {
+              ok: false,
+              error: undoRes.error || "Failed to undo batch queue.",
+            };
+          },
+        });
+      } else {
+        toast.success(`Queued ${res.count} videos into Content Calendar.`);
+      }
+
+      redirectTimerRef.current = setTimeout(() => {
+        redirectTimerRef.current = null;
         router.push("/calendar");
       }, 1500);
     } else {
