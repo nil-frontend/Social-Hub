@@ -167,14 +167,20 @@ export function getFacebookAuthUrl(state: string, requestOrigin?: string): strin
 export function getInstagramAuthUrl(state: string, requestOrigin?: string): string {
   const { appId } = getInstagramCredentials();
   const redirectUri = getInstagramRedirectUri(requestOrigin);
+  const configId = process.env.INSTAGRAM_CONFIG_ID;
 
   const params = new URLSearchParams({
     client_id: appId,
     redirect_uri: redirectUri,
     state,
-    scope: INSTAGRAM_SCOPES,
     response_type: "code",
   });
+
+  if (configId) {
+    params.set("config_id", configId);
+  } else {
+    params.set("scope", INSTAGRAM_SCOPES);
+  }
 
   return `${META_AUTH_ENDPOINT}?${params.toString()}`;
 }
