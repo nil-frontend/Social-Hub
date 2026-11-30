@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { parseBody, youtubeVerifySchema } from "@/lib/validation/schemas";
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,11 +13,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { uploadUrl, fileSize, taskId } = await request.json();
-
-    if (!uploadUrl) {
-      return NextResponse.json({ error: "uploadUrl is required" }, { status: 400 });
+    const rawBody = await request.json().catch(() => null);
+    const parsed = parseBody(youtubeVerifySchema, rawBody);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
+
+    const { uploadUrl, fileSize, taskId } = parsed.data;
 
     // Query Google's resumable session status by sending Content-Range: bytes */fileSize
     const googleRes = await fetch(uploadUrl, {

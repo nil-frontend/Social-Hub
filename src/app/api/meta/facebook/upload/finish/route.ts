@@ -1,6 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getValidMetaToken, formatMetaApiError } from "@/lib/meta/token-manager";
+import {
+  getValidMetaToken,
+  formatMetaApiError,
+  deactivateMetaAccountIfRevoked,
+} from "@/lib/meta/token-manager";
+import {
+  parseBody,
+  facebookFinishSchema,
+  validateFacebookScheduleWindow,
+} from "@/lib/validation/schemas";
 
 const META_GRAPH_VERSION = "v21.0";
 
@@ -15,22 +24,27 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
+    const rawBody = await request.json().catch(() => null);
+    const parsed = parseBody(facebookFinishSchema, rawBody);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+
     const {
       socialAccountId,
       uploadSessionId,
       videoId,
       title,
-      description = "",
-      scheduledPublishAt = null,
+      description,
+      scheduledPublishAt,
       taskId,
-    } = body;
+    } = parsed.data;
 
-    if (!socialAccountId || !uploadSessionId) {
-      return NextResponse.json(
-        { error: "socialAccountId and uploadSessionId are required." },
-        { status: 400 }
-      );
+    if (scheduledPublishAt) {
+      const fbWin = validateFacebookScheduleWindow(scheduledPublishAt);
+      if (!fbWin.valid) {
+        return NextResponse.json({ error: fbWin.error }, { status: 400 });
+      }
     }
 
     // 1. Retrieve decrypted Page Access Token
@@ -75,6 +89,7 @@ export async function POST(request: NextRequest) {
     const data = await res.json();
 
     if (!res.ok) {
+      await deactivateMetaAccountIfRevoked(socialAccountId, data);
       const errorMsg = formatMetaApiError(
         data,
         `Facebook video finalization failed (${res.status})`

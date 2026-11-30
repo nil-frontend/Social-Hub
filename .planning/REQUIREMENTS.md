@@ -1,38 +1,39 @@
-# Social-Hub: Requirements Matrix (Milestone 2 - V2)
+# Social-Hub: Requirements Matrix (Milestone 3 - V3)
 
-**Milestone**: V2 - Multi-Platform Expansion (Meta Suite, AI Engine, Content Calendar, Analytics)  
-**Status**: Shipped & Enhanced with Separated OAuth Flows
+**Milestone**: V3 - Reliability, Instagram Background Scheduler & Minimalist UI/UX Reconstruction  
+**Status**: Active (Approved Architectural Decisions 1B, 2A, 3A, 4A, 5A)
 
 ---
 
-## 1. Meta Integration Suite: Facebook Pages & Instagram Reels (META-EXP)
-- [x] **META-01a**: Dedicated Facebook OAuth 2.0 flow (`/api/auth/facebook/connect`, `/api/auth/facebook/callback`) requesting `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, isolating Facebook Page imports without requiring Business Verification.
-- [x] **META-01b**: Dedicated Instagram OAuth flow (`/api/auth/instagram/connect`, `/api/auth/instagram/callback`) requesting `instagram_basic`, `instagram_content_publish`, isolating Instagram accounts with direct Instagram verification.
-- [x] **META-01c**: Unified/legacy Meta OAuth fallback (`/api/auth/meta/connect`, `/api/auth/meta/callback`) supporting both unified `META_APP_ID` or separated `FACEBOOK_APP_ID` and `INSTAGRAM_APP_ID`.
-- [x] **META-02**: Channel listing & discovery for Facebook Pages and verified Instagram Professional / Creator accounts with platform-filtered tabs ("All", "YouTube", "Facebook", "Instagram").
-- [x] **META-03**: Secure AES-256-GCM storage and automated token exchange for long-lived Page and Instagram User access tokens.
-- [x] **META-04**: Facebook Video & Reel publishing via Graph API resumable upload protocol (`/{page-id}/videos` & `/{page-id}/video_reels`).
-- [x] **META-05**: Instagram Reels publishing via the Instagram Graph API container endpoint (`/{ig-user-id}/media` with `media_type=REELS` and `/{ig-user-id}/media_publish`).
-- [x] **META-06**: Integrated multi-platform channel selector in `UploadWizard` allowing simultaneous broadcast to YouTube channels, Facebook Pages, and Instagram accounts in one distribution job.
-- [x] **META-07**: Complete documentation and setup guides: `docs/FACEBOOK_SETUP_GUIDE.md` and `docs/INSTAGRAM_SETUP_GUIDE.md`.
+## 1. Crash Protection, Validation & Safety Guards (CRASH)
+- [x] **CRASH-01**: Add `zod` runtime request validation across upload, auth, calendar, and worker API routes, returning structured JSON `400` errors instead of unhandled crashes.
+- [x] **CRASH-02**: Immediate Instagram Scheduling Safety Guard in `UploadWizard` & `SchedulePicker` — prevent silent immediate publication when Schedule mode is active before/without background storage backing, and show explicit inline warning for Facebook's `10 min – 30 day` native scheduling window.
+- [x] **CRASH-03**: Pre-flight client video inspection (`duration`, `fileSize`, `MIME`, `width/height` aspect ratio) before upload starts, warning/blocking incompatible formats per selected platform.
+- [x] **CRASH-04**: Token revocation & expiry detection (Meta code `190`, Google `invalid_grant`): mark `social_accounts.is_active = false`, persist actionable reconnect error on `publish_tasks`, and surface persistent reconnect banner.
+- [x] **CRASH-05**: Stale task recovery & retry — auto-expire `"uploading"` / `"initiating"` tasks older than 1 hour to `"failed"` and provide a `Retry` action on failed tasks backed by Storage.
+- [x] **CRASH-06**: Global Next.js error boundaries (`src/app/error.tsx`, `src/app/global-error.tsx`) for clean recovery UI on unexpected runtime exceptions.
 
-## 2. AI Content Engine: Gemini-Powered Metadata Generation (AI-GEN)
-- [x] **AI-01**: Integration with Google Gemini API (gemini-2.0-flash / gemini-1.5-pro) via Next.js Server Actions.
-- [x] **AI-02**: "Generate with AI" modal and inline helper in `UploadWizard`: analyzes uploaded video title, draft notes, or user prompt to generate 3 viral title alternatives.
-- [x] **AI-03**: AI Description Generator: Produces structured video descriptions with auto-generated chapters/timestamps, key takeaways, and call-to-actions.
-- [x] **AI-04**: AI Tag & Hashtag Generator: Produces optimized YouTube search tags (under 500 characters) and platform-specific Instagram/Facebook hashtags (`#shorts`, `#reels`, niche tags).
-- [x] **AI-05**: 1-click "Apply to Form" action allowing creators to instantly populate metadata fields.
+## 2. Instagram Background Scheduler & Hybrid Calendar Sync (SCHED)
+- [ ] **SCHED-01**: Database migration enabling Supabase `pg_cron` + `pg_net` and extending `publish_tasks` (`storage_path`, `container_id`, `scheduled_publish_at`, `retry_count`, `next_retry_at`, `'scheduled'` status) + private `scheduled-videos` Supabase Storage bucket with user-scoped RLS.
+- [ ] **SCHED-02**: Scheduled upload flow uploads video **only** for scheduled IG / queued jobs (FB >30d) to Supabase Storage via resumable upload, leaving immediate YT/FB/IG browser streams fast with zero storage overhead.
+- [ ] **SCHED-03**: `pg_cron` + `pg_net` 1-minute ticker triggering `CRON_SECRET`-protected Next.js worker routes:
+  - **Worker A (`/api/workers/instagram/initiate`)**: Atomic SQL lock (`scheduled -> processing`), generate signed URL, call `POST /{ig-user-id}/media`, save `container_id`, set `next_retry_at = NOW() + 45s`.
+  - **Worker B (`/api/workers/instagram/publish`)**: Check `status_code`; if `IN_PROGRESS` retry +30s (max 5 attempts); if `FINISHED`, call `POST /{ig-user-id}/media_publish`, mark `published`, and delete temp file from Supabase Storage.
+- [ ] **SCHED-04**: Daily `pg_cron` orphan cleanup sweeping Storage objects older than 7 days whose tasks are already completed/canceled.
+- [ ] **SCHED-05**: Hybrid Calendar Sync — rescheduling or canceling drops in `/calendar` calls YouTube `videos.update`/`delete`, Facebook `POST`/`DELETE /{video_id}`, or updates/cancels queued `publish_tasks` & deletes queued Storage objects.
 
-## 3. Interactive Content Calendar & Batch Queue (CAL-QUEUE)
-- [x] **CAL-01**: Apple-styled monthly, weekly, and daily Content Calendar view (`/calendar`) showing all scheduled drops across YouTube, Facebook, and Instagram.
-- [x] **CAL-02**: Color-coded platform cards on the calendar (YouTube Red, Facebook Blue, Instagram Gradient/Purple) displaying video title, time, and target channel.
-- [x] **CAL-03**: Interactive drag-and-drop or 1-click modal to reschedule scheduled drops directly on the calendar.
-- [x] **CAL-04**: Batch Video Uploader: Queue multiple video files simultaneously, assigning individual metadata and staggered release dates/times.
-- [x] **CAL-05**: Bulk status monitor tracking parallel rendering and upload pipelines across queued batch jobs.
+## 3. Anti-Slop Design System, App Shell & Notifications (UI)
+- [ ] **UI-01**: Refactor `tailwind.config.ts` and global CSS tokens under `antislop` discipline: strict border radius ceiling `<= 8px` (`2px`, `4px`, `6px`, max `8px`), `1px` hairline borders, `tabular-nums`, zero pill buttons/blur/gratuitous gradients.
+- [ ] **UI-02**: Replace competing `GlobalNav` + `DashboardLayout` with unified `AppShell`: collapsible left sidebar (`224px` expanded / `56px` collapsed with `[` shortcut + tooltips) + `48px` sticky top bar (breadcrumb, `⌘K` trigger, max 1 primary CTA).
+- [ ] **UI-03**: Integrate `react-hot-toast` with sharp `6px` radius styling, `1px` border, and semantic icons (`emerald` success, `amber` warning, `rose` error) across all client mutations.
+- [ ] **UI-04**: Integrate `cmdk` (`⌘K` Command Palette) for instant keyboard jump to pages, actions, and channels.
+- [ ] **UI-05**: Rebuild core sharp primitives (`Button`, `Card`, `Badge`, `AlertBanner`, `Modal`, `Tooltip`) replacing bubbly `apple/*` styles.
 
-## 4. Cross-Platform Analytics & Performance Dashboard (ANALYTICS)
-- [x] **ANA-01**: YouTube Data API v3 Analytics integration fetching view counts, like counts, comment counts, and estimated minutes watched.
-- [x] **ANA-02**: Meta Graph API Insights integration fetching Facebook Page video views, reach, and Instagram Reels plays and likes.
-- [x] **ANA-03**: Unified Analytics page (`/analytics`) featuring Apple-styled metric summary cards (Total Cross-Platform Views, Overall Engagement Rate, Top-Performing Channel).
-- [x] **ANA-04**: Interactive cross-platform performance comparison chart (views over time broken down by platform: YouTube vs Facebook vs Instagram).
-- [x] **ANA-05**: Content performance leaderboard identifying top viral videos and highest-converting release time slots.
+## 4. Full Page UI/UX Reconstruction (RECON)
+- [ ] **RECON-01**: Reconstruct `/dashboard` (compact KPI strip with `tabular-nums`, upcoming queue table, token health alerts).
+- [ ] **RECON-02**: Reconstruct `/channels` (crisp connection cards, semantic status badges, token health warning + reconnect triggers).
+- [ ] **RECON-03**: Reconstruct `/upload` (`UploadWizard`, `BatchUploadWizard`, `SchedulePicker` with inline platform constraint warnings & `react-hot-toast` feedback).
+- [ ] **RECON-04**: Reconstruct `/calendar` (clean `6px` grid, `4px` status tags, sharp reschedule/cancel modal synced with external APIs).
+- [ ] **RECON-05**: Reconstruct `/analytics` (high-density metric cards, crisp comparative charts, leaderboard).
+- [ ] **RECON-06**: Reconstruct `/history` (clean distribution log table with status badges, external links, and Retry actions).
+- [ ] **RECON-07**: Reconstruct `/login` & landing `/` with matching sharp minimalist aesthetic (`<= 8px` radius).

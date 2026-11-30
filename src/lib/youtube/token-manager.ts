@@ -14,12 +14,18 @@ export async function getValidAccessToken(socialAccountId: string): Promise<stri
   // 1. Fetch channel record from database
   const { data: account, error } = await supabase
     .from("social_accounts")
-    .select("id, encrypted_access_token, encrypted_refresh_token, token_expires_at")
+    .select("id, account_name, is_active, encrypted_access_token, encrypted_refresh_token, token_expires_at")
     .eq("id", socialAccountId)
     .single();
 
   if (error || !account) {
     throw new Error(`Social account not found: ${socialAccountId}`);
+  }
+
+  if (!account.is_active) {
+    throw new Error(
+      `YouTube channel "${account.account_name}" is inactive or disconnected. Please reconnect in Channels.`
+    );
   }
 
   const now = Date.now();
@@ -62,6 +68,21 @@ export async function getValidAccessToken(socialAccountId: string): Promise<stri
   if (!refreshResponse.ok) {
     const errorText = await refreshResponse.text();
     console.error("Token refresh request failed:", refreshResponse.status, errorText);
+
+    if (errorText.includes("invalid_grant") || refreshResponse.status === 400 || refreshResponse.status === 401) {
+      await supabase
+        .from("social_accounts")
+        .update({
+          is_active: false,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", socialAccountId);
+
+      throw new Error(
+        `Google authorization for "${account.account_name}" expired or was revoked. Please reconnect in Channels.`
+      );
+    }
+
     throw new Error(`Google token refresh failed: ${errorText}`);
   }
 

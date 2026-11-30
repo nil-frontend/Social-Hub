@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getValidAccessToken } from "@/lib/youtube/token-manager";
+import { parseBody, youtubeInitiateSchema } from "@/lib/validation/schemas";
 
 const YOUTUBE_RESUMABLE_UPLOAD_INIT_URL =
   "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status";
@@ -16,26 +17,24 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
+    const rawBody = await request.json().catch(() => null);
+    const parsed = parseBody(youtubeInitiateSchema, rawBody);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
+
     const {
       socialAccountId,
       title,
-      description = "",
-      privacyStatus = "private",
-      madeForKids = false,
-      tags = [],
-      categoryId = "22",
-      scheduledPublishAt = null,
+      description,
+      privacyStatus,
+      madeForKids,
+      tags,
+      categoryId,
+      scheduledPublishAt,
       fileSize,
-      mimeType = "video/mp4",
-    } = body;
-
-    if (!socialAccountId || !title || !fileSize) {
-      return NextResponse.json(
-        { error: "Missing required fields: socialAccountId, title, and fileSize are required." },
-        { status: 400 }
-      );
-    }
+      mimeType,
+    } = parsed.data;
 
     // 1. Verify channel belongs to authenticated user
     const { data: account, error: accountError } = await supabase

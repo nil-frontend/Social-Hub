@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getValidMetaToken, formatMetaApiError } from "@/lib/meta/token-manager";
+import {
+  getValidMetaToken,
+  formatMetaApiError,
+  deactivateMetaAccountIfRevoked,
+} from "@/lib/meta/token-manager";
+import { parseBody, instagramInitiateSchema } from "@/lib/validation/schemas";
 
 const META_GRAPH_VERSION = "v21.0";
 
@@ -15,12 +20,20 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { socialAccountId, caption = "" } = body;
+    const rawBody = await request.json().catch(() => null);
+    const parsed = parseBody(instagramInitiateSchema, rawBody);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
+    }
 
-    if (!socialAccountId) {
+    const { socialAccountId, caption, scheduledPublishAt } = parsed.data;
+
+    if (scheduledPublishAt) {
       return NextResponse.json(
-        { error: "socialAccountId is required." },
+        {
+          error:
+            "Instagram Reels cannot be scheduled via immediate container upload. Use the scheduled storage queue instead.",
+        },
         { status: 400 }
       );
     }
@@ -49,6 +62,7 @@ export async function POST(request: NextRequest) {
     const data = await res.json();
 
     if (!res.ok) {
+      await deactivateMetaAccountIfRevoked(socialAccountId, data);
       const errorMsg = formatMetaApiError(
         data,
         `Instagram Reel container creation failed (${res.status})`

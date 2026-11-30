@@ -21,8 +21,9 @@ import {
   dispatchMultiChannelUpload, 
   type ChannelUploadProgress 
 } from "@/lib/youtube/dispatcher";
+import { validatePreflightSync, type SocialPlatform } from "@/lib/validation/video-preflight";
 import type { SocialAccount } from "@/types/database";
-import { Tv, Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, Share2, Instagram, Sparkles, Wand2 } from "lucide-react";
+import { Tv, Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, AlertTriangle, Share2, Instagram, Sparkles, Wand2 } from "lucide-react";
 
 interface UploadWizardProps {
   channels: SocialAccount[];
@@ -68,6 +69,27 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
 
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
+
+  const selectedPlatforms = Array.from(
+    new Set(
+      channels
+        .filter((c) => selectedChannelIds.includes(c.id))
+        .map((c) => c.platform as SocialPlatform)
+    )
+  );
+
+  const preflight =
+    videoFile && selectedPlatforms.length > 0
+      ? validatePreflightSync({
+          file: videoFile,
+          metadata: videoMetadata,
+          platforms: selectedPlatforms,
+          isScheduled,
+          scheduledDateTime,
+        })
+      : null;
+
+  const hasBlockingPreflightError = Boolean(preflight && !preflight.valid);
 
   const toggleChannel = (channelId: string) => {
     if (isDispatching) return;
@@ -487,6 +509,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                     value={scheduledDateTime}
                     onChange={setScheduledDateTime}
                     disabled={isDispatching}
+                    selectedPlatforms={selectedPlatforms}
                   />
                 )}
               </div>
@@ -534,7 +557,13 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                 type="button"
                 size="md"
                 onClick={() => setIsConfirmModalOpen(true)}
-                disabled={!videoFile || !title || isDispatching}
+                disabled={
+                  !videoFile ||
+                  !title ||
+                  selectedChannelIds.length === 0 ||
+                  hasBlockingPreflightError ||
+                  isDispatching
+                }
                 className="shadow-apple-soft"
               >
                 <UploadCloud className="w-4 h-4 mr-1.5" />
@@ -736,11 +765,45 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               </div>
             </div>
 
+            {preflight && preflight.errors.length > 0 && (
+              <div className="space-y-1.5">
+                {preflight.errors.map((issue, idx) => (
+                  <div
+                    key={idx}
+                    className="p-2.5 rounded-[4px] bg-rose-50 border border-rose-200 text-[11px] text-rose-800 flex items-start gap-2"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
+                    <span>{issue.message}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {preflight && preflight.warnings.length > 0 && (
+              <div className="space-y-1.5">
+                {preflight.warnings.map((issue, idx) => (
+                  <div
+                    key={idx}
+                    className="p-2.5 rounded-[4px] bg-amber-50 border border-amber-200 text-[11px] text-amber-800 flex items-start gap-2"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+                    <span>{issue.message}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+
             <AppleButton
               className="w-full shadow-apple-soft"
               size="lg"
               onClick={() => setIsConfirmModalOpen(true)}
-              disabled={!videoFile || !title || selectedChannelIds.length === 0 || isDispatching}
+              disabled={
+                !videoFile ||
+                !title ||
+                selectedChannelIds.length === 0 ||
+                hasBlockingPreflightError ||
+                isDispatching
+              }
             >
               <UploadCloud className="w-4 h-4 mr-1.5" />
               <span>

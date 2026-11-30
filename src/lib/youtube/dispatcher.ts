@@ -1,6 +1,7 @@
 import { ResumableUploader } from "@/lib/youtube/resumable-uploader";
 import { uploadToFacebookPage } from "@/lib/meta/facebook-uploader";
 import { uploadToInstagramReels } from "@/lib/meta/instagram-uploader";
+import { validateFacebookScheduleWindow } from "@/lib/validation/schemas";
 import { createPublishTasks, updatePublishTask } from "@/app/actions/tasks";
 import {
   formatYouTubePayload,
@@ -184,6 +185,13 @@ export async function dispatchMultiChannelUpload(
 
       // ROUTE B: Facebook Page Video / Reels Upload
       else if (channel.platform === "facebook") {
+        if (metadata.scheduledPublishAt) {
+          const fbWindow = validateFacebookScheduleWindow(metadata.scheduledPublishAt);
+          if (!fbWindow.valid) {
+            throw new Error(fbWindow.error || "Invalid Facebook schedule time.");
+          }
+        }
+
         progressMap[channel.id].status = "uploading";
         onProgress({ ...progressMap });
 
@@ -229,6 +237,13 @@ export async function dispatchMultiChannelUpload(
 
       // ROUTE C: Instagram Reels Upload
       else if (channel.platform === "instagram") {
+        // Safety guard: Never silently publish Instagram immediately when scheduledPublishAt is requested
+        if (metadata.scheduledPublishAt) {
+          throw new Error(
+            "Instagram Reels scheduling requires the background storage queue (Phase 12). Uncheck Instagram or publish immediately."
+          );
+        }
+
         progressMap[channel.id].status = "uploading";
         onProgress({ ...progressMap });
 

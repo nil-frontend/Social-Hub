@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getValidMetaToken, formatMetaApiError } from "@/lib/meta/token-manager";
+import {
+  getValidMetaToken,
+  formatMetaApiError,
+  deactivateMetaAccountIfRevoked,
+} from "@/lib/meta/token-manager";
 
 const META_GRAPH_VERSION = "v21.0";
 
@@ -52,6 +56,7 @@ export async function POST(request: NextRequest) {
     const data = await res.json();
 
     if (!res.ok) {
+      await deactivateMetaAccountIfRevoked(socialAccountId, data);
       const errorMsg = formatMetaApiError(
         data,
         `Facebook video chunk transfer failed (${res.status})`

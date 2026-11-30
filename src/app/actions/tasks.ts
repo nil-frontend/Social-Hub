@@ -87,6 +87,27 @@ export async function updatePublishTask(
 }
 
 /**
+ * Marks stale non-scheduled tasks stuck in pending/uploading/processing for > 1 hour as failed.
+ */
+async function cleanupStaleUploadTasks(supabase: any, userId: string) {
+  try {
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    await supabase
+      .from("publish_tasks")
+      .update({
+        status: "failed",
+        error_message: "Upload interrupted or timed out — please retry.",
+        completed_at: new Date().toISOString(),
+      })
+      .eq("user_id", userId)
+      .in("status", ["pending", "uploading", "processing"])
+      .lt("created_at", oneHourAgo);
+  } catch (err) {
+    console.warn("Failed to cleanup stale upload tasks:", err);
+  }
+}
+
+/**
  * Fetches all publishing tasks with joined channel and draft details for current user.
  */
 export async function getPublishHistory(): Promise<PublishTaskWithDetails[]> {
@@ -95,6 +116,7 @@ export async function getPublishHistory(): Promise<PublishTaskWithDetails[]> {
     if (!user) return [];
 
     const supabase = await createClient();
+    await cleanupStaleUploadTasks(supabase, user.id);
 
     const { data, error } = await supabase
       .from("publish_tasks")

@@ -1,0 +1,97 @@
+import { z } from "zod";
+
+export const uuidSchema = z.string().uuid("Invalid account or resource ID format.");
+
+export const youtubeInitiateSchema = z.object({
+  socialAccountId: uuidSchema,
+  title: z.string().trim().min(1, "Video title is required.").max(100, "YouTube title max 100 chars."),
+  description: z.string().max(5000).optional().default(""),
+  privacyStatus: z.enum(["public", "unlisted", "private"]).optional().default("private"),
+  madeForKids: z.boolean().optional().default(false),
+  tags: z.array(z.string()).optional().default([]),
+  categoryId: z.string().optional().default("22"),
+  scheduledPublishAt: z.string().datetime({ offset: true }).nullable().optional().default(null),
+  fileSize: z.number().int().positive("File size must be greater than 0 bytes."),
+  mimeType: z.string().min(1).optional().default("video/mp4"),
+});
+
+export const youtubeVerifySchema = z.object({
+  uploadUrl: z.string().url("Valid uploadUrl is required."),
+  fileSize: z.number().nonnegative().optional().default(0),
+  taskId: uuidSchema.optional().nullable(),
+});
+
+export const facebookInitiateSchema = z.object({
+  socialAccountId: uuidSchema,
+  fileSize: z.number().int().positive("File size must be greater than 0 bytes."),
+});
+
+export const facebookFinishSchema = z.object({
+  socialAccountId: uuidSchema,
+  uploadSessionId: z.string().min(1, "uploadSessionId is required."),
+  videoId: z.string().optional().nullable(),
+  title: z.string().max(255).optional().default("Untitled Video"),
+  description: z.string().max(5000).optional().default(""),
+  scheduledPublishAt: z.string().datetime({ offset: true }).nullable().optional().default(null),
+  taskId: uuidSchema.optional().nullable(),
+});
+
+export const instagramInitiateSchema = z.object({
+  socialAccountId: uuidSchema,
+  caption: z.string().max(2200).optional().default(""),
+  scheduledPublishAt: z.string().datetime({ offset: true }).nullable().optional().default(null),
+});
+
+export const instagramStatusSchema = z.object({
+  socialAccountId: uuidSchema,
+  containerId: z.string().min(1, "containerId is required."),
+});
+
+export const instagramPublishSchema = z.object({
+  socialAccountId: uuidSchema,
+  containerId: z.string().min(1, "containerId is required."),
+  taskId: uuidSchema.optional().nullable(),
+});
+
+/**
+ * Validates Facebook native scheduling window (10 minutes to 30 days in the future).
+ */
+export function validateFacebookScheduleWindow(isoDate: string): { valid: boolean; error?: string } {
+  const targetMs = new Date(isoDate).getTime();
+  if (isNaN(targetMs)) {
+    return { valid: false, error: "Invalid scheduled publish date." };
+  }
+
+  const diffMs = targetMs - Date.now();
+  const minMs = 10 * 60 * 1000; // 10 minutes
+  const maxMs = 30 * 24 * 60 * 60 * 1000; // 30 days
+
+  if (diffMs < minMs) {
+    return {
+      valid: false,
+      error: "Facebook native scheduling requires the publish time to be at least 10 minutes in the future.",
+    };
+  }
+  if (diffMs > maxMs) {
+    return {
+      valid: false,
+      error: "Facebook native scheduling supports up to 30 days in advance.",
+    };
+  }
+  return { valid: true };
+}
+
+/**
+ * Safely parses unknown JSON payload against a Zod schema and formats error messages cleanly.
+ */
+export function parseBody<T>(
+  schema: z.ZodType<T>,
+  payload: unknown
+): { success: true; data: T } | { success: false; error: string } {
+  const result = schema.safeParse(payload);
+  if (result.success) {
+    return { success: true, data: result.data };
+  }
+  const issues = result.error.issues.map((i) => i.message).join("; ");
+  return { success: false, error: issues || "Invalid request payload." };
+}

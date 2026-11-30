@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getValidMetaToken, formatMetaApiError } from "@/lib/meta/token-manager";
+import {
+  getValidMetaToken,
+  formatMetaApiError,
+  deactivateMetaAccountIfRevoked,
+} from "@/lib/meta/token-manager";
+import { parseBody, facebookInitiateSchema } from "@/lib/validation/schemas";
 
 const META_GRAPH_VERSION = "v21.0";
 
@@ -15,15 +20,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { socialAccountId, fileSize } = body;
-
-    if (!socialAccountId || !fileSize) {
-      return NextResponse.json(
-        { error: "socialAccountId and fileSize are required." },
-        { status: 400 }
-      );
+    const rawBody = await request.json().catch(() => null);
+    const parsed = parseBody(facebookInitiateSchema, rawBody);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
+
+    const { socialAccountId, fileSize } = parsed.data;
 
     // 1. Retrieve decrypted Page Access Token
     const { accessToken, account } = await getValidMetaToken(socialAccountId);
@@ -47,6 +50,7 @@ export async function POST(request: NextRequest) {
     const data = await res.json();
 
     if (!res.ok) {
+      await deactivateMetaAccountIfRevoked(socialAccountId, data);
       const errorMsg = formatMetaApiError(
         data,
         `Facebook video upload initialization failed (${res.status})`

@@ -1,4 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptToken } from "@/lib/crypto";
 import type { SocialAccount } from "@/types/database";
 
@@ -75,4 +76,31 @@ export function formatMetaApiError(errResponse: any, fallbackMessage: string): s
   }
 
   return rawMsg;
+}
+
+/**
+ * Automatically marks a Meta social_account as inactive when Meta returns OAuth error 190
+ * (token expired, password changed, or user revoked app access).
+ */
+export async function deactivateMetaAccountIfRevoked(
+  socialAccountId: string,
+  errResponse: any
+): Promise<boolean> {
+  const code = errResponse?.error?.code;
+  if (code !== 190) return false;
+
+  try {
+    const admin = createAdminClient();
+    await admin
+      .from("social_accounts")
+      .update({
+        is_active: false,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", socialAccountId);
+    return true;
+  } catch (err) {
+    console.warn("Failed to mark Meta account inactive after error 190:", err);
+    return false;
+  }
 }

@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getValidMetaToken, formatMetaApiError } from "@/lib/meta/token-manager";
+import {
+  getValidMetaToken,
+  formatMetaApiError,
+  deactivateMetaAccountIfRevoked,
+} from "@/lib/meta/token-manager";
+import { parseBody, instagramPublishSchema } from "@/lib/validation/schemas";
 
 const META_GRAPH_VERSION = "v21.0";
 
@@ -15,15 +20,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await request.json();
-    const { socialAccountId, containerId, taskId } = body;
-
-    if (!socialAccountId || !containerId) {
-      return NextResponse.json(
-        { error: "socialAccountId and containerId are required." },
-        { status: 400 }
-      );
+    const rawBody = await request.json().catch(() => null);
+    const parsed = parseBody(instagramPublishSchema, rawBody);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
+
+    const { socialAccountId, containerId, taskId } = parsed.data;
 
     const { accessToken, account } = await getValidMetaToken(socialAccountId);
     const igUserId = account.platform_account_id;
@@ -45,6 +48,7 @@ export async function POST(request: NextRequest) {
     const data = await res.json();
 
     if (!res.ok) {
+      await deactivateMetaAccountIfRevoked(socialAccountId, data);
       const errorMsg = formatMetaApiError(
         data,
         `Instagram Reel publication failed (${res.status})`
