@@ -1,0 +1,85 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { getValidMetaToken, formatMetaApiError } from "@/lib/meta/token-manager";
+
+const META_GRAPH_VERSION = "v21.0";
+
+export async function POST(request: NextRequest) {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const body = await request.json();
+    const { socialAccountId, containerId, taskId } = body;
+
+    if (!socialAccountId || !containerId) {
+      return NextResponse.json(
+        { error: "socialAccountId and containerId are required." },
+        { status: 400 }
+      );
+    }
+
+    const { accessToken, account } = await getValidMetaToken(socialAccountId);
+    const igUserId = account.platform_account_id;
+
+    // Call media_publish endpoint
+    const publishUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${igUserId}/media_publish`;
+
+    const res = await fetch(publishUrl, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        creation_id: containerId,
+      }),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      const errorMsg = formatMetaApiError(
+        data,
+        `Instagram Reel publication failed (${res.status})`
+      );
+      return NextResponse.json({ error: errorMsg }, { status: res.status });
+    }
+
+    const mediaId = data.id;
+    const mediaUrl = mediaId ? `https://www.instagram.com/p/${mediaId}/` : undefined;
+
+    // Update task record in Supabase
+    if (taskId && mediaId) {
+      await supabase
+        .from("publish_tasks")
+        .update({
+          status: "published",
+          progress_percent: 100,
+          platform_video_id: mediaId,
+          platform_video_url: mediaUrl,
+          error_message: null,
+          completed_at: new Date().toISOString(),
+        })
+        .eq("id", taskId);
+    }
+
+    return NextResponse.json({
+      success: true,
+      mediaId,
+      mediaUrl,
+    });
+  } catch (err: any) {
+    console.error("Error publishing Instagram Reel:", err);
+    return NextResponse.json(
+      { error: err?.message || "Failed to publish Instagram Reel" },
+      { status: 500 }
+    );
+  }
+}

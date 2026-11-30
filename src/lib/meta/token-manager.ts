@@ -1,0 +1,78 @@
+import { createClient } from "@/lib/supabase/server";
+import { decryptToken } from "@/lib/crypto";
+import type { SocialAccount } from "@/types/database";
+
+export interface ValidMetaTokenResult {
+  accessToken: string;
+  account: SocialAccount;
+}
+
+/**
+ * Retrieves a social account record and decrypts its stored Meta access token.
+ */
+export async function getValidMetaToken(
+  socialAccountId: string
+): Promise<ValidMetaTokenResult> {
+  const supabase = await createClient();
+
+  const { data: account, error } = await supabase
+    .from("social_accounts")
+    .select("*")
+    .eq("id", socialAccountId)
+    .single();
+
+  if (error || !account) {
+    throw new Error("Social account not found or access denied.");
+  }
+
+  if (!account.is_active) {
+    throw new Error(`Account "${account.account_name}" is currently paused. Please activate it first.`);
+  }
+
+  if (account.platform !== "facebook" && account.platform !== "instagram") {
+    throw new Error(`Invalid platform "${account.platform}" for Meta token manager.`);
+  }
+
+  if (!account.encrypted_access_token) {
+    throw new Error(`Missing encrypted access token for account "${account.account_name}". Please reconnect.`);
+  }
+
+  const accessToken = decryptToken(account.encrypted_access_token);
+
+  return {
+    accessToken,
+    account: account as SocialAccount,
+  };
+}
+
+/**
+ * Parses and maps Meta Graph API error responses into actionable user-friendly messages.
+ */
+export function formatMetaApiError(errResponse: any, fallbackMessage: string): string {
+  const metaError = errResponse?.error;
+  if (!metaError) return fallbackMessage;
+
+  const code = metaError.code;
+  const subcode = metaError.error_subcode;
+  const rawMsg = metaError.message || fallbackMessage;
+
+  // Session / Token Invalidation
+  if (code === 190) {
+    if (subcode === 463 || subcode === 467) {
+      return "Meta access token has expired or been revoked. Please reconnect your account in Channels.";
+    }
+    return `Meta authentication error: ${rawMsg}. Please reconnect your account.`;
+  }
+
+  // Rate Limiting
+  if (code === 368 || code === 4 || code === 17) {
+    return "Meta rate limit reached. Please wait a few minutes before publishing again.";
+  }
+
+  // Invalid Parameter / Permissions
+  if (code === 200 || code === 10) {
+    return `Permission error: ${rawMsg}. Ensure your Meta user has permissions to publish on this Page.`;
+  }
+
+  return rawMsg;
+}

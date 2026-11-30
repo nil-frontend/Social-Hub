@@ -1,0 +1,115 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createClient } from "@/lib/supabase/server";
+import { getValidMetaToken, formatMetaApiError } from "@/lib/meta/token-manager";
+
+const META_GRAPH_VERSION = "v21.0";
+
+export async function POST(request: NextRequest) {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const body = await request.json();
+    const {
+      socialAccountId,
+      uploadSessionId,
+      videoId,
+      title,
+      description = "",
+      scheduledPublishAt = null,
+      taskId,
+    } = body;
+
+    if (!socialAccountId || !uploadSessionId) {
+      return NextResponse.json(
+        { error: "socialAccountId and uploadSessionId are required." },
+        { status: 400 }
+      );
+    }
+
+    // 1. Retrieve decrypted Page Access Token
+    const { accessToken, account } = await getValidMetaToken(socialAccountId);
+    const pageId = account.platform_account_id;
+
+    // 2. Determine scheduling timestamp if requested
+    const isScheduled = Boolean(scheduledPublishAt);
+    let scheduledUnixTime: number | undefined;
+
+    if (isScheduled && scheduledPublishAt) {
+      const scheduledDate = new Date(scheduledPublishAt);
+      if (!isNaN(scheduledDate.getTime())) {
+        scheduledUnixTime = Math.floor(scheduledDate.getTime() / 1000);
+      }
+    }
+
+    // 3. Finalize upload session via Graph API
+    const finishUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${pageId}/videos`;
+
+    const finishPayload: Record<string, any> = {
+      upload_phase: "finish",
+      upload_session_id: uploadSessionId,
+      title: title?.slice(0, 255) || "Untitled Video",
+      description: description?.slice(0, 5000) || "",
+      published: !isScheduled,
+    };
+
+    if (scheduledUnixTime) {
+      finishPayload.scheduled_publish_time = scheduledUnixTime;
+    }
+
+    const res = await fetch(finishUrl, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(finishPayload),
+    });
+
+    const data = await res.json();
+
+    if (!res.ok) {
+      const errorMsg = formatMetaApiError(
+        data,
+        `Facebook video finalization failed (${res.status})`
+      );
+      return NextResponse.json({ error: errorMsg }, { status: res.status });
+    }
+
+    const finalVideoId = videoId || data.id;
+    const videoUrl = finalVideoId ? `https://www.facebook.com/${pageId}/videos/${finalVideoId}` : undefined;
+
+    // 4. Update task record in Supabase
+    if (taskId && finalVideoId) {
+      await supabase
+        .from("publish_tasks")
+        .update({
+          status: "published",
+          progress_percent: 100,
+          platform_video_id: finalVideoId,
+          platform_video_url: videoUrl,
+          error_message: null,
+          completed_at: new Date().toISOString(),
+        })
+        .eq("id", taskId);
+    }
+
+    return NextResponse.json({
+      success: true,
+      videoId: finalVideoId,
+      videoUrl,
+    });
+  } catch (err: any) {
+    console.error("Error finalizing Facebook video upload:", err);
+    return NextResponse.json(
+      { error: err?.message || "Failed to finalize Facebook video upload" },
+      { status: 500 }
+    );
+  }
+}
