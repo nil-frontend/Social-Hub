@@ -71,7 +71,7 @@ export const SchedulePicker: React.FC<SchedulePickerProps> = ({
           <Clock className="w-3.5 h-3.5 text-apple-blue" />
           <span>Release Schedule</span>
         </span>
-        <span className="text-[11px]">{timeZoneName}</span>
+        <span suppressHydrationWarning className="text-[11px]">{timeZoneName}</span>
       </div>
 
       <input
@@ -86,7 +86,7 @@ export const SchedulePicker: React.FC<SchedulePickerProps> = ({
       {value && (
         <div className="text-xs text-apple-blue flex items-center gap-1.5 font-medium">
           <Calendar className="w-3.5 h-3.5" />
-          <span>Will automatically publish on {getFormattedDate()}</span>
+          <span suppressHydrationWarning>Will automatically publish on {getFormattedDate()}</span>
         </div>
       )}
 

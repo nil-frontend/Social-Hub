@@ -142,8 +142,13 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
                   <span>&bull;</span>
                 </>
               )}
-              <span>
-                Connected {new Date(channel.connected_at).toLocaleDateString()}
+              <span suppressHydrationWarning>
+                Connected{" "}
+                {new Date(channel.connected_at).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  year: "numeric",
+                })}
               </span>
             </div>
           </div>

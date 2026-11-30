@@ -14,7 +14,7 @@ export const DropCard: React.FC<DropCardProps> = ({ drop, onClick }) => {
   const dropDate = new Date(drop.scheduledAt);
   const timeString = isNaN(dropDate.getTime())
     ? "--:--"
-    : dropDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    : dropDate.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
   const platformStyles = {
     youtube: {
@@ -57,7 +57,7 @@ export const DropCard: React.FC<DropCardProps> = ({ drop, onClick }) => {
           ) : (
             platformStyles.icon
           )}
-          <span className="text-[10px] font-semibold tracking-tight truncate">
+          <span suppressHydrationWarning className="text-[10px] font-semibold tracking-tight truncate">
             {timeString}
           </span>
         </div>
