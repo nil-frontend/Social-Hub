@@ -4,9 +4,14 @@ import React, { useState, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
+import { Reorder } from "motion/react";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
+import {
+  SortableBatchItem,
+  type BatchQueueItem,
+} from "@/components/upload/sortable-batch-item";
 import {
   STAGGER_OPTIONS,
   STAGGER_INTERVAL_HOURS,
@@ -21,10 +26,8 @@ import {
   UploadCloud,
   Calendar,
   Clock,
-  Trash2,
   CheckCircle2,
   AlertCircle,
-  FileVideo,
   Layers,
   ArrowRight,
   Tv,
@@ -35,13 +38,6 @@ import {
 
 interface BatchUploadWizardProps {
   channels: SocialAccount[];
-}
-
-interface BatchQueueItem {
-  id: string;
-  file: File;
-  title: string;
-  scheduledAt: string; // ISO 8601
 }
 
 export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }) => {
@@ -109,8 +105,31 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
     setQueue((prev) => [...prev, ...newItems].slice(0, 15)); // Limit to max 15 per batch
   };
 
+  // Auto-recalculate stagger slots for non-custom items whenever order or size changes
+  const recalculateStaggerSlots = (items: BatchQueueItem[]): BatchQueueItem[] => {
+    if (items.length === 0) return items;
+    const baseDate = new Date(startDateTime || Date.now());
+    if (isNaN(baseDate.getTime())) return items;
+
+    const intervalHours = STAGGER_INTERVAL_HOURS[intervalPreset] || 24;
+    const staggeredDates = calculateStaggeredDates(baseDate, intervalHours, items.length);
+
+    return items.map((item, idx) =>
+      item.isCustomTime
+        ? item
+        : {
+            ...item,
+            scheduledAt: staggeredDates[idx],
+          }
+    );
+  };
+
+  const handleReorder = (newOrder: BatchQueueItem[]) => {
+    setQueue(recalculateStaggerSlots(newOrder));
+  };
+
   const handleRemoveItem = (id: string) => {
-    setQueue((prev) => prev.filter((item) => item.id !== id));
+    setQueue((prev) => recalculateStaggerSlots(prev.filter((item) => item.id !== id)));
   };
 
   const handleTitleChange = (id: string, newTitle: string) => {
@@ -119,7 +138,15 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
     );
   };
 
-  // Recalculate Staggered Schedules
+  const handleTimeConfirm = (id: string, isoString: string) => {
+    setQueue((prev) =>
+      prev.map((item) =>
+        item.id === id ? { ...item, scheduledAt: isoString, isCustomTime: true } : item
+      )
+    );
+  };
+
+  // Recalculate all Staggered Schedules (resets custom times cleanly)
   const handleApplyStagger = () => {
     if (queue.length === 0) return;
 
@@ -136,9 +163,11 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
       prev.map((item, idx) => ({
         ...item,
         scheduledAt: staggeredDates[idx],
+        isCustomTime: false,
       }))
     );
 
+    toast.success("Stagger schedule applied across queue.");
     setErrorMessage(null);
   };
 
@@ -198,11 +227,6 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
       toast.error(res.error || "Failed to schedule batch queue.");
       setErrorMessage(res.error || "Failed to schedule batch queue.");
     }
-  };
-
-  const formatFileSize = (bytes: number) => {
-    const mb = bytes / (1024 * 1024);
-    return `${mb.toFixed(1)} MB`;
   };
 
   return (
@@ -373,76 +397,36 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
             </section>
           )}
 
-          {/* Queue Item Cards */}
+          {/* Queue Item Cards (Smooth Drag & Drop Reorder + Manual Time Edit) */}
           {queue.length > 0 && (
             <section className="space-y-3">
-              <h3 className="text-[15px] font-semibold text-apple-ink flex items-center justify-between">
-                <span>3. Review Queue ({queue.length})</span>
-                <span className="text-xs text-apple-ink-muted font-normal">
-                  You can fine-tune titles before scheduling
+              <h3 className="text-[14.5px] font-semibold text-neutral-900 flex items-center justify-between gap-2">
+                <span className="tabular-nums">3. Review Queue ({queue.length})</span>
+                <span className="text-xs text-neutral-500 font-normal">
+                  Drag handle to reorder &bull; Pencil to edit release time
                 </span>
               </h3>
 
-              <div className="space-y-2.5">
-                {queue.map((item, idx) => {
-                  const dropDate = new Date(item.scheduledAt);
-                  const formattedDropTime = dropDate.toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    hour: "numeric",
-                    minute: "2-digit",
-                  });
-
-                  return (
-                    <div
-                      key={item.id}
-                      className="p-3.5 rounded-xl bg-apple-canvas border border-apple-hairline flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-2xs hover:border-apple-ink-muted/30 transition-all"
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <span className="w-6 h-6 rounded-full bg-apple-parchment text-apple-ink-muted font-mono text-xs flex items-center justify-center shrink-0">
-                          #{idx + 1}
-                        </span>
-
-                        <div className="w-8 h-8 rounded-lg bg-apple-blue/10 text-apple-blue flex items-center justify-center shrink-0">
-                          <FileVideo className="w-4 h-4" />
-                        </div>
-
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <input
-                            type="text"
-                            value={item.title}
-                            onChange={(e) => handleTitleChange(item.id, e.target.value)}
-                            className="w-full text-xs font-semibold text-apple-ink bg-transparent border-b border-transparent hover:border-apple-hairline focus:border-apple-blue outline-none py-0.5 truncate"
-                          />
-                          <p className="text-[10px] text-apple-ink-muted font-mono truncate">
-                            {item.file.name} • {formatFileSize(item.file.size)}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3 shrink-0 self-end sm:self-center">
-                        <div className="text-right">
-                          <span className="text-[11px] font-medium text-apple-ink block">
-                            {formattedDropTime}
-                          </span>
-                          <span className="text-[9px] uppercase font-bold text-apple-blue">
-                            Scheduled
-                          </span>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveItem(item.id)}
-                          className="w-7 h-7 rounded-lg flex items-center justify-center text-apple-ink-muted hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                          title="Remove from batch"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <Reorder.Group
+                axis="y"
+                values={queue}
+                onReorder={handleReorder}
+                className="space-y-2"
+              >
+                {queue.map((item, idx) => (
+                  <SortableBatchItem
+                    key={item.id}
+                    item={item}
+                    index={idx}
+                    minAttr={minAttr}
+                    maxAttr={maxAttr}
+                    hasFacebookLimit={hasFacebookLimit}
+                    onTitleChange={handleTitleChange}
+                    onTimeConfirm={handleTimeConfirm}
+                    onRemove={handleRemoveItem}
+                  />
+                ))}
+              </Reorder.Group>
             </section>
           )}
         </div>
