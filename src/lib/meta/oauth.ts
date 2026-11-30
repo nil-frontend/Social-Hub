@@ -75,9 +75,23 @@ export const REQUIRED_SCOPES = [
 
 /**
  * Helper to normalize and enforce HTTPS on production domains.
+ * When NEXT_PUBLIC_APP_URL is a public https domain, it is always preferred
+ * because Meta in Live mode rejects insecure http://localhost redirect URIs.
  */
 function normalizeDomain(requestOrigin?: string): string {
-  let appUrl = process.env.NEXT_PUBLIC_APP_URL || requestOrigin || "http://localhost:3000";
+  const envUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
+
+  if (envUrl && !envUrl.includes("localhost") && !envUrl.includes("127.0.0.1")) {
+    let clean = envUrl;
+    if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
+      clean = `https://${clean}`;
+    } else if (clean.startsWith("http://")) {
+      clean = clean.replace(/^http:\/\//, "https://");
+    }
+    return clean.replace(/\/$/, "");
+  }
+
+  let appUrl = envUrl || requestOrigin || "http://localhost:3000";
   appUrl = appUrl.trim();
 
   if (appUrl.includes("localhost") || appUrl.includes("127.0.0.1")) {
