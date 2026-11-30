@@ -14,11 +14,11 @@
 - [x] **META-06**: Integrated multi-platform channel selector in `UploadWizard` allowing simultaneous broadcast to YouTube channels, Facebook Pages, and Instagram accounts in one distribution job.
 
 ## 2. AI Content Engine: Gemini-Powered Metadata Generation (AI-GEN)
-- [ ] **AI-01**: Integration with Google Gemini API (gemini-2.0-flash / gemini-1.5-pro) via Next.js Server Actions.
-- [ ] **AI-02**: "Generate with AI" modal and inline helper in `UploadWizard`: analyzes uploaded video title, draft notes, or user prompt to generate 3 viral title alternatives.
-- [ ] **AI-03**: AI Description Generator: Produces structured video descriptions with auto-generated chapters/timestamps, key takeaways, and call-to-actions.
-- [ ] **AI-04**: AI Tag & Hashtag Generator: Produces optimized YouTube search tags (under 500 characters) and platform-specific Instagram/Facebook hashtags (`#shorts`, `#reels`, niche tags).
-- [ ] **AI-05**: 1-click "Apply to Form" action allowing creators to instantly populate metadata fields.
+- [x] **AI-01**: Integration with Google Gemini API (gemini-2.0-flash / gemini-1.5-pro) via Next.js Server Actions.
+- [x] **AI-02**: "Generate with AI" modal and inline helper in `UploadWizard`: analyzes uploaded video title, draft notes, or user prompt to generate 3 viral title alternatives.
+- [x] **AI-03**: AI Description Generator: Produces structured video descriptions with auto-generated chapters/timestamps, key takeaways, and call-to-actions.
+- [x] **AI-04**: AI Tag & Hashtag Generator: Produces optimized YouTube search tags (under 500 characters) and platform-specific Instagram/Facebook hashtags (`#shorts`, `#reels`, niche tags).
+- [x] **AI-05**: 1-click "Apply to Form" action allowing creators to instantly populate metadata fields.
 
 ## 3. Interactive Content Calendar & Batch Queue (CAL-QUEUE)
 - [ ] **CAL-01**: Apple-styled monthly, weekly, and daily Content Calendar view (`/calendar`) showing all scheduled drops across YouTube, Facebook, and Instagram.
