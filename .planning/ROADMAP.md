@@ -38,9 +38,9 @@ flowchart TD
 - [x] Implement Batch Video Uploader to queue multiple video drafts simultaneously.
 - [x] Automated staggered scheduling engine (e.g., distribute 5 videos across consecutive days).
 
-### [ ] Phase 10: Cross-Platform Analytics & Intelligence Dashboard
-- [ ] Integrate YouTube Data API v3 Analytics (views, likes, comments, watch time).
-- [ ] Integrate Meta Graph API Insights (Page video views, Instagram Reels plays and engagement).
-- [ ] Build unified Analytics Dashboard on `/analytics` with Apple-styled metric tiles.
-- [ ] Render interactive comparative performance charts (views and engagement by platform over time).
-- [ ] Implement top-performing content leaderboard with best-performing drop time insights.
+### [x] Phase 10: Cross-Platform Analytics & Intelligence Dashboard
+- [x] Integrate YouTube Data API v3 Analytics (views, likes, comments, watch time).
+- [x] Integrate Meta Graph API Insights (Page video views, Instagram Reels plays and engagement).
+- [x] Build unified Analytics Dashboard on `/analytics` with Apple-styled metric tiles.
+- [x] Render interactive comparative performance charts (views and engagement by platform over time).
+- [x] Implement top-performing content leaderboard with best-performing drop time insights.

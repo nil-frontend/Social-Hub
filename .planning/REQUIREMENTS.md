@@ -28,8 +28,8 @@
 - [x] **CAL-05**: Bulk status monitor tracking parallel rendering and upload pipelines across queued batch jobs.
 
 ## 4. Cross-Platform Analytics & Performance Dashboard (ANALYTICS)
-- [ ] **ANA-01**: YouTube Data API v3 Analytics integration fetching view counts, like counts, comment counts, and estimated minutes watched.
-- [ ] **ANA-02**: Meta Graph API Insights integration fetching Facebook Page video views, reach, and Instagram Reels plays and likes.
-- [ ] **ANA-03**: Unified Analytics page (`/analytics`) featuring Apple-styled metric summary cards (Total Cross-Platform Views, Overall Engagement Rate, Top-Performing Channel).
-- [ ] **ANA-04**: Interactive cross-platform performance comparison chart (views over time broken down by platform: YouTube vs Facebook vs Instagram).
-- [ ] **ANA-05**: Content performance leaderboard identifying top viral videos and highest-converting release time slots.
+- [x] **ANA-01**: YouTube Data API v3 Analytics integration fetching view counts, like counts, comment counts, and estimated minutes watched.
+- [x] **ANA-02**: Meta Graph API Insights integration fetching Facebook Page video views, reach, and Instagram Reels plays and likes.
+- [x] **ANA-03**: Unified Analytics page (`/analytics`) featuring Apple-styled metric summary cards (Total Cross-Platform Views, Overall Engagement Rate, Top-Performing Channel).
+- [x] **ANA-04**: Interactive cross-platform performance comparison chart (views over time broken down by platform: YouTube vs Facebook vs Instagram).
+- [x] **ANA-05**: Content performance leaderboard identifying top viral videos and highest-converting release time slots.
