@@ -1,6 +1,6 @@
 # Summary: Plan 07-01 — Meta OAuth 2.0 Engine & Multi-Account Discovery
 
-**Status**: COMPLETED  
+**Status**: COMPLETED & ENHANCED (Separated Facebook & Instagram OAuth Architecture)  
 **Execution Date**: 2026-11-30  
 **Phase**: 07-meta-integration-engine  
 **Plan**: 01 (Wave 1)
@@ -11,40 +11,41 @@
 
 ### A. Meta OAuth & Token Client Library (`src/lib/meta/oauth.ts`)
 - Configured Meta Graph API v21.0 endpoints for OAuth 2.0 authorization and token exchange.
-- Scopes requested: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`, `instagram_content_publish`.
-- Built `getMetaRedirectUri()` with automatic enforcement of `https://` on production and public domains.
-- Built two-stage token exchange:
-  1. Temporary authorization code &rarr; short-lived user access token.
-  2. Short-lived token &rarr; 60-day long-lived user access token (`grant_type=fb_exchange_token`).
-- Multi-account discovery (`fetchFacebookPagesAndInstagram`):
-  - Fetches all Facebook Pages managed by the creator along with their **permanent Page Access Tokens** via `/me/accounts`.
-  - Discovers connected Instagram Professional / Creator accounts (`instagram_business_account`).
+- Scopes requested:
+  - Facebook Pages: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`.
+  - Instagram Professional: `instagram_basic`, `instagram_content_publish`, `pages_show_list`.
+- Built `getFacebookRedirectUri()` and `getInstagramRedirectUri()` with automatic enforcement of `https://` on production and public domains.
+- Added credential resolvers `getFacebookCredentials()` and `getInstagramCredentials()` supporting both separate credentials (`FACEBOOK_APP_ID`, `INSTAGRAM_APP_ID`) and fallback to unified `META_APP_ID`.
+- Multi-account discovery:
+  - `fetchFacebookPagesOnly`: Discovers exclusively Facebook Pages and permanent Page Access Tokens.
+  - `fetchInstagramAccountsOnly`: Discovers exclusively verified Instagram Professional / Creator accounts.
+  - `fetchFacebookPagesAndInstagram`: Discovers combined accounts for legacy fallback.
 
-### B. Meta OAuth Route Handlers (`src/app/api/auth/meta/*`)
-- `/api/auth/meta/connect`: Generates a cryptographically secure 24-byte CSRF state nonce, stores it in an HttpOnly secure cookie, and initiates redirect to Meta OAuth dialog.
-- `/api/auth/meta/callback`: Validates CSRF state nonce, executes token exchange, retrieves Facebook Pages & Instagram accounts, encrypts page/IG tokens with AES-256-GCM (`encryptToken`), and upserts accounts into `public.social_accounts`.
+### B. Dedicated OAuth Route Handlers
+- **Facebook OAuth**:
+  - `/api/auth/facebook/connect`: Generates 24-byte CSRF nonce, sets `fb_oauth_state` cookie, redirects to Facebook OAuth with Facebook-only scopes.
+  - `/api/auth/facebook/callback`: Validates `fb_oauth_state`, exchanges code, discovers Facebook Pages, encrypts page tokens with AES-256-GCM, and upserts accounts with `platform: 'facebook'`. Redirects to `/channels?status=facebook_connected`.
+- **Instagram OAuth**:
+  - `/api/auth/instagram/connect`: Generates 24-byte CSRF nonce, sets `ig_oauth_state` cookie, redirects to Instagram OAuth dialog with Instagram Reels publishing scopes.
+  - `/api/auth/instagram/callback`: Validates `ig_oauth_state`, exchanges code, discovers verified Instagram Professional accounts, encrypts tokens, and upserts with `platform: 'instagram'`. Redirects to `/channels?status=instagram_connected`.
+- **Legacy Fallback**:
+  - `/api/auth/meta/*`: Maintained for backward compatibility.
 
 ### C. Channels UI & Setup Documentation
 - Upgraded `src/app/channels/page.tsx`:
-  - Replaced disabled placeholder badges with an active **"+ Add Meta (FB & IG)"** button.
-  - Added breakdown badges: `YouTube: X`, `Facebook: Y`, `Instagram: Z`.
-  - Added success alerts for connected Meta accounts and credential setup guide callouts.
-- Upgraded `src/components/channels/channel-card.tsx`:
-  - Added full multi-platform styling with dedicated iconography:
-    - YouTube: Red styling with subscriber count and YouTube channel badge.
-    - Facebook: Blue styling with Page category and Facebook Page badge.
-    - Instagram: Pink/gradient styling with handle link (`@username`) and Instagram Reel badge.
-- Added comprehensive documentation: `docs/META_GRAPH_API_SETUP_GUIDE.md` detailing step-by-step Meta Developer App configuration, product additions, redirect URIs, and credentials.
-- Updated `.env.example` with `META_APP_ID` and `META_APP_SECRET`.
+  - Separate action buttons: **"+ Add YouTube"**, **"+ Add Facebook Page"**, and **"+ Add Instagram"**.
+  - Interactive platform filter tabs: **"All"**, **"YouTube"**, **"Facebook"**, and **"Instagram"**.
+  - Dedicated success alerts for `facebook_connected` and `instagram_connected`.
+  - Empty state with 3 distinct connection cards.
+- Comprehensive documentation:
+  - `docs/FACEBOOK_SETUP_GUIDE.md`: Step-by-step instructions for Consumer/None apps avoiding Business Verification.
+  - `docs/INSTAGRAM_SETUP_GUIDE.md`: Step-by-step instructions for Instagram product setup and tester verification.
+  - `docs/META_GRAPH_API_SETUP_GUIDE.md`: Unified guide.
+- Updated `.env.example` with separate and unified configuration keys.
 
 ---
 
 ## 2. Verification Results
 - **TypeScript Typecheck**: `npx tsc --noEmit` exited with code 0 (0 errors).
-- **Next.js Production Build**: `npm run build` compiled 16 routes with zero webpack/type errors.
+- **Next.js Production Build**: `npm run build` compiled 21 routes with zero webpack/type errors.
 - **Security Check**: CSRF protection active via HttpOnly cookies, OAuth tokens encrypted at rest via AES-256-GCM, and RLS enabled on `social_accounts`.
-
----
-
-## 3. Next Steps (Wave 2)
-Proceed to **Plan 07-02**: Facebook Video & Instagram Reels Publishing Engines.

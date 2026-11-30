@@ -17,22 +17,45 @@ export interface FacebookPageAccount {
   } | null;
 }
 
+export interface InstagramAccountInfo {
+  id: string;
+  username: string;
+  avatarUrl: string | null;
+  linkedPageId: string;
+  accessToken: string;
+}
+
 export interface MetaAccountsDiscoveryResult {
   pages: FacebookPageAccount[];
-  instagramAccounts: {
-    id: string;
-    username: string;
-    avatarUrl: string | null;
-    linkedPageId: string;
-    accessToken: string;
-  }[];
+  instagramAccounts: InstagramAccountInfo[];
 }
 
 const META_GRAPH_VERSION = "v21.0";
 const META_AUTH_ENDPOINT = `https://www.facebook.com/${META_GRAPH_VERSION}/dialog/oauth`;
 const META_GRAPH_BASE_URL = `https://graph.facebook.com/${META_GRAPH_VERSION}`;
 
-const REQUIRED_SCOPES = [
+/**
+ * Facebook-specific permissions: only what is needed to manage and publish to Facebook Pages.
+ */
+export const FACEBOOK_SCOPES = [
+  "pages_show_list",
+  "pages_read_engagement",
+  "pages_manage_posts",
+].join(",");
+
+/**
+ * Instagram-specific permissions: only what is needed to publish Reels and manage Instagram accounts.
+ */
+export const INSTAGRAM_SCOPES = [
+  "instagram_basic",
+  "instagram_content_publish",
+  "pages_show_list",
+].join(",");
+
+/**
+ * Combined legacy scopes for backward compatibility.
+ */
+export const REQUIRED_SCOPES = [
   "pages_show_list",
   "pages_read_engagement",
   "pages_manage_posts",
@@ -41,20 +64,17 @@ const REQUIRED_SCOPES = [
 ].join(",");
 
 /**
- * Returns the configured redirect URI for the Meta OAuth callback.
- * Automatically enforces https:// for any public/production domain.
+ * Helper to normalize and enforce HTTPS on production domains.
  */
-export function getMetaRedirectUri(requestOrigin?: string): string {
+function normalizeDomain(requestOrigin?: string): string {
   let appUrl = process.env.NEXT_PUBLIC_APP_URL || requestOrigin || "http://localhost:3000";
   appUrl = appUrl.trim();
 
-  // If localhost or 127.0.0.1, keep http://
   if (appUrl.includes("localhost") || appUrl.includes("127.0.0.1")) {
     if (!appUrl.startsWith("http://") && !appUrl.startsWith("https://")) {
       appUrl = `http://${appUrl}`;
     }
   } else {
-    // For all public domains, ALWAYS enforce https://
     if (appUrl.startsWith("http://")) {
       appUrl = appUrl.replace(/^http:\/\//, "https://");
     } else if (!appUrl.startsWith("https://")) {
@@ -62,11 +82,105 @@ export function getMetaRedirectUri(requestOrigin?: string): string {
     }
   }
 
-  return `${appUrl.replace(/\/$/, "")}/api/auth/meta/callback`;
+  return appUrl.replace(/\/$/, "");
 }
 
 /**
- * Generates the Meta OAuth 2.0 authorization URL with CSRF state nonce.
+ * Returns credentials for Facebook OAuth.
+ * Checks FACEBOOK_APP_ID/SECRET first, falling back to META_APP_ID/SECRET.
+ */
+export function getFacebookCredentials(): { appId: string; appSecret: string } {
+  const appId = process.env.FACEBOOK_APP_ID || process.env.META_APP_ID || "";
+  const appSecret = process.env.FACEBOOK_APP_SECRET || process.env.META_APP_SECRET || "";
+
+  if (!appId || appId === "placeholder-meta-app-id" || appId === "placeholder-facebook-app-id") {
+    throw new Error(
+      "Facebook App credentials not found. Set FACEBOOK_APP_ID (or META_APP_ID) in .env.local. Follow docs/FACEBOOK_SETUP_GUIDE.md."
+    );
+  }
+
+  return { appId, appSecret };
+}
+
+/**
+ * Returns credentials for Instagram OAuth.
+ * Checks INSTAGRAM_APP_ID/SECRET first, falling back to META_APP_ID/SECRET.
+ */
+export function getInstagramCredentials(): { appId: string; appSecret: string } {
+  const appId = process.env.INSTAGRAM_APP_ID || process.env.META_APP_ID || "";
+  const appSecret = process.env.INSTAGRAM_APP_SECRET || process.env.META_APP_SECRET || "";
+
+  if (!appId || appId === "placeholder-meta-app-id" || appId === "placeholder-instagram-app-id") {
+    throw new Error(
+      "Instagram App credentials not found. Set INSTAGRAM_APP_ID (or META_APP_ID) in .env.local. Follow docs/INSTAGRAM_SETUP_GUIDE.md."
+    );
+  }
+
+  return { appId, appSecret };
+}
+
+/**
+ * Returns redirect URI for Facebook OAuth callback.
+ */
+export function getFacebookRedirectUri(requestOrigin?: string): string {
+  const base = normalizeDomain(requestOrigin);
+  return `${base}/api/auth/facebook/callback`;
+}
+
+/**
+ * Returns redirect URI for Instagram OAuth callback.
+ */
+export function getInstagramRedirectUri(requestOrigin?: string): string {
+  const base = normalizeDomain(requestOrigin);
+  return `${base}/api/auth/instagram/callback`;
+}
+
+/**
+ * Returns redirect URI for legacy Meta OAuth callback.
+ */
+export function getMetaRedirectUri(requestOrigin?: string): string {
+  const base = normalizeDomain(requestOrigin);
+  return `${base}/api/auth/meta/callback`;
+}
+
+/**
+ * Generates the dedicated Facebook OAuth authorization URL.
+ */
+export function getFacebookAuthUrl(state: string, requestOrigin?: string): string {
+  const { appId } = getFacebookCredentials();
+  const redirectUri = getFacebookRedirectUri(requestOrigin);
+
+  const params = new URLSearchParams({
+    client_id: appId,
+    redirect_uri: redirectUri,
+    state,
+    scope: FACEBOOK_SCOPES,
+    response_type: "code",
+  });
+
+  return `${META_AUTH_ENDPOINT}?${params.toString()}`;
+}
+
+/**
+ * Generates the dedicated Instagram OAuth authorization URL.
+ */
+export function getInstagramAuthUrl(state: string, requestOrigin?: string): string {
+  const { appId } = getInstagramCredentials();
+  const redirectUri = getInstagramRedirectUri(requestOrigin);
+
+  const params = new URLSearchParams({
+    client_id: appId,
+    redirect_uri: redirectUri,
+    state,
+    scope: INSTAGRAM_SCOPES,
+    response_type: "code",
+  });
+
+  return `${META_AUTH_ENDPOINT}?${params.toString()}`;
+}
+
+/**
+ * Generates the combined Meta OAuth 2.0 authorization URL (legacy).
  */
 export function getMetaAuthUrl(state: string, requestOrigin?: string): string {
   const appId = process.env.META_APP_ID;
@@ -94,13 +208,14 @@ export function getMetaAuthUrl(state: string, requestOrigin?: string): string {
  */
 export async function exchangeCodeForUserToken(
   code: string,
-  redirectUri: string
+  redirectUri: string,
+  credentials?: { appId?: string; appSecret?: string }
 ): Promise<MetaTokenResponse> {
-  const appId = process.env.META_APP_ID;
-  const appSecret = process.env.META_APP_SECRET;
+  const appId = credentials?.appId || process.env.FACEBOOK_APP_ID || process.env.META_APP_ID;
+  const appSecret = credentials?.appSecret || process.env.FACEBOOK_APP_SECRET || process.env.META_APP_SECRET;
 
   if (!appId || !appSecret) {
-    throw new Error("META_APP_ID or META_APP_SECRET missing from environment variables.");
+    throw new Error("Meta / Facebook App ID or App Secret missing from environment variables.");
   }
 
   const url = new URL(`${META_GRAPH_BASE_URL}/oauth/access_token`);
@@ -113,7 +228,7 @@ export async function exchangeCodeForUserToken(
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err?.error?.message || `Meta token exchange failed with status ${res.status}`);
+    throw new Error(err?.error?.message || `OAuth token exchange failed with status ${res.status}`);
   }
 
   return res.json();
@@ -123,13 +238,14 @@ export async function exchangeCodeForUserToken(
  * Exchanges a short-lived user access token for a long-lived user access token (valid 60 days).
  */
 export async function exchangeForLongLivedUserToken(
-  shortLivedToken: string
+  shortLivedToken: string,
+  credentials?: { appId?: string; appSecret?: string }
 ): Promise<MetaTokenResponse> {
-  const appId = process.env.META_APP_ID;
-  const appSecret = process.env.META_APP_SECRET;
+  const appId = credentials?.appId || process.env.FACEBOOK_APP_ID || process.env.META_APP_ID;
+  const appSecret = credentials?.appSecret || process.env.FACEBOOK_APP_SECRET || process.env.META_APP_SECRET;
 
   if (!appId || !appSecret) {
-    throw new Error("META_APP_ID or META_APP_SECRET missing from environment variables.");
+    throw new Error("Meta / Facebook App ID or App Secret missing from environment variables.");
   }
 
   const url = new URL(`${META_GRAPH_BASE_URL}/oauth/access_token`);
@@ -143,7 +259,7 @@ export async function exchangeForLongLivedUserToken(
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(
-      err?.error?.message || `Failed to exchange for long-lived Meta token (${res.status})`
+      err?.error?.message || `Failed to exchange for long-lived OAuth token (${res.status})`
     );
   }
 
@@ -169,7 +285,7 @@ export async function fetchFacebookPagesAndInstagram(
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(
-      err?.error?.message || `Failed to fetch Facebook Pages from Graph API (${res.status})`
+      err?.error?.message || `Failed to fetch accounts from Graph API (${res.status})`
     );
   }
 
@@ -177,13 +293,7 @@ export async function fetchFacebookPagesAndInstagram(
   const rawPages: any[] = json.data || [];
 
   const pages: FacebookPageAccount[] = [];
-  const instagramAccounts: {
-    id: string;
-    username: string;
-    avatarUrl: string | null;
-    linkedPageId: string;
-    accessToken: string;
-  }[] = [];
+  const instagramAccounts: InstagramAccountInfo[] = [];
 
   for (const p of rawPages) {
     const pageAccount: FacebookPageAccount = {
@@ -215,4 +325,24 @@ export async function fetchFacebookPagesAndInstagram(
   }
 
   return { pages, instagramAccounts };
+}
+
+/**
+ * Discovers ONLY Facebook Pages.
+ */
+export async function fetchFacebookPagesOnly(
+  userAccessToken: string
+): Promise<FacebookPageAccount[]> {
+  const { pages } = await fetchFacebookPagesAndInstagram(userAccessToken);
+  return pages;
+}
+
+/**
+ * Discovers ONLY verified Instagram Professional / Creator accounts.
+ */
+export async function fetchInstagramAccountsOnly(
+  userAccessToken: string
+): Promise<InstagramAccountInfo[]> {
+  const { instagramAccounts } = await fetchFacebookPagesAndInstagram(userAccessToken);
+  return instagramAccounts;
 }

@@ -1,17 +1,20 @@
 # Social-Hub: Requirements Matrix (Milestone 2 - V2)
 
 **Milestone**: V2 - Multi-Platform Expansion (Meta Suite, AI Engine, Content Calendar, Analytics)  
-**Status**: Scoped & In Planning
+**Status**: Shipped & Enhanced with Separated OAuth Flows
 
 ---
 
 ## 1. Meta Integration Suite: Facebook Pages & Instagram Reels (META-EXP)
-- [x] **META-01**: Meta OAuth 2.0 flow (`/api/auth/meta/connect`, `/api/auth/meta/callback`) requesting `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`, and `instagram_content_publish` permissions.
-- [x] **META-02**: Channel listing & discovery for Facebook Pages and linked Instagram Professional / Creator accounts with avatar, follower counts, and page IDs.
+- [x] **META-01a**: Dedicated Facebook OAuth 2.0 flow (`/api/auth/facebook/connect`, `/api/auth/facebook/callback`) requesting `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, isolating Facebook Page imports without requiring Business Verification.
+- [x] **META-01b**: Dedicated Instagram OAuth flow (`/api/auth/instagram/connect`, `/api/auth/instagram/callback`) requesting `instagram_basic`, `instagram_content_publish`, isolating Instagram accounts with direct Instagram verification.
+- [x] **META-01c**: Unified/legacy Meta OAuth fallback (`/api/auth/meta/connect`, `/api/auth/meta/callback`) supporting both unified `META_APP_ID` or separated `FACEBOOK_APP_ID` and `INSTAGRAM_APP_ID`.
+- [x] **META-02**: Channel listing & discovery for Facebook Pages and verified Instagram Professional / Creator accounts with platform-filtered tabs ("All", "YouTube", "Facebook", "Instagram").
 - [x] **META-03**: Secure AES-256-GCM storage and automated token exchange for long-lived Page and Instagram User access tokens.
 - [x] **META-04**: Facebook Video & Reel publishing via Graph API resumable upload protocol (`/{page-id}/videos` & `/{page-id}/video_reels`).
 - [x] **META-05**: Instagram Reels publishing via the Instagram Graph API container endpoint (`/{ig-user-id}/media` with `media_type=REELS` and `/{ig-user-id}/media_publish`).
 - [x] **META-06**: Integrated multi-platform channel selector in `UploadWizard` allowing simultaneous broadcast to YouTube channels, Facebook Pages, and Instagram accounts in one distribution job.
+- [x] **META-07**: Complete documentation and setup guides: `docs/FACEBOOK_SETUP_GUIDE.md` and `docs/INSTAGRAM_SETUP_GUIDE.md`.
 
 ## 2. AI Content Engine: Gemini-Powered Metadata Generation (AI-GEN)
 - [x] **AI-01**: Integration with Google Gemini API (gemini-2.0-flash / gemini-1.5-pro) via Next.js Server Actions.
