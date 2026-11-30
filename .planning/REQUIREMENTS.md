@@ -6,12 +6,12 @@
 ---
 
 ## 1. Meta Integration Suite: Facebook Pages & Instagram Reels (META-EXP)
-- [ ] **META-01**: Meta OAuth 2.0 flow (`/api/auth/meta/connect`, `/api/auth/meta/callback`) requesting `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`, and `instagram_content_publish` permissions.
-- [ ] **META-02**: Channel listing & discovery for Facebook Pages and linked Instagram Professional / Creator accounts with avatar, follower counts, and page IDs.
-- [ ] **META-03**: Secure AES-256-GCM storage and automated token exchange for long-lived Page and Instagram User access tokens.
-- [ ] **META-04**: Facebook Video & Reel publishing via Graph API resumable upload protocol (`/{page-id}/videos` & `/{page-id}/video_reels`).
-- [ ] **META-05**: Instagram Reels publishing via the Instagram Graph API container endpoint (`/{ig-user-id}/media` with `media_type=REELS` and `/{ig-user-id}/media_publish`).
-- [ ] **META-06**: Integrated multi-platform channel selector in `UploadWizard` allowing simultaneous broadcast to YouTube channels, Facebook Pages, and Instagram accounts in one distribution job.
+- [x] **META-01**: Meta OAuth 2.0 flow (`/api/auth/meta/connect`, `/api/auth/meta/callback`) requesting `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `instagram_basic`, and `instagram_content_publish` permissions.
+- [x] **META-02**: Channel listing & discovery for Facebook Pages and linked Instagram Professional / Creator accounts with avatar, follower counts, and page IDs.
+- [x] **META-03**: Secure AES-256-GCM storage and automated token exchange for long-lived Page and Instagram User access tokens.
+- [x] **META-04**: Facebook Video & Reel publishing via Graph API resumable upload protocol (`/{page-id}/videos` & `/{page-id}/video_reels`).
+- [x] **META-05**: Instagram Reels publishing via the Instagram Graph API container endpoint (`/{ig-user-id}/media` with `media_type=REELS` and `/{ig-user-id}/media_publish`).
+- [x] **META-06**: Integrated multi-platform channel selector in `UploadWizard` allowing simultaneous broadcast to YouTube channels, Facebook Pages, and Instagram accounts in one distribution job.
 
 ## 2. AI Content Engine: Gemini-Powered Metadata Generation (AI-GEN)
 - [ ] **AI-01**: Integration with Google Gemini API (gemini-2.0-flash / gemini-1.5-pro) via Next.js Server Actions.

@@ -17,12 +17,12 @@ flowchart TD
 
 ---
 
-### [ ] Phase 7: Meta Integration Engine (Facebook Pages & Instagram Reels)
-- [ ] Implement Meta Graph API OAuth 2.0 flow supporting Facebook login and token exchange for long-lived Page and Instagram Business access tokens.
-- [ ] Build Meta Channel Manager on `/channels`: discover and connect Facebook Pages and linked Instagram accounts.
-- [ ] Implement Facebook Video/Reels publishing pipeline via Graph API resumable upload protocol.
-- [ ] Implement Instagram Reels publishing pipeline via Graph API container creation and release endpoints.
-- [ ] Update `UploadWizard` channel selector and multi-platform dispatcher to broadcast to YouTube, Facebook, and Instagram concurrently.
+### [x] Phase 7: Meta Integration Engine (Facebook Pages & Instagram Reels)
+- [x] Implement Meta Graph API OAuth 2.0 flow supporting Facebook login and token exchange for long-lived Page and Instagram Business access tokens.
+- [x] Build Meta Channel Manager on `/channels`: discover and connect Facebook Pages and linked Instagram accounts.
+- [x] Implement Facebook Video/Reels publishing pipeline via Graph API resumable upload protocol.
+- [x] Implement Instagram Reels publishing pipeline via Graph API container creation and release endpoints.
+- [x] Update `UploadWizard` channel selector and multi-platform dispatcher to broadcast to YouTube, Facebook, and Instagram concurrently.
 
 ### [ ] Phase 8: AI Content Engine (Gemini-Powered Metadata & Hashtags)
 - [ ] Integrate Google Gemini API client with API key management and server actions.

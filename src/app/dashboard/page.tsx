@@ -19,7 +19,9 @@ import {
   Layers,
   AlertCircle,
   Loader2,
-  Calendar
+  Calendar,
+  Share2,
+  Instagram
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -187,6 +189,14 @@ export default async function DashboardPage() {
                               alt={task.channel_name}
                               className="w-9 h-9 rounded-full border border-apple-smoke/50 object-cover flex-shrink-0"
                             />
+                          ) : task.platform === "facebook" ? (
+                            <div className="w-9 h-9 rounded-full bg-blue-50 text-blue-600 border border-blue-200/60 flex items-center justify-center flex-shrink-0">
+                              <Share2 className="w-4 h-4" />
+                            </div>
+                          ) : task.platform === "instagram" ? (
+                            <div className="w-9 h-9 rounded-full bg-pink-50 text-pink-600 border border-pink-200/60 flex items-center justify-center flex-shrink-0">
+                              <Instagram className="w-4 h-4" />
+                            </div>
                           ) : (
                             <div className="w-9 h-9 rounded-full bg-red-50 text-red-600 border border-red-200/60 flex items-center justify-center flex-shrink-0">
                               <Tv className="w-4 h-4" />
@@ -198,7 +208,18 @@ export default async function DashboardPage() {
                               {task.video_title}
                             </h4>
                             <div className="flex flex-wrap items-center gap-2 text-xs text-apple-ink-muted">
-                              <span className="truncate max-w-[150px] font-medium text-apple-ink">{task.channel_name}</span>
+                              <span className="truncate max-w-[150px] font-medium text-apple-ink flex items-center gap-1">
+                                <span>{task.channel_name}</span>
+                                {task.platform === "facebook" && (
+                                  <span className="text-[10px] text-blue-600 bg-blue-50 px-1 py-0.2 rounded font-semibold">FB</span>
+                                )}
+                                {task.platform === "instagram" && (
+                                  <span className="text-[10px] text-pink-600 bg-pink-50 px-1 py-0.2 rounded font-semibold">IG</span>
+                                )}
+                                {task.platform === "youtube" && (
+                                  <span className="text-[10px] text-red-600 bg-red-50 px-1 py-0.2 rounded font-semibold">YT</span>
+                                )}
+                              </span>
                               <span>•</span>
                               <span>
                                 <span className="text-apple-ink-subtle">Uploaded:</span>{" "}

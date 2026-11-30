@@ -15,7 +15,9 @@ import {
   AlertCircle, 
   Loader2, 
   Sparkles,
-  ArrowRight
+  ArrowRight,
+  Share2,
+  Instagram
 } from "lucide-react";
 
 interface UploadProgressModalProps {
@@ -49,8 +51,8 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
         {/* Modal Header */}
         <div className="space-y-1 text-center sm:text-left">
           <div className="flex items-center justify-between">
-            <AppleBadge variant={isAllFinished ? "success" : "youtube"}>
-              {isAllFinished ? "Publish Complete" : "Streaming to YouTube"}
+            <AppleBadge variant={isAllFinished ? "success" : "neutral"}>
+              {isAllFinished ? "Distribution Complete" : "Broadcasting Videos..."}
             </AppleBadge>
             <span className="text-xs text-apple-ink-muted">
               {successCount}/{channelList.length} Finished
@@ -61,7 +63,7 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
             {videoTitle}
           </h3>
           <p className="text-xs text-apple-ink-muted">
-            Direct browser-to-YouTube streaming via authenticated resumable sessions.
+            Multi-platform streaming across your connected social channels.
           </p>
         </div>
 
@@ -74,6 +76,18 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
             const isThumbnail = channel.status === "thumbnail";
             const isInitiating = channel.status === "initiating";
 
+            const isYouTube = channel.platform === "youtube";
+            const isFacebook = channel.platform === "facebook";
+            const isInstagram = channel.platform === "instagram";
+
+            const fallbackBg = isYouTube
+              ? "bg-red-50 text-red-600"
+              : isFacebook
+              ? "bg-blue-50 text-blue-600"
+              : isInstagram
+              ? "bg-pink-50 text-pink-600"
+              : "bg-apple-pearl text-apple-ink-muted";
+
             return (
               <div
                 key={channel.channelId}
@@ -82,7 +96,7 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
                 {/* Channel Header */}
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-8 h-8 rounded-lg overflow-hidden bg-red-50 shrink-0 flex items-center justify-center">
+                    <div className={`w-8 h-8 rounded-lg overflow-hidden ${fallbackBg} shrink-0 flex items-center justify-center`}>
                       {channel.avatarUrl ? (
                         <Image
                           src={channel.avatarUrl}
@@ -92,15 +106,30 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
                           className="object-cover w-full h-full"
                           unoptimized
                         />
+                      ) : isYouTube ? (
+                        <Tv className="w-4 h-4" />
+                      ) : isFacebook ? (
+                        <Share2 className="w-4 h-4" />
                       ) : (
-                        <Tv className="w-4 h-4 text-red-600" />
+                        <Instagram className="w-4 h-4" />
                       )}
                     </div>
                     <div className="min-w-0">
-                      <p className="text-[13px] font-medium text-apple-ink truncate">
-                        {channel.channelName}
-                      </p>
-                      <p className="text-[11px] text-apple-ink-muted">
+                      <div className="flex items-center gap-2">
+                        <p className="text-[13px] font-medium text-apple-ink truncate">
+                          {channel.channelName}
+                        </p>
+                        {isFacebook && (
+                          <span className="text-[10px] font-semibold text-blue-600 bg-blue-50 px-1.5 py-0.2 rounded">FB</span>
+                        )}
+                        {isInstagram && (
+                          <span className="text-[10px] font-semibold text-pink-600 bg-pink-50 px-1.5 py-0.2 rounded">IG</span>
+                        )}
+                        {isYouTube && (
+                          <span className="text-[10px] font-semibold text-red-600 bg-red-50 px-1.5 py-0.2 rounded">YT</span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-apple-ink-muted truncate">
                         {isInitiating && "Requesting upload session..."}
                         {isUploading && `Uploading • ${formatBytes(channel.speedBytesPerSec)}/s`}
                         {isThumbnail && "Attaching custom thumbnail..."}
@@ -126,7 +155,7 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 text-xs bg-emerald-50 text-emerald-700 border border-emerald-200/60 hover:bg-emerald-100 px-2.5 py-1 rounded-apple-pill font-medium transition-colors"
                       >
-                        <span>Watch</span>
+                        <span>{isFacebook ? "View on FB" : isInstagram ? "View Reel" : "Watch"}</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     )}
@@ -180,7 +209,7 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
             onClick={onClose}
             disabled={!isAllFinished}
           >
-            <span>{isAllFinished ? "Done" : "Uploading in progress..."}</span>
+            <span>{isAllFinished ? "Done" : "Broadcasting in progress..."}</span>
           </AppleButton>
         </div>
       </AppleCard>

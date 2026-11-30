@@ -1,4 +1,6 @@
 import { ResumableUploader } from "@/lib/youtube/resumable-uploader";
+import { uploadToFacebookPage } from "@/lib/meta/facebook-uploader";
+import { uploadToInstagramReels } from "@/lib/meta/instagram-uploader";
 import { createPublishTasks, updatePublishTask } from "@/app/actions/tasks";
 import type { SocialAccount } from "@/types/database";
 
@@ -6,6 +8,7 @@ export interface ChannelUploadProgress {
   channelId: string;
   channelName: string;
   avatarUrl: string | null;
+  platform?: "youtube" | "facebook" | "instagram";
   status: "pending" | "initiating" | "uploading" | "thumbnail" | "published" | "failed";
   percentage: number;
   speedBytesPerSec: number;
@@ -34,7 +37,8 @@ export interface MultiChannelDispatchConfig {
 }
 
 /**
- * Orchestrates direct browser-to-YouTube resumable streaming across multiple channels simultaneously.
+ * Orchestrates multi-platform broadcast uploading across YouTube channels, Facebook Pages,
+ * and Instagram accounts simultaneously with per-channel progress and error isolation.
  */
 export async function dispatchMultiChannelUpload(
   config: MultiChannelDispatchConfig
@@ -48,6 +52,7 @@ export async function dispatchMultiChannelUpload(
       channelId: channel.id,
       channelName: channel.account_name,
       avatarUrl: channel.account_avatar_url,
+      platform: channel.platform as "youtube" | "facebook" | "instagram",
       status: "pending",
       percentage: 0,
       speedBytesPerSec: 0,
@@ -66,104 +71,182 @@ export async function dispatchMultiChannelUpload(
     taskIdMap[t.social_account_id] = t.id;
   }
 
-  // 2. Upload to all target channels in parallel
+  // 2. Upload to all target channels across platforms in parallel
   const uploadPromises = targetChannels.map(async (channel) => {
     const taskId = taskIdMap[channel.id];
 
     try {
-      // Step A: Initiate session with Google
       progressMap[channel.id].status = "initiating";
       onProgress({ ...progressMap });
 
-      const initRes = await fetch("/api/youtube/upload/initiate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          socialAccountId: channel.id,
-          title: metadata.title,
-          description: metadata.description,
-          tags: metadata.tags,
-          categoryId: metadata.categoryId,
-          privacyStatus: metadata.privacyStatus,
-          madeForKids: metadata.madeForKids,
-          scheduledPublishAt: metadata.scheduledPublishAt || null,
-          fileSize: videoFile.size,
-          mimeType: videoFile.type || "video/mp4",
-        }),
-      });
-
-      if (!initRes.ok) {
-        const errJson = await initRes.json();
-        throw new Error(errJson.error || `Failed to initiate upload session (${initRes.status})`);
-      }
-
-      const { uploadUrl } = await initRes.json();
-
-      // Step B: Stream video file directly to Google Resumable URI
-      progressMap[channel.id].status = "uploading";
-      onProgress({ ...progressMap });
-
-      if (taskId) {
-        await updatePublishTask(taskId, {
-          status: "uploading",
-          progress_percent: 0,
+      // ROUTE A: YouTube Channel Upload
+      if (channel.platform === "youtube") {
+        const initRes = await fetch("/api/youtube/upload/initiate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            socialAccountId: channel.id,
+            title: metadata.title,
+            description: metadata.description,
+            tags: metadata.tags,
+            categoryId: metadata.categoryId,
+            privacyStatus: metadata.privacyStatus,
+            madeForKids: metadata.madeForKids,
+            scheduledPublishAt: metadata.scheduledPublishAt || null,
+            fileSize: videoFile.size,
+            mimeType: videoFile.type || "video/mp4",
+          }),
         });
-      }
 
-      const uploader = new ResumableUploader();
-      const result = await uploader.upload(
-        videoFile,
-        uploadUrl,
-        (prog) => {
-          progressMap[channel.id].percentage = prog.percentage;
-          progressMap[channel.id].speedBytesPerSec = prog.speedBytesPerSec;
-          onProgress({ ...progressMap });
+        if (!initRes.ok) {
+          const errJson = await initRes.json().catch(() => ({}));
+          throw new Error(errJson.error || `Failed to initiate YouTube upload session (${initRes.status})`);
+        }
 
-          if (taskId && prog.percentage % 20 === 0) {
-            updatePublishTask(taskId, { progress_percent: prog.percentage });
-          }
-        },
-        taskId
-      );
+        const { uploadUrl } = await initRes.json();
 
-      const videoId = result.videoId;
-      const videoUrl = result.videoUrl;
-
-      // Step C: If custom thumbnail provided, attach it via thumbnails.set
-      if (thumbnailFile && videoId) {
-        progressMap[channel.id].status = "thumbnail";
+        progressMap[channel.id].status = "uploading";
         onProgress({ ...progressMap });
 
-        try {
-          const thumbFormData = new FormData();
-          thumbFormData.append("videoId", videoId);
-          thumbFormData.append("socialAccountId", channel.id);
-          thumbFormData.append("thumbnail", thumbnailFile);
-
-          await fetch("/api/youtube/thumbnail/set", {
-            method: "POST",
-            body: thumbFormData,
+        if (taskId) {
+          await updatePublishTask(taskId, {
+            status: "uploading",
+            progress_percent: 0,
           });
-        } catch (thumbErr) {
-          console.warn(`Thumbnail upload failed for channel ${channel.account_name}:`, thumbErr);
+        }
+
+        const uploader = new ResumableUploader();
+        const result = await uploader.upload(
+          videoFile,
+          uploadUrl,
+          (prog) => {
+            progressMap[channel.id].percentage = prog.percentage;
+            progressMap[channel.id].speedBytesPerSec = prog.speedBytesPerSec;
+            onProgress({ ...progressMap });
+
+            if (taskId && prog.percentage % 20 === 0) {
+              updatePublishTask(taskId, { progress_percent: prog.percentage });
+            }
+          },
+          taskId
+        );
+
+        const videoId = result.videoId;
+        const videoUrl = result.videoUrl;
+
+        // Custom thumbnail attachment
+        if (thumbnailFile && videoId) {
+          progressMap[channel.id].status = "thumbnail";
+          onProgress({ ...progressMap });
+
+          try {
+            const thumbFormData = new FormData();
+            thumbFormData.append("videoId", videoId);
+            thumbFormData.append("socialAccountId", channel.id);
+            thumbFormData.append("thumbnail", thumbnailFile);
+
+            await fetch("/api/youtube/thumbnail/set", {
+              method: "POST",
+              body: thumbFormData,
+            });
+          } catch (thumbErr) {
+            console.warn(`Thumbnail upload failed for channel ${channel.account_name}:`, thumbErr);
+          }
+        }
+
+        progressMap[channel.id].status = "published";
+        progressMap[channel.id].percentage = 100;
+        progressMap[channel.id].videoId = videoId;
+        progressMap[channel.id].videoUrl = videoUrl;
+        onProgress({ ...progressMap });
+
+        if (taskId) {
+          await updatePublishTask(taskId, {
+            status: "published",
+            progress_percent: 100,
+            platform_video_id: videoId,
+            platform_video_url: videoUrl,
+            completed_at: new Date().toISOString(),
+          });
         }
       }
 
-      // Step D: Mark complete
-      progressMap[channel.id].status = "published";
-      progressMap[channel.id].percentage = 100;
-      progressMap[channel.id].videoId = videoId;
-      progressMap[channel.id].videoUrl = videoUrl;
-      onProgress({ ...progressMap });
+      // ROUTE B: Facebook Page Video / Reels Upload
+      else if (channel.platform === "facebook") {
+        progressMap[channel.id].status = "uploading";
+        onProgress({ ...progressMap });
 
-      if (taskId) {
-        await updatePublishTask(taskId, {
-          status: "published",
-          progress_percent: 100,
-          platform_video_id: videoId,
-          platform_video_url: videoUrl,
-          completed_at: new Date().toISOString(),
+        if (taskId) {
+          await updatePublishTask(taskId, {
+            status: "uploading",
+            progress_percent: 0,
+          });
+        }
+
+        const fbResult = await uploadToFacebookPage({
+          videoFile,
+          socialAccountId: channel.id,
+          metadata: {
+            title: metadata.title,
+            description: metadata.description,
+            scheduledPublishAt: metadata.scheduledPublishAt,
+          },
+          taskId,
+          onProgress: (percent, speed) => {
+            progressMap[channel.id].percentage = percent;
+            progressMap[channel.id].speedBytesPerSec = speed;
+            onProgress({ ...progressMap });
+
+            if (taskId && percent % 20 === 0) {
+              updatePublishTask(taskId, { progress_percent: percent });
+            }
+          },
         });
+
+        progressMap[channel.id].status = "published";
+        progressMap[channel.id].percentage = 100;
+        progressMap[channel.id].videoId = fbResult.videoId;
+        progressMap[channel.id].videoUrl = fbResult.videoUrl;
+        onProgress({ ...progressMap });
+      }
+
+      // ROUTE C: Instagram Reels Upload
+      else if (channel.platform === "instagram") {
+        progressMap[channel.id].status = "uploading";
+        onProgress({ ...progressMap });
+
+        if (taskId) {
+          await updatePublishTask(taskId, {
+            status: "uploading",
+            progress_percent: 0,
+          });
+        }
+
+        const igResult = await uploadToInstagramReels({
+          videoFile,
+          socialAccountId: channel.id,
+          metadata: {
+            title: metadata.title,
+            description: metadata.description,
+            tags: metadata.tags,
+          },
+          taskId,
+          onProgress: (percent, speed) => {
+            progressMap[channel.id].percentage = percent;
+            progressMap[channel.id].speedBytesPerSec = speed;
+            onProgress({ ...progressMap });
+
+            if (taskId && percent % 20 === 0) {
+              updatePublishTask(taskId, { progress_percent: percent });
+            }
+          },
+        });
+
+        progressMap[channel.id].status = "published";
+        progressMap[channel.id].percentage = 100;
+        progressMap[channel.id].videoId = igResult.mediaId;
+        progressMap[channel.id].videoUrl = igResult.mediaUrl;
+        onProgress({ ...progressMap });
       }
     } catch (err: any) {
       console.error(`Upload failed for channel ${channel.account_name}:`, err);

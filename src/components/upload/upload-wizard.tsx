@@ -20,7 +20,7 @@ import {
   type ChannelUploadProgress 
 } from "@/lib/youtube/dispatcher";
 import type { SocialAccount } from "@/types/database";
-import { Tv, Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle } from "lucide-react";
+import { Tv, Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, Share2, Instagram } from "lucide-react";
 
 interface UploadWizardProps {
   channels: SocialAccount[];
@@ -36,6 +36,17 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
   const [selectedChannelIds, setSelectedChannelIds] = useState<string[]>(
     channels.filter((c) => c.is_active).map((c) => c.id)
   );
+  const [platformFilter, setPlatformFilter] = useState<"all" | "youtube" | "facebook" | "instagram">("all");
+
+  const filteredChannels = channels.filter((c) => {
+    if (platformFilter === "all") return true;
+    return c.platform === platformFilter;
+  });
+
+  const selectPlatformChannels = (platform: "youtube" | "facebook" | "instagram") => {
+    const ids = channels.filter((c) => c.platform === platform && c.is_active).map((c) => c.id);
+    setSelectedChannelIds((prev) => Array.from(new Set([...prev, ...ids])));
+  };
 
   const [videoFile, setVideoFile] = useState<File | null>(null);
   const [videoMetadata, setVideoMetadata] = useState<VideoMetadata | null>(null);
@@ -471,10 +482,68 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               </div>
             </div>
 
-            {channels.length > 0 ? (
+            {/* Platform Filter Tabs */}
+            <div className="flex items-center gap-1.5 mb-3 overflow-x-auto pb-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setPlatformFilter("all")}
+                className={`px-2.5 py-1 rounded-full transition-all ${
+                  platformFilter === "all"
+                    ? "bg-apple-ink text-white font-medium"
+                    : "bg-apple-parchment text-apple-ink-muted hover:text-apple-ink"
+                }`}
+              >
+                All ({channels.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPlatformFilter("youtube")}
+                className={`px-2.5 py-1 rounded-full transition-all ${
+                  platformFilter === "youtube"
+                    ? "bg-red-600 text-white font-medium"
+                    : "bg-apple-parchment text-apple-ink-muted hover:text-apple-ink"
+                }`}
+              >
+                YouTube ({channels.filter((c) => c.platform === "youtube").length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPlatformFilter("facebook")}
+                className={`px-2.5 py-1 rounded-full transition-all ${
+                  platformFilter === "facebook"
+                    ? "bg-blue-600 text-white font-medium"
+                    : "bg-apple-parchment text-apple-ink-muted hover:text-apple-ink"
+                }`}
+              >
+                Facebook ({channels.filter((c) => c.platform === "facebook").length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setPlatformFilter("instagram")}
+                className={`px-2.5 py-1 rounded-full transition-all ${
+                  platformFilter === "instagram"
+                    ? "bg-pink-600 text-white font-medium"
+                    : "bg-apple-parchment text-apple-ink-muted hover:text-apple-ink"
+                }`}
+              >
+                Instagram ({channels.filter((c) => c.platform === "instagram").length})
+              </button>
+            </div>
+
+            {filteredChannels.length > 0 ? (
               <div className="space-y-2">
-                {channels.map((channel) => {
+                {filteredChannels.map((channel) => {
                   const isSelected = selectedChannelIds.includes(channel.id);
+                  const isYouTube = channel.platform === "youtube";
+                  const isFacebook = channel.platform === "facebook";
+                  const isInstagram = channel.platform === "instagram";
+
+                  const fallbackBg = isYouTube
+                    ? "bg-red-50 text-red-600"
+                    : isFacebook
+                    ? "bg-blue-50 text-blue-600"
+                    : "bg-pink-50 text-pink-600";
+
                   return (
                     <div
                       key={channel.id}
@@ -486,7 +555,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                       } ${isDispatching ? "opacity-75 cursor-not-allowed" : ""}`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-lg overflow-hidden bg-red-50 shrink-0 flex items-center justify-center">
+                        <div className={`w-8 h-8 rounded-lg overflow-hidden ${fallbackBg} shrink-0 flex items-center justify-center`}>
                           {channel.account_avatar_url ? (
                             <Image
                               src={channel.account_avatar_url}
@@ -496,8 +565,12 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                               className="object-cover w-full h-full"
                               unoptimized
                             />
+                          ) : isYouTube ? (
+                            <Tv className="w-4 h-4" />
+                          ) : isFacebook ? (
+                            <Share2 className="w-4 h-4" />
                           ) : (
-                            <Tv className="w-4 h-4 text-red-600" />
+                            <Instagram className="w-4 h-4" />
                           )}
                         </div>
                         <div className="min-w-0">
@@ -505,7 +578,11 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                             {channel.account_name}
                           </p>
                           <p className="text-[11px] text-apple-ink-muted">
-                            YouTube Channel
+                            {isYouTube
+                              ? "YouTube Channel"
+                              : isFacebook
+                              ? "Facebook Page"
+                              : "Instagram Reel"}
                           </p>
                         </div>
                       </div>

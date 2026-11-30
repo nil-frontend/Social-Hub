@@ -16,7 +16,9 @@ import {
   Tv, 
   Layers,
   ArrowRight,
-  Calendar
+  Calendar,
+  Share2,
+  Instagram
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -110,6 +112,14 @@ export default async function HistoryPage() {
                             alt={task.channel_name}
                             className="w-10 h-10 rounded-full border border-apple-smoke/50 object-cover flex-shrink-0 mt-0.5"
                           />
+                        ) : task.platform === "facebook" ? (
+                          <div className="w-10 h-10 rounded-full bg-blue-50 text-blue-600 border border-blue-200/60 flex items-center justify-center flex-shrink-0 mt-0.5">
+                            <Share2 className="w-5 h-5" />
+                          </div>
+                        ) : task.platform === "instagram" ? (
+                          <div className="w-10 h-10 rounded-full bg-pink-50 text-pink-600 border border-pink-200/60 flex items-center justify-center flex-shrink-0 mt-0.5">
+                            <Instagram className="w-5 h-5" />
+                          </div>
                         ) : (
                           <div className="w-10 h-10 rounded-full bg-red-50 text-red-600 border border-red-200/60 flex items-center justify-center flex-shrink-0 mt-0.5">
                             <Tv className="w-5 h-5" />
@@ -121,8 +131,17 @@ export default async function HistoryPage() {
                             {task.video_title}
                           </h4>
                           <div className="flex flex-wrap items-center gap-2 text-xs text-apple-ink-muted">
-                            <span className="font-medium text-apple-ink truncate max-w-[180px]">
-                              {task.channel_name}
+                            <span className="font-medium text-apple-ink truncate max-w-[180px] flex items-center gap-1">
+                              <span>{task.channel_name}</span>
+                              {task.platform === "facebook" && (
+                                <span className="text-[10px] text-blue-600 bg-blue-50 px-1.5 py-0.2 rounded font-semibold">FB</span>
+                              )}
+                              {task.platform === "instagram" && (
+                                <span className="text-[10px] text-pink-600 bg-pink-50 px-1.5 py-0.2 rounded font-semibold">IG</span>
+                              )}
+                              {task.platform === "youtube" && (
+                                <span className="text-[10px] text-red-600 bg-red-50 px-1.5 py-0.2 rounded font-semibold">YT</span>
+                              )}
                             </span>
                             <span>•</span>
                             <span>
@@ -201,7 +220,13 @@ export default async function HistoryPage() {
                             className="inline-flex"
                           >
                             <AppleButton variant="ghost" size="sm">
-                              <span>Watch Video</span>
+                              <span>
+                                {task.platform === "facebook"
+                                  ? "View on Facebook"
+                                  : task.platform === "instagram"
+                                  ? "View Reel"
+                                  : "Watch Video"}
+                              </span>
                               <ExternalLink className="w-3.5 h-3.5 text-apple-blue" />
                             </AppleButton>
                           </a>

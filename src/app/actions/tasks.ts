@@ -10,6 +10,7 @@ export interface PublishTaskWithDetails extends PublishTask {
   channel_avatar_url: string | null;
   video_title: string;
   scheduled_publish_at: string | null;
+  platform?: "youtube" | "facebook" | "instagram";
 }
 
 /**
@@ -101,7 +102,8 @@ export async function getPublishHistory(): Promise<PublishTaskWithDetails[]> {
         *,
         social_accounts (
           account_name,
-          account_avatar_url
+          account_avatar_url,
+          platform
         ),
         video_drafts (
           title,
@@ -126,8 +128,9 @@ export async function getPublishHistory(): Promise<PublishTaskWithDetails[]> {
       started_at: row.started_at,
       completed_at: row.completed_at,
       created_at: row.created_at,
-      channel_name: row.social_accounts?.account_name || "YouTube Channel",
+      channel_name: row.social_accounts?.account_name || "Social Account",
       channel_avatar_url: row.social_accounts?.account_avatar_url || null,
+      platform: (row.social_accounts?.platform || "youtube") as "youtube" | "facebook" | "instagram",
       video_title: row.video_drafts?.title || "Untitled Video",
       scheduled_publish_at: row.video_drafts?.scheduled_publish_at || null,
     }));

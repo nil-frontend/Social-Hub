@@ -17,7 +17,9 @@ import {
   AlertCircle, 
   Tag, 
   Eye, 
-  Layers 
+  Layers,
+  Share2,
+  Instagram 
 } from "lucide-react";
 
 interface DistributeConfirmModalProps {
@@ -205,6 +207,16 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
               <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                 {channels.map((channel) => {
                   const isSelected = selectedChannelIds.includes(channel.id);
+                  const isYouTube = channel.platform === "youtube";
+                  const isFacebook = channel.platform === "facebook";
+                  const isInstagram = channel.platform === "instagram";
+
+                  const fallbackBg = isYouTube
+                    ? "bg-red-50 text-red-600"
+                    : isFacebook
+                    ? "bg-blue-50 text-blue-600"
+                    : "bg-pink-50 text-pink-600";
+
                   return (
                     <div
                       key={channel.id}
@@ -216,7 +228,7 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-lg overflow-hidden bg-red-50 shrink-0 flex items-center justify-center">
+                        <div className={`w-8 h-8 rounded-lg overflow-hidden ${fallbackBg} shrink-0 flex items-center justify-center`}>
                           {channel.account_avatar_url ? (
                             <Image
                               src={channel.account_avatar_url}
@@ -226,8 +238,12 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
                               className="object-cover w-full h-full"
                               unoptimized
                             />
+                          ) : isYouTube ? (
+                            <Tv className="w-4 h-4" />
+                          ) : isFacebook ? (
+                            <Share2 className="w-4 h-4" />
                           ) : (
-                            <Tv className="w-4 h-4 text-red-600" />
+                            <Instagram className="w-4 h-4" />
                           )}
                         </div>
                         <div className="min-w-0">
@@ -235,7 +251,11 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
                             {channel.account_name}
                           </p>
                           <p className="text-[11px] text-apple-ink-muted">
-                            YouTube Channel
+                            {isYouTube
+                              ? "YouTube Channel"
+                              : isFacebook
+                              ? "Facebook Page"
+                              : "Instagram Reel"}
                           </p>
                         </div>
                       </div>
