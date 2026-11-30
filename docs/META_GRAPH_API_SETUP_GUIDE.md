@@ -6,24 +6,32 @@ This guide walks you through configuring your Meta Developer App to connect **Fa
 
 ## 1. Create a Meta for Developers App
 
+> [!IMPORTANT]
+> **Do NOT select "Business" type!**
+> Meta now strictly requires legal company paperwork (official business registration, tax IDs, utility bills) for "Business" type apps.
+> Always select **"Other" &rarr; "Consumer"** (or **"None"**), which requires **zero business verification** and works immediately for solo creators and developers.
+
 1. Go to the [Meta for Developers Portal](https://developers.facebook.com/).
 2. Log in with your Facebook account.
 3. In the top navigation, click **"My Apps"** &rarr; **"Create App"**.
-4. Select App Type:
-   - Choose **"Business"** (or "Other" &rarr; "Business").
-5. Enter your App Details:
+4. When asked *"What do you want your app to do?"*:
+   - Scroll to the bottom and select **"Other"** &rarr; Click **Next**.
+5. When asked for App Type:
+   - Select **"Consumer"** (or **"None"**).
+   - *Do NOT select "Business".*
+6. Enter App Details:
    - **App Name**: e.g., `Social-Hub`
    - **App Contact Email**: your developer email
-   - **Business Account**: Select your Meta Business Portfolio (optional for development).
-6. Click **"Create App"**.
+   - **Business Account / Portfolio**: Select **"I don't want to connect a business portfolio yet"** (or leave unselected).
+7. Click **"Create App"**.
 
 ---
 
 ## 2. Add Required Products
 
-### 2.1 Add Facebook Login for Business
-1. From the App Dashboard, find **"Facebook Login for Business"** and click **"Set Up"**.
-2. Navigate to **Facebook Login for Business** &rarr; **Settings** in the left sidebar.
+### 2.1 Add Facebook Login
+1. From the App Dashboard, find standard **"Facebook Login"** (NOT "Facebook Login for Business") and click **"Set Up"**.
+2. Navigate to **Facebook Login** &rarr; **Settings** in the left sidebar.
 3. Under **Client OAuth Settings**:
    - Ensure **"Client OAuth Login"** and **"Web OAuth Login"** are **YES**.
    - Under **"Valid OAuth Redirect URIs"**, add:
