@@ -15,6 +15,7 @@ import {
   Clock, 
   Film, 
   AlertCircle, 
+  AlertTriangle,
   Tag, 
   Eye, 
   Layers,
@@ -37,6 +38,7 @@ interface DistributeConfirmModalProps {
   privacyStatus: string;
   isScheduled: boolean;
   scheduledDateTime: string;
+  verifiedHostedUrl?: string | null;
   channels: SocialAccount[];
   selectedChannelIds: string[];
   onToggleChannel: (id: string) => void;
@@ -58,6 +60,7 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
   privacyStatus,
   isScheduled,
   scheduledDateTime,
+  verifiedHostedUrl,
   channels,
   selectedChannelIds,
   onToggleChannel,
@@ -84,6 +87,17 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
   const formattedFileSize = videoFile
     ? (videoFile.size / (1024 * 1024)).toFixed(1) + " MB"
     : "Unknown size";
+
+  const hasInstagramSelected = channels.some(
+    (c) => selectedChannelIds.includes(c.id) && c.platform === "instagram"
+  );
+  const showIgOver50MbWarning = Boolean(
+    isScheduled &&
+      hasInstagramSelected &&
+      videoFile &&
+      videoFile.size > 50 * 1024 * 1024 &&
+      !verifiedHostedUrl
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-950/45">
@@ -279,6 +293,22 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
               <div className="p-3 rounded-xl bg-amber-50 border border-amber-200/60 text-xs text-amber-800 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
                 <span>Please select at least one channel to distribute this video.</span>
+              </div>
+            )}
+
+            {showIgOver50MbWarning && videoFile && (
+              <div className="p-3 rounded-[6px] bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+                <div className="space-y-1">
+                  <p className="font-semibold text-amber-950">
+                    Instagram Scheduled Upload &gt; 50 MB Warning
+                  </p>
+                  <p className="leading-snug">
+                    <span className="font-mono font-medium">{videoFile.name}</span> ({formattedFileSize}) exceeds Supabase Free&apos;s 50 MB storage cap. Upload and verify a{" "}
+                    <strong>Hosted Video URL</strong> (Google Drive / Dropbox / CDN) before confirming, or{" "}
+                    <strong>{videoFile.name}</strong> will NOT be scheduled on Instagram.
+                  </p>
+                </div>
               </div>
             )}
           </div>

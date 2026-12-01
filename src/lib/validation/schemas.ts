@@ -64,12 +64,21 @@ export const signedUploadSchema = z.object({
   draftId: uuidSchema.optional().nullable(),
 });
 
-export const instagramScheduleSchema = z.object({
-  socialAccountId: uuidSchema,
-  taskId: uuidSchema,
-  storagePath: z.string().min(1, "storagePath is required."),
-  caption: z.string().max(2200).optional().default(""),
-  scheduledPublishAt: z.string().datetime({ offset: true }),
+export const instagramScheduleSchema = z
+  .object({
+    socialAccountId: uuidSchema,
+    taskId: uuidSchema,
+    storagePath: z.string().min(1).optional().nullable(),
+    hostedVideoUrl: z.string().url("Valid hostedVideoUrl is required.").optional().nullable(),
+    caption: z.string().max(2200).optional().default(""),
+    scheduledPublishAt: z.string().datetime({ offset: true }),
+  })
+  .refine((data) => Boolean(data.storagePath || data.hostedVideoUrl), {
+    message: "Either storagePath or hostedVideoUrl is required.",
+  });
+
+export const validateHostedUrlSchema = z.object({
+  url: z.string().trim().url("Enter a valid HTTPS URL."),
 });
 
 export const updateDisplayNameSchema = z.object({

@@ -20,6 +20,9 @@ interface ConfirmModalProps {
   variant?: "primary" | "danger";
   isLoading?: boolean;
   details?: ConfirmDetailRow[];
+  warningTitle?: string;
+  warningMessage?: string;
+  warningItems?: string[];
 }
 
 export const ConfirmModal: React.FC<ConfirmModalProps> = ({
@@ -33,6 +36,9 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   variant = "primary",
   isLoading = false,
   details = [],
+  warningTitle,
+  warningMessage,
+  warningItems = [],
 }) => {
   if (!isOpen) return null;
 
@@ -93,6 +99,27 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
                   </span>
                 </div>
               ))}
+            </div>
+          )}
+
+          {(warningMessage || warningItems.length > 0) && (
+            <div className="p-3 rounded-[6px] bg-amber-50 border border-amber-200 space-y-1.5 text-[12px] text-amber-900">
+              <div className="flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div className="space-y-1 min-w-0">
+                  {warningTitle && <p className="font-semibold text-amber-950">{warningTitle}</p>}
+                  {warningMessage && <p className="leading-snug">{warningMessage}</p>}
+                  {warningItems.length > 0 && (
+                    <ul className="list-disc pl-4 space-y-0.5 font-mono text-[11px] text-amber-900">
+                      {warningItems.map((name, idx) => (
+                        <li key={idx} className="truncate">
+                          {name}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
             </div>
           )}
         </div>

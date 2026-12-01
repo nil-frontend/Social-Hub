@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { parseBody, instagramScheduleSchema } from "@/lib/validation/schemas";
+import { normalizeHostedVideoUrl } from "@/lib/storage/hosted-url";
 
 export async function POST(request: NextRequest) {
   try {
@@ -19,11 +20,25 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: parsed.error }, { status: 400 });
     }
 
-    const { socialAccountId, taskId, storagePath, caption, scheduledPublishAt } = parsed.data;
+    const { socialAccountId, taskId, storagePath, hostedVideoUrl, caption, scheduledPublishAt } =
+      parsed.data;
 
-    // Enforce user-scoped path isolation
-    if (!storagePath.startsWith(`${user.id}/`)) {
-      return NextResponse.json({ error: "Forbidden storage path." }, { status: 403 });
+    let cleanStoragePath: string | null = null;
+    let cleanHostedUrl: string | null = null;
+
+    if (hostedVideoUrl) {
+      cleanHostedUrl = normalizeHostedVideoUrl(hostedVideoUrl).normalizedUrl;
+    } else if (storagePath) {
+      // Enforce user-scoped path isolation
+      if (!storagePath.startsWith(`${user.id}/`)) {
+        return NextResponse.json({ error: "Forbidden storage path." }, { status: 403 });
+      }
+      cleanStoragePath = storagePath;
+    } else {
+      return NextResponse.json(
+        { error: "Either storagePath or hostedVideoUrl is required." },
+        { status: 400 }
+      );
     }
 
     const scheduledDate = new Date(scheduledPublishAt);
@@ -61,7 +76,8 @@ export async function POST(request: NextRequest) {
       .update({
         status: "scheduled",
         progress_percent: 100,
-        storage_path: storagePath,
+        storage_path: cleanStoragePath,
+        hosted_video_url: cleanHostedUrl,
         caption: caption.slice(0, 2200),
         scheduled_publish_at: scheduledDate.toISOString(),
         container_id: null,

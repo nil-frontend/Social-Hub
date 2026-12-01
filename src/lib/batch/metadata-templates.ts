@@ -19,6 +19,7 @@ export interface BatchItemBase {
   hook?: string;
   customDescription?: string;
   customTags?: string[];
+  hostedVideoUrl?: string;
   scheduledAt: string; // ISO 8601
   isCustomTime?: boolean;
 }

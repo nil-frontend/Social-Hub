@@ -14,7 +14,8 @@ interface ClaimedInitiateTask {
   user_id: string;
   draft_id: string | null;
   social_account_id: string;
-  storage_path: string;
+  storage_path: string | null;
+  hosted_video_url: string | null;
   caption: string | null;
   scheduled_publish_at: string;
 }
@@ -49,13 +50,25 @@ export async function POST(request: NextRequest) {
         const { accessToken, account } = await getMetaTokenAdmin(task.social_account_id);
         const igUserId = account.platform_account_id;
 
-        // 1. Create a 1-hour signed download URL from private Supabase Storage
-        const { data: signedData, error: signErr } = await admin.storage
-          .from("scheduled-videos")
-          .createSignedUrl(task.storage_path, 3600);
+        // 1. Resolve direct video URL: user-provided Hosted URL OR 1-hour Storage signed URL
+        let videoSourceUrl = task.hosted_video_url?.trim() || "";
 
-        if (signErr || !signedData?.signedUrl) {
-          throw new Error(signErr?.message || "Failed to generate signed URL for scheduled video.");
+        if (!videoSourceUrl) {
+          if (!task.storage_path) {
+            throw new Error("Missing both storage_path and hosted_video_url for scheduled Instagram video.");
+          }
+
+          const { data: signedData, error: signErr } = await admin.storage
+            .from("scheduled-videos")
+            .createSignedUrl(task.storage_path, 3600);
+
+          if (signErr || !signedData?.signedUrl) {
+            throw new Error(
+              signErr?.message || "Failed to generate signed URL for scheduled video."
+            );
+          }
+
+          videoSourceUrl = signedData.signedUrl;
         }
 
         // 2. Create Reels container on Instagram Graph API using video_url
@@ -68,7 +81,7 @@ export async function POST(request: NextRequest) {
           },
           body: JSON.stringify({
             media_type: "REELS",
-            video_url: signedData.signedUrl,
+            video_url: videoSourceUrl,
             caption: (task.caption || "").slice(0, 2200),
             share_to_feed: true,
           }),

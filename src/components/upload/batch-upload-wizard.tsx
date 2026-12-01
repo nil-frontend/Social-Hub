@@ -41,6 +41,7 @@ import {
   type ChannelUploadProgress,
 } from "@/lib/youtube/dispatcher";
 import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
+import { SUPABASE_FREE_FILE_LIMIT_BYTES } from "@/lib/storage/hosted-url";
 import type { SocialPlatform } from "@/lib/validation/video-preflight";
 import type { SocialAccount } from "@/types/database";
 import {
@@ -170,7 +171,9 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
 
   const handleDetailsChange = (
     id: string,
-    patch: Partial<Pick<BatchQueueItem, "hook" | "customDescription" | "customTags">>
+    patch: Partial<
+      Pick<BatchQueueItem, "hook" | "customDescription" | "customTags" | "hostedVideoUrl">
+    >
   ) => {
     setQueue((prev) =>
       prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
@@ -406,6 +409,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
             privacyStatus: resolved.privacyStatus,
             madeForKids: false,
             scheduledPublishAt: item.scheduledAt,
+            hostedVideoUrl: item.hostedVideoUrl || null,
             draftId: draftRes.draftId,
           },
           onProgress: (newMap) => {
@@ -820,6 +824,25 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
           queue.length !== 1 ? "s" : ""
         } onto your Content Calendar.`}
         confirmLabel={`Confirm & Schedule (${queue.length})`}
+        warningTitle={
+          hasInstagramSelected &&
+          queue.some((q) => q.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES && !q.hostedVideoUrl)
+            ? "Instagram > 50 MB Videos Missing Hosted URL"
+            : undefined
+        }
+        warningMessage={
+          hasInstagramSelected &&
+          queue.some((q) => q.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES && !q.hostedVideoUrl)
+            ? "Upload and verify a Hosted Video URL (Google Drive / Dropbox / CDN) inside the slider drawer for these files, otherwise they will NOT be scheduled on Instagram:"
+            : undefined
+        }
+        warningItems={
+          hasInstagramSelected
+            ? queue
+                .filter((q) => q.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES && !q.hostedVideoUrl)
+                .map((q) => `${q.file.name} (${(q.file.size / (1024 * 1024)).toFixed(1)} MB)`)
+            : []
+        }
         details={[
           { label: "Total Videos", value: `${queue.length}` },
           {

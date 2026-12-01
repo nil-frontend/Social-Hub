@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { formatLocalDateTimeInput } from "@/lib/utils/schedule-bounds";
 import { TagInput } from "@/components/upload/tag-input";
+import { HostedUrlField } from "@/components/upload/hosted-url-field";
+import { SUPABASE_FREE_FILE_LIMIT_BYTES } from "@/lib/storage/hosted-url";
 import {
   resolveBatchItemMetadata,
   type BatchDefaultsConfig,
@@ -33,7 +35,9 @@ interface SortableBatchItemProps {
   onTitleChange: (id: string, title: string) => void;
   onDetailsChange: (
     id: string,
-    patch: Partial<Pick<BatchQueueItem, "hook" | "customDescription" | "customTags">>
+    patch: Partial<
+      Pick<BatchQueueItem, "hook" | "customDescription" | "customTags" | "hostedVideoUrl">
+    >
   ) => void;
   onTimeConfirm: (id: string, isoString: string) => void;
   onRemove: (id: string) => void;
@@ -67,9 +71,11 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
   const hasCustomDetails = Boolean(
     item.hook?.trim() ||
       item.customDescription?.trim() ||
-      (item.customTags && item.customTags.length > 0)
+      (item.customTags && item.customTags.length > 0) ||
+      item.hostedVideoUrl
   );
-  const exceedsStorageFreeLimit = hasInstagramSelected && item.file.size > 50 * 1024 * 1024;
+  const exceedsStorageFreeLimit =
+    hasInstagramSelected && item.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES;
   const resolvedPreview = resolveBatchItemMetadata(item, index, defaults);
 
   const dropDate = new Date(item.scheduledAt);
@@ -167,9 +173,18 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
                 {item.file.name} • {formatFileSize(item.file.size)}
               </span>
               {exceedsStorageFreeLimit && (
-                <span className="px-1.5 py-0.5 rounded-[4px] bg-amber-50 border border-amber-200 text-amber-700 font-sans text-[10px] font-medium shrink-0">
-                  &gt;50 MB (Supabase Free cap)
-                </span>
+                <button
+                  type="button"
+                  onClick={() => setIsDetailsOpen(true)}
+                  className={`px-1.5 py-0.5 rounded-[4px] border font-sans text-[10px] font-medium shrink-0 cursor-pointer ${
+                    item.hostedVideoUrl
+                      ? "bg-emerald-50 border-emerald-200 text-emerald-700"
+                      : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
+                  }`}
+                  title="Configure Hosted Video URL for >50 MB Instagram Reel"
+                >
+                  {item.hostedVideoUrl ? "Hosted URL Ready" : ">50 MB • Add Hosted URL"}
+                </button>
               )}
             </div>
           </div>
@@ -325,6 +340,18 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
             onChange={(nextTags) => onDetailsChange(item.id, { customTags: nextTags })}
             maxTotalChars={300}
           />
+
+          {hasInstagramSelected && (
+            <HostedUrlField
+              compact
+              verifiedUrl={item.hostedVideoUrl}
+              onVerifiedUrlChange={(url) =>
+                onDetailsChange(item.id, { hostedVideoUrl: url })
+              }
+              fileName={exceedsStorageFreeLimit ? item.file.name : undefined}
+              fileSizeBytes={exceedsStorageFreeLimit ? item.file.size : undefined}
+            />
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-neutral-500">
             <p className="truncate max-w-[460px]">

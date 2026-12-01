@@ -12,9 +12,11 @@ import { VideoDropzone, type VideoMetadata } from "@/components/upload/video-dro
 import { ThumbnailPicker } from "@/components/upload/thumbnail-picker";
 import { TagInput } from "@/components/upload/tag-input";
 import { SchedulePicker } from "@/components/upload/schedule-picker";
+import { HostedUrlField } from "@/components/upload/hosted-url-field";
 import { UploadProgressModal } from "@/components/upload/upload-progress-modal";
 import { DistributeConfirmModal } from "@/components/upload/distribute-confirm-modal";
 import { AIMetadataModal } from "@/components/upload/ai-metadata-modal";
+import { SUPABASE_FREE_FILE_LIMIT_BYTES } from "@/lib/storage/hosted-url";
 import { showPublishGraceToast, showScheduledUndoToast } from "@/components/ui/undo-toast";
 import { YOUTUBE_CATEGORIES } from "@/lib/youtube/categories";
 import { saveVideoDraft } from "@/app/actions/drafts";
@@ -77,6 +79,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
   const [madeForKids, setMadeForKids] = useState(false);
   const [isScheduled, setIsScheduled] = useState(false);
   const [scheduledDateTime, setScheduledDateTime] = useState("");
+  const [hostedVideoUrl, setHostedVideoUrl] = useState<string | undefined>(undefined);
 
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
@@ -124,6 +127,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
   const handleVideoSelect = (file: File, meta: VideoMetadata) => {
     setVideoFile(file);
     setVideoMetadata(meta);
+    setHostedVideoUrl(undefined);
     if (!title) {
       const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
       setTitle(cleanName.charAt(0).toUpperCase() + cleanName.slice(1));
@@ -133,6 +137,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
   const handleVideoRemove = () => {
     setVideoFile(null);
     setVideoMetadata(null);
+    setHostedVideoUrl(undefined);
   };
 
   const handleSaveDraft = () => {
@@ -221,6 +226,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
           privacyStatus,
           madeForKids,
           scheduledPublishAt: scheduledTarget,
+          hostedVideoUrl: hostedVideoUrl || null,
           draftId,
         },
         onProgress: (newMap) => {
@@ -590,6 +596,18 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                     selectedPlatforms={selectedPlatforms}
                   />
                 )}
+
+                {isScheduled &&
+                  selectedPlatforms.includes("instagram") &&
+                  videoFile &&
+                  videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES && (
+                    <HostedUrlField
+                      verifiedUrl={hostedVideoUrl}
+                      onVerifiedUrlChange={setHostedVideoUrl}
+                      fileName={videoFile.name}
+                      fileSizeBytes={videoFile.size}
+                    />
+                  )}
               </div>
             </AppleCard>
           </section>
@@ -915,6 +933,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
         privacyStatus={privacyStatus}
         isScheduled={isScheduled}
         scheduledDateTime={scheduledDateTime}
+        verifiedHostedUrl={hostedVideoUrl || null}
         channels={channels}
         selectedChannelIds={selectedChannelIds}
         onToggleChannel={toggleChannel}

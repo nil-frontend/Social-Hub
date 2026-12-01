@@ -2,6 +2,7 @@ import { ResumableUploader } from "@/lib/youtube/resumable-uploader";
 import { uploadToFacebookPage } from "@/lib/meta/facebook-uploader";
 import { uploadToInstagramReels } from "@/lib/meta/instagram-uploader";
 import { uploadScheduledVideoToStorage } from "@/lib/storage/scheduled-uploader";
+import { SUPABASE_FREE_FILE_LIMIT_BYTES } from "@/lib/storage/hosted-url";
 import { validateFacebookScheduleWindow } from "@/lib/validation/schemas";
 import { createPublishTasks, updatePublishTask } from "@/app/actions/tasks";
 import {
@@ -38,6 +39,7 @@ export interface MultiChannelDispatchConfig {
     privacyStatus: "public" | "unlisted" | "private";
     madeForKids: boolean;
     scheduledPublishAt?: string | null;
+    hostedVideoUrl?: string | null;
     draftId?: string | null;
   };
   onProgress: ProgressListener;
@@ -270,11 +272,25 @@ export async function dispatchMultiChannelUpload(
             progress_percent: 0,
           });
 
-          const storagePath = await getOrUploadScheduledIgPath((percent, speed) => {
-            progressMap[channel.id].percentage = percent;
-            progressMap[channel.id].speedBytesPerSec = speed;
+          let storagePath: string | null = null;
+          let hostedVideoUrl: string | null = metadata.hostedVideoUrl?.trim() || null;
+
+          if (!hostedVideoUrl) {
+            if (videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES) {
+              throw new Error(
+                `"${videoFile.name}" exceeds 50 MB (Supabase Free cap) and has no Hosted Video URL — not scheduled on Instagram.`
+              );
+            }
+
+            storagePath = await getOrUploadScheduledIgPath((percent, speed) => {
+              progressMap[channel.id].percentage = percent;
+              progressMap[channel.id].speedBytesPerSec = speed;
+              onProgress({ ...progressMap });
+            });
+          } else {
+            progressMap[channel.id].percentage = 65;
             onProgress({ ...progressMap });
-          });
+          }
 
           const scheduleRes = await fetch("/api/meta/instagram/schedule", {
             method: "POST",
@@ -283,6 +299,7 @@ export async function dispatchMultiChannelUpload(
               socialAccountId: channel.id,
               taskId,
               storagePath,
+              hostedVideoUrl,
               caption: igPayload.caption,
               scheduledPublishAt: new Date(metadata.scheduledPublishAt).toISOString(),
             }),
