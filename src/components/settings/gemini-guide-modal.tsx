@@ -27,7 +27,7 @@ const STEPS = [
   {
     step: "4",
     title: "Copy, Paste & Verify",
-    body: "Copy the key (starts with AIza...), paste it into Social-Hub Settings, and click \"Verify & Save Key\".",
+    body: "Copy the generated API key (for example AIza... or AQ.Ab8...), paste it into Social-Hub Settings, and click \"Verify & Save Key\".",
   },
 ];
 

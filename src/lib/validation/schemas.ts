@@ -98,8 +98,9 @@ export const saveGeminiKeySchema = z.object({
   apiKey: z
     .string()
     .trim()
-    .min(20, "Gemini API key appears too short.")
-    .max(200, "Gemini API key appears too long."),
+    .min(16, "Gemini API key appears too short.")
+    .max(200, "Gemini API key appears too long.")
+    .refine((val) => !/\s/.test(val), "Gemini API key cannot contain spaces."),
 });
 
 /**

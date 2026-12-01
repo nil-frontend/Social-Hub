@@ -130,7 +130,7 @@ export const SettingsClient: React.FC<SettingsClientProps> = ({ initialData }) =
 
     if (res.success) {
       setGeminiKeyInput("");
-      setGeminiKeyHint(res.hint || "AIza••••••••");
+      setGeminiKeyHint(res.hint || "••••••••");
       setGeminiKeyUpdatedAt(res.updatedAt || new Date().toISOString());
       setVerifiedModel(res.model || "gemini-2.0-flash");
       toast.success(
@@ -475,7 +475,7 @@ export const SettingsClient: React.FC<SettingsClientProps> = ({ initialData }) =
                   type={showApiKey ? "text" : "password"}
                   value={geminiKeyInput}
                   onChange={(e) => setGeminiKeyInput(e.target.value)}
-                  placeholder="AIzaSy..."
+                  placeholder="AIza... or AQ.Ab8..."
                   autoComplete="off"
                   spellCheck={false}
                   className="flex-1 bg-white border border-[#e5e7eb] rounded-[4px] px-3 py-2 text-[13px] font-mono text-[#111827] placeholder:text-[#9ca3af] outline-none focus:border-[#111827]"

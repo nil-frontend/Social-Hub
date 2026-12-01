@@ -64,10 +64,10 @@ export async function verifyGeminiApiKey(rawKey: string): Promise<{
   error?: string;
 }> {
   const key = rawKey.trim();
-  if (!key || key.length < 20 || !key.startsWith("AIza")) {
+  if (!key || key.length < 16 || /\s/.test(key)) {
     return {
       valid: false,
-      error: "Invalid key format. Google AI Studio Gemini API keys start with \"AIza\".",
+      error: "Invalid API key format. Paste the full Gemini API key without spaces.",
     };
   }
 
