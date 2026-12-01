@@ -1,33 +1,51 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { exchangeCodeForTokens, fetchChannelProfile, getRedirectUri } from "@/lib/youtube/oauth";
 import { encryptToken } from "@/lib/crypto";
+import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
+import { clearOAuthStateCookie, verifyOAuthStateCookie } from "@/lib/security/oauth-state";
+import { checkRateLimit, getClientIpFromHeaders, RATE_LIMITS } from "@/lib/rate-limit";
+
+const STATE_COOKIE = "youtube_oauth_state";
+
+function redirectWithClear(url: URL) {
+  const res = NextResponse.redirect(url);
+  clearOAuthStateCookie(res, STATE_COOKIE);
+  return res;
+}
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
+  const origin = resolveTrustedRequestOrigin(request.headers, request.nextUrl.origin);
   const code = searchParams.get("code");
   const state = searchParams.get("state");
   const error = searchParams.get("error");
 
-  const channelsUrl = new URL("/channels", request.url);
+  const channelsUrl = new URL("/channels", origin);
+
+  const ip = getClientIpFromHeaders(request.headers);
+  const rl = await checkRateLimit(RATE_LIMITS.OAUTH_CALLBACK, `oauth_cb:yt:${ip}`);
+  if (!rl.allowed) {
+    channelsUrl.searchParams.set("error", "Too many OAuth callback attempts. Please wait a moment.");
+    return redirectWithClear(channelsUrl);
+  }
 
   if (error) {
     console.error("Google OAuth returned error:", error);
     channelsUrl.searchParams.set("error", `google_${error}`);
-    return NextResponse.redirect(channelsUrl);
+    return redirectWithClear(channelsUrl);
   }
 
   if (!code || !state) {
     channelsUrl.searchParams.set("error", "missing_code_or_state");
-    return NextResponse.redirect(channelsUrl);
+    return redirectWithClear(channelsUrl);
   }
 
-  // Validate CSRF state from cookie
-  const storedState = request.cookies.get("youtube_oauth_state")?.value;
-  if (!storedState || storedState !== state) {
-    console.error("OAuth state mismatch. Expected:", storedState, "Received:", state);
+  if (!verifyOAuthStateCookie(request, STATE_COOKIE, state)) {
+    console.error("YouTube OAuth CSRF state mismatch.");
     channelsUrl.searchParams.set("error", "csrf_state_mismatch");
-    return NextResponse.redirect(channelsUrl);
+    return redirectWithClear(channelsUrl);
   }
 
   try {
@@ -38,34 +56,20 @@ export async function GET(request: NextRequest) {
 
     if (!user) {
       channelsUrl.searchParams.set("error", "unauthenticated");
-      return NextResponse.redirect(channelsUrl);
+      return redirectWithClear(channelsUrl);
     }
 
-    // Extract matching client origin
-    const host =
-      request.headers.get("x-forwarded-host") ||
-      request.headers.get("host") ||
-      request.nextUrl.host;
-    const isLocal = host.includes("localhost") || host.includes("127.0.0.1");
-    const origin = isLocal ? `http://${host}` : `https://${host}`;
-
-    // 1. Exchange code for access & refresh tokens using matching redirect URI
     const redirectUri = getRedirectUri(origin);
     const tokens = await exchangeCodeForTokens(code, redirectUri);
-
-    // 2. Fetch channel details from YouTube Data API v3
     const profile = await fetchChannelProfile(tokens.access_token);
 
-    // 3. Encrypt tokens for secure storage at rest
     const encryptedAccessToken = encryptToken(tokens.access_token);
     const encryptedRefreshToken = tokens.refresh_token
       ? encryptToken(tokens.refresh_token)
       : undefined;
-
     const expiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString();
 
-    // 4. Upsert channel into social_accounts table
-    const accountPayload: any = {
+    const accountPayload: Record<string, unknown> = {
       user_id: user.id,
       platform: "youtube",
       platform_account_id: profile.id,
@@ -86,7 +90,8 @@ export async function GET(request: NextRequest) {
       accountPayload.encrypted_refresh_token = encryptedRefreshToken;
     }
 
-    const { error: upsertError } = await supabase
+    const admin = createAdminClient();
+    const { error: upsertError } = await admin
       .from("social_accounts")
       .upsert(accountPayload, {
         onConflict: "user_id,platform,platform_account_id",
@@ -97,16 +102,11 @@ export async function GET(request: NextRequest) {
       throw upsertError;
     }
 
-    // Clean up CSRF state cookie
-    const successResponse = NextResponse.redirect(
-      new URL("/channels?success=channel_connected", request.url)
-    );
-    successResponse.cookies.delete("youtube_oauth_state");
-
-    return successResponse;
+    const successUrl = new URL("/channels?success=channel_connected", origin);
+    return redirectWithClear(successUrl);
   } catch (err: any) {
     console.error("Error completing YouTube OAuth connection:", err);
     channelsUrl.searchParams.set("error", encodeURIComponent(err?.message || "channel_connect_failed"));
-    return NextResponse.redirect(channelsUrl);
+    return redirectWithClear(channelsUrl);
   }
 }

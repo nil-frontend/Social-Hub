@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getValidAccessToken } from "@/lib/youtube/token-manager";
 import { parseBody, youtubeInitiateSchema } from "@/lib/validation/schemas";
+import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
+import {
+  checkRateLimit,
+  RATE_LIMITS,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 const YOUTUBE_RESUMABLE_UPLOAD_INIT_URL =
   "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status";
@@ -15,6 +21,11 @@ export async function POST(request: NextRequest) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rl = await checkRateLimit(RATE_LIMITS.UPLOAD_INIT, `user:${user.id}:yt_init`);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
     }
 
     const rawBody = await request.json().catch(() => null);
@@ -44,15 +55,15 @@ export async function POST(request: NextRequest) {
       .eq("user_id", user.id)
       .single();
 
-    if (accountError || !account) {
+    if (accountError || !account || account.platform !== "youtube") {
       return NextResponse.json(
-        { error: "Social account not found or access denied." },
+        { error: "YouTube account not found or access denied." },
         { status: 404 }
       );
     }
 
-    // 2. Obtain fresh, unexpired access token
-    const accessToken = await getValidAccessToken(socialAccountId);
+    // 2. Obtain fresh, unexpired access token (re-verifying user ownership)
+    const accessToken = await getValidAccessToken(socialAccountId, user.id);
 
     // 3. Construct YouTube Data API v3 metadata payload
     const isScheduled = Boolean(scheduledPublishAt);
@@ -72,13 +83,8 @@ export async function POST(request: NextRequest) {
       categoryId: String(categoryId),
     };
 
-    // 4. Determine Origin for CORS support in Google Resumable Upload
-    const host =
-      request.headers.get("x-forwarded-host") ||
-      request.headers.get("host") ||
-      request.nextUrl.host;
-    const isLocal = host.includes("localhost") || host.includes("127.0.0.1");
-    const clientOrigin = isLocal ? `http://${host}` : `https://${host}`;
+    // 4. Determine canonical origin for CORS support in Google Resumable Upload
+    const clientOrigin = resolveTrustedRequestOrigin(request.headers, request.nextUrl.origin);
 
     // 5. Request Resumable Upload Session URI from Google with Origin header for CORS
     const initResponse = await fetch(YOUTUBE_RESUMABLE_UPLOAD_INIT_URL, {
@@ -94,6 +100,7 @@ export async function POST(request: NextRequest) {
         snippet: videoSnippet,
         status: videoStatus,
       }),
+      signal: AbortSignal.timeout(15_000),
     });
 
     if (!initResponse.ok) {

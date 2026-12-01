@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getValidAccessToken } from "@/lib/youtube/token-manager";
+import { uuidSchema } from "@/lib/validation/schemas";
+import {
+  checkRateLimit,
+  RATE_LIMITS,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 const YOUTUBE_THUMBNAIL_SET_URL =
   "https://www.googleapis.com/upload/youtube/v3/thumbnails/set";
+const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024; // 2 MB YouTube limit
+const ALLOWED_THUMBNAIL_MIMES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 
 export async function POST(request: NextRequest) {
   try {
@@ -16,54 +24,82 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rl = await checkRateLimit(RATE_LIMITS.UPLOAD_PROXY, `user:${user.id}:yt_thumb`);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
+    }
+
     const formData = await request.formData();
-    const videoId = formData.get("videoId") as string;
-    const socialAccountId = formData.get("socialAccountId") as string;
+    const rawVideoId = ((formData.get("videoId") as string) || "").trim();
+    const rawAccountId = ((formData.get("socialAccountId") as string) || "").trim();
     const thumbnailFile = formData.get("thumbnail") as File | null;
 
-    if (!videoId || !socialAccountId || !thumbnailFile) {
+    if (!rawVideoId || !/^[a-zA-Z0-9_-]{6,32}$/.test(rawVideoId)) {
+      return NextResponse.json({ error: "Invalid YouTube videoId." }, { status: 400 });
+    }
+
+    const parsedAccount = uuidSchema.safeParse(rawAccountId);
+    if (!parsedAccount.success) {
+      return NextResponse.json({ error: "Invalid socialAccountId." }, { status: 400 });
+    }
+
+    if (!thumbnailFile || !(thumbnailFile instanceof File)) {
+      return NextResponse.json({ error: "Thumbnail file is required." }, { status: 400 });
+    }
+
+    if (thumbnailFile.size <= 0 || thumbnailFile.size > MAX_THUMBNAIL_BYTES) {
       return NextResponse.json(
-        { error: "videoId, socialAccountId, and thumbnail file are required." },
+        { error: "Thumbnail image must be between 1 byte and 2 MB." },
         { status: 400 }
       );
     }
 
-    // 1. Verify channel ownership
+    const mimeType = (thumbnailFile.type || "image/jpeg").toLowerCase();
+    if (!ALLOWED_THUMBNAIL_MIMES.has(mimeType)) {
+      return NextResponse.json(
+        { error: "Thumbnail must be a JPEG, PNG, or WebP image." },
+        { status: 400 }
+      );
+    }
+
+    // 1. Verify YouTube channel ownership
     const { data: account, error: accountError } = await supabase
       .from("social_accounts")
-      .select("id")
-      .eq("id", socialAccountId)
+      .select("id, platform")
+      .eq("id", parsedAccount.data)
       .eq("user_id", user.id)
       .single();
 
-    if (accountError || !account) {
+    if (accountError || !account || account.platform !== "youtube") {
       return NextResponse.json(
-        { error: "Social account not found or access denied." },
+        { error: "YouTube account not found or access denied." },
         { status: 404 }
       );
     }
 
     // 2. Obtain fresh access token
-    const accessToken = await getValidAccessToken(socialAccountId);
+    const accessToken = await getValidAccessToken(parsedAccount.data, user.id);
 
     // 3. Upload thumbnail image bytes directly to YouTube thumbnails.set API
     const imageBytes = Buffer.from(await thumbnailFile.arrayBuffer());
-    const mimeType = thumbnailFile.type || "image/jpeg";
 
-    const response = await fetch(`${YOUTUBE_THUMBNAIL_SET_URL}?videoId=${videoId}`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        "Content-Type": mimeType,
-      },
-      body: imageBytes,
-    });
+    const response = await fetch(
+      `${YOUTUBE_THUMBNAIL_SET_URL}?videoId=${encodeURIComponent(rawVideoId)}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          "Content-Type": mimeType === "image/jpg" ? "image/jpeg" : mimeType,
+        },
+        body: imageBytes,
+        signal: AbortSignal.timeout(20_000),
+      }
+    );
 
     if (!response.ok) {
       const errorText = await response.text();
       console.warn("YouTube thumbnails.set returned status:", response.status, errorText);
 
-      // Gracefully handle unverified channels that cannot upload custom thumbnails
       if (response.status === 403 && errorText.includes("thumbnailUploadForbidden")) {
         return NextResponse.json({
           success: false,

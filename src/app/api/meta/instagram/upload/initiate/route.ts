@@ -6,6 +6,11 @@ import {
   deactivateMetaAccountIfRevoked,
 } from "@/lib/meta/token-manager";
 import { parseBody, instagramInitiateSchema } from "@/lib/validation/schemas";
+import {
+  checkRateLimit,
+  RATE_LIMITS,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 const META_GRAPH_VERSION = "v21.0";
 
@@ -18,6 +23,11 @@ export async function POST(request: NextRequest) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rl = await checkRateLimit(RATE_LIMITS.UPLOAD_INIT, `user:${user.id}:ig_init`);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
     }
 
     const rawBody = await request.json().catch(() => null);
@@ -38,8 +48,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 1. Retrieve decrypted Instagram access token (Page token authorized for IG)
-    const { accessToken, account } = await getValidMetaToken(socialAccountId);
+    // 1. Retrieve decrypted Instagram access token (scoped to user + instagram)
+    const { accessToken, account } = await getValidMetaToken(
+      socialAccountId,
+      "instagram",
+      user.id
+    );
     const igUserId = account.platform_account_id;
 
     // 2. Create Instagram Reels container on Graph API
@@ -57,6 +71,7 @@ export async function POST(request: NextRequest) {
         caption: caption.slice(0, 2200), // Max 2200 chars for Instagram
         share_to_feed: true,
       }),
+      signal: AbortSignal.timeout(15_000),
     });
 
     const data = await res.json();

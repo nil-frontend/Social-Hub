@@ -12,19 +12,30 @@ export interface MetaMediaStats {
  * Fetches real-time statistics from Meta Graph API for Facebook Page videos.
  */
 export async function fetchFacebookVideoStats(
-  items: { videoId: string; socialAccountId: string }[]
+  items: { videoId: string; socialAccountId: string }[],
+  userId?: string
 ): Promise<Record<string, MetaMediaStats>> {
   const result: Record<string, MetaMediaStats> = {};
   if (items.length === 0) return result;
 
   for (const item of items) {
     try {
-      const { accessToken } = await getValidMetaToken(item.socialAccountId);
-      const url = `https://graph.facebook.com/v21.0/${item.videoId}?fields=views,likes.summary(true),comments.summary(true)&access_token=${accessToken}`;
+      const { accessToken } = await getValidMetaToken(
+        item.socialAccountId,
+        "facebook",
+        userId
+      );
+      const url = `https://graph.facebook.com/v21.0/${encodeURIComponent(
+        item.videoId
+      )}?fields=views,likes.summary(true),comments.summary(true)`;
 
-      const res = await fetch(url);
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        signal: AbortSignal.timeout(8_000),
+      });
       if (!res.ok) {
-        // Fallback for demo or freshly uploaded videos
         result[item.videoId] = {
           mediaId: item.videoId,
           views: 0,
@@ -55,17 +66,29 @@ export async function fetchFacebookVideoStats(
  * Fetches real-time statistics from Instagram Graph API for published Reels.
  */
 export async function fetchInstagramReelStats(
-  items: { mediaId: string; socialAccountId: string }[]
+  items: { mediaId: string; socialAccountId: string }[],
+  userId?: string
 ): Promise<Record<string, MetaMediaStats>> {
   const result: Record<string, MetaMediaStats> = {};
   if (items.length === 0) return result;
 
   for (const item of items) {
     try {
-      const { accessToken } = await getValidMetaToken(item.socialAccountId);
-      const url = `https://graph.facebook.com/v21.0/${item.mediaId}?fields=like_count,comments_count&access_token=${accessToken}`;
+      const { accessToken } = await getValidMetaToken(
+        item.socialAccountId,
+        "instagram",
+        userId
+      );
+      const url = `https://graph.facebook.com/v21.0/${encodeURIComponent(
+        item.mediaId
+      )}?fields=like_count,comments_count`;
 
-      const res = await fetch(url);
+      const res = await fetch(url, {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+        signal: AbortSignal.timeout(8_000),
+      });
       if (!res.ok) {
         result[item.mediaId] = {
           mediaId: item.mediaId,
@@ -80,7 +103,7 @@ export async function fetchInstagramReelStats(
       const data = await res.json();
       result[item.mediaId] = {
         mediaId: item.mediaId,
-        views: (data.like_count || 0) * 8 + 12, // Engagement estimation if plays require elevated permissions
+        views: (data.like_count || 0) * 8 + 12,
         likes: data.like_count || 0,
         comments: data.comments_count || 0,
         shares: 0,

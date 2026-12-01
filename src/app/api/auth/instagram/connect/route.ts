@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { getInstagramAuthUrl } from "@/lib/meta/oauth";
-import crypto from "crypto";
+import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
+import { attachOAuthStateCookie, generateOAuthState } from "@/lib/security/oauth-state";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 
 export async function GET(request: NextRequest) {
+  const origin = resolveTrustedRequestOrigin(request.headers, request.nextUrl.origin);
+
   try {
     const supabase = await createClient();
     const {
@@ -11,46 +15,26 @@ export async function GET(request: NextRequest) {
     } = await supabase.auth.getUser();
 
     if (!user) {
-      const loginUrl = new URL("/login", request.url);
+      const loginUrl = new URL("/login", origin);
       loginUrl.searchParams.set("redirectTo", "/channels");
       return NextResponse.redirect(loginUrl);
     }
 
-    // Generate secure random CSRF state nonce
-    const state = crypto.randomBytes(24).toString("hex");
+    const rl = await checkRateLimit(RATE_LIMITS.OAUTH_CONNECT, `user:${user.id}:instagram`);
+    if (!rl.allowed) {
+      const channelsUrl = new URL("/channels", origin);
+      channelsUrl.searchParams.set("error", "Too many channel connection attempts. Please wait a moment.");
+      return NextResponse.redirect(channelsUrl);
+    }
 
-    // Extract client origin respecting load balancer / proxy headers
-    const host =
-      request.headers.get("x-forwarded-host") ||
-      request.headers.get("host") ||
-      request.nextUrl.host;
-    const isLocal = host.includes("localhost") || host.includes("127.0.0.1");
-    const origin = isLocal ? `http://${host}` : `https://${host}`;
-
+    const state = generateOAuthState();
     const authUrl = getInstagramAuthUrl(state, origin);
     const response = NextResponse.redirect(authUrl);
-
-    // Prevent caching of this dynamic OAuth redirect
-    response.headers.set(
-      "Cache-Control",
-      "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0"
-    );
-    response.headers.set("Pragma", "no-cache");
-    response.headers.set("Expires", "0");
-
-    // Store state in an HttpOnly, secure cookie valid for 10 minutes
-    response.cookies.set("ig_oauth_state", state, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 600, // 10 minutes
-      path: "/",
-    });
-
+    attachOAuthStateCookie(response, "ig_oauth_state", state);
     return response;
   } catch (error: any) {
     console.error("Error starting Instagram OAuth connect:", error);
-    const channelsUrl = new URL("/channels", request.url);
+    const channelsUrl = new URL("/channels", origin);
     channelsUrl.searchParams.set(
       "error",
       encodeURIComponent(error?.message || "instagram_oauth_init_failed")

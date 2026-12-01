@@ -47,14 +47,18 @@ export async function POST(request: NextRequest) {
 
     for (const task of tasks) {
       try {
-        const { accessToken, account } = await getMetaTokenAdmin(task.social_account_id);
+        const { accessToken, account } = await getMetaTokenAdmin(
+          task.social_account_id,
+          task.user_id
+        );
         const igUserId = account.platform_account_id;
 
         // 1. Check container status
-        const statusUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${task.container_id}?fields=status_code,status`;
+        const statusUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(task.container_id)}?fields=status_code,status`;
         const statusRes = await fetch(statusUrl, {
           method: "GET",
           headers: { Authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(15_000),
         });
         const statusData = await statusRes.json();
 
@@ -99,6 +103,7 @@ export async function POST(request: NextRequest) {
               "Content-Type": "application/json",
             },
             body: JSON.stringify({ creation_id: task.container_id }),
+            signal: AbortSignal.timeout(20_000),
           });
           const pubData = await pubRes.json();
 

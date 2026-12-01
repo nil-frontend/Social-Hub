@@ -3,7 +3,29 @@
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/app/actions/auth";
 import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { parseBody, uuidSchema } from "@/lib/validation/schemas";
+import { validateSafeStoragePath } from "@/lib/security/url-safety";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import type { PublishTask, PublishTaskStatus } from "@/types/database";
+
+const createTasksSchema = z.object({
+  draftId: uuidSchema.optional().nullable(),
+  channelIds: z
+    .array(uuidSchema)
+    .min(1, "Select at least one channel.")
+    .max(20, "Cannot dispatch to more than 20 channels in a single request."),
+});
+
+const ALLOWED_TASK_STATUSES: PublishTaskStatus[] = [
+  "pending",
+  "uploading",
+  "processing",
+  "scheduled",
+  "published",
+  "failed",
+  "cancelled",
+];
 
 export interface PublishTaskWithDetails extends PublishTask {
   channel_name: string;
@@ -26,10 +48,49 @@ export async function createPublishTasks(params: {
       return { tasks: [], error: "Unauthorized" };
     }
 
-    const supabase = await createClient();
-    const { draftId, channelIds } = params;
+    const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:tasks`);
+    if (!rl.allowed) {
+      return {
+        tasks: [],
+        error: `Rate limit reached. Please wait ${rl.retryAfterSeconds}s before dispatching more tasks.`,
+      };
+    }
 
-    const taskInserts = channelIds.map((channelId) => ({
+    const parsed = parseBody(createTasksSchema, params);
+    if (!parsed.success) {
+      return { tasks: [], error: parsed.error };
+    }
+
+    const { draftId } = parsed.data;
+    const uniqueChannelIds = Array.from(new Set(parsed.data.channelIds));
+    const supabase = await createClient();
+
+    // Verify every channel belongs to the authenticated user
+    const { data: ownedChannels, error: chErr } = await supabase
+      .from("social_accounts")
+      .select("id")
+      .eq("user_id", user.id)
+      .in("id", uniqueChannelIds);
+
+    if (chErr || !ownedChannels || ownedChannels.length !== uniqueChannelIds.length) {
+      return { tasks: [], error: "One or more selected channels are invalid or unauthorized." };
+    }
+
+    // Verify draftId ownership when provided
+    if (draftId) {
+      const { data: ownedDraft, error: draftErr } = await supabase
+        .from("video_drafts")
+        .select("id")
+        .eq("id", draftId)
+        .eq("user_id", user.id)
+        .single();
+
+      if (draftErr || !ownedDraft) {
+        return { tasks: [], error: "Video draft not found or unauthorized." };
+      }
+    }
+
+    const taskInserts = uniqueChannelIds.map((channelId) => ({
       user_id: user.id,
       draft_id: draftId || null,
       social_account_id: channelId,
@@ -76,11 +137,39 @@ export async function updatePublishTask(
     const user = await getCurrentUser();
     if (!user) return;
 
+    const parsedId = uuidSchema.safeParse(taskId);
+    if (!parsedId.success) return;
+
+    const safeUpdate: Record<string, unknown> = {};
+    if (update.status && ALLOWED_TASK_STATUSES.includes(update.status)) {
+      safeUpdate.status = update.status;
+    }
+    if (typeof update.progress_percent === "number") {
+      safeUpdate.progress_percent = Math.max(0, Math.min(100, Math.round(update.progress_percent)));
+    }
+    if (typeof update.platform_video_id === "string") {
+      safeUpdate.platform_video_id = update.platform_video_id.slice(0, 128);
+    }
+    if (typeof update.platform_video_url === "string") {
+      safeUpdate.platform_video_url = update.platform_video_url.slice(0, 500);
+    }
+    if (typeof update.error_message === "string") {
+      safeUpdate.error_message = update.error_message.slice(0, 1000);
+    }
+    if (typeof update.scheduled_publish_at === "string") {
+      safeUpdate.scheduled_publish_at = update.scheduled_publish_at;
+    }
+    if (typeof update.completed_at === "string") {
+      safeUpdate.completed_at = update.completed_at;
+    }
+
+    if (Object.keys(safeUpdate).length === 0) return;
+
     const supabase = await createClient();
     const { error } = await supabase
       .from("publish_tasks")
-      .update(update)
-      .eq("id", taskId)
+      .update(safeUpdate)
+      .eq("id", parsedId.data)
       .eq("user_id", user.id);
 
     if (error) {
@@ -217,11 +306,24 @@ export async function retryScheduledTaskAction(
       return { success: false, error: "Unauthorized" };
     }
 
+    const parsedId = uuidSchema.safeParse(taskId);
+    if (!parsedId.success) {
+      return { success: false, error: "Invalid task ID." };
+    }
+
+    const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:retry`);
+    if (!rl.allowed) {
+      return {
+        success: false,
+        error: `Please wait ${rl.retryAfterSeconds}s before retrying again.`,
+      };
+    }
+
     const supabase = await createClient();
     const { data: task, error: fetchErr } = await supabase
       .from("publish_tasks")
-      .select("id, status, storage_path")
-      .eq("id", taskId)
+      .select("id, status, storage_path, retry_count")
+      .eq("id", parsedId.data)
       .eq("user_id", user.id)
       .single();
 
@@ -229,10 +331,18 @@ export async function retryScheduledTaskAction(
       return { success: false, error: "Task not found." };
     }
 
-    if (!task.storage_path) {
+    if (task.status !== "failed") {
+      return { success: false, error: "Only failed scheduled tasks can be retried." };
+    }
+
+    if ((task.retry_count ?? 0) >= 10) {
+      return { success: false, error: "Maximum retry limit reached for this task." };
+    }
+
+    if (!task.storage_path || !validateSafeStoragePath(task.storage_path, user.id)) {
       return {
         success: false,
-        error: "No backed-up storage file exists for this immediate upload. Please upload again.",
+        error: "No valid backed-up storage file exists for this upload. Please upload again.",
       };
     }
 
@@ -242,12 +352,12 @@ export async function retryScheduledTaskAction(
       .update({
         status: "scheduled",
         container_id: null,
-        retry_count: 0,
+        retry_count: (task.retry_count ?? 0) + 1,
         next_retry_at: null,
         scheduled_publish_at: retryAt,
         error_message: null,
       })
-      .eq("id", taskId)
+      .eq("id", parsedId.data)
       .eq("user_id", user.id);
 
     if (updateErr) {

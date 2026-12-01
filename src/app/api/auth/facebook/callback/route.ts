@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   getFacebookRedirectUri,
   getFacebookCredentials,
@@ -8,33 +9,50 @@ import {
   fetchFacebookPagesOnly,
 } from "@/lib/meta/oauth";
 import { encryptToken } from "@/lib/crypto";
+import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
+import { clearOAuthStateCookie, verifyOAuthStateCookie } from "@/lib/security/oauth-state";
+import { checkRateLimit, getClientIpFromHeaders, RATE_LIMITS } from "@/lib/rate-limit";
+
+const STATE_COOKIE = "fb_oauth_state";
+
+function redirectWithClear(url: URL) {
+  const res = NextResponse.redirect(url);
+  clearOAuthStateCookie(res, STATE_COOKIE);
+  return res;
+}
 
 export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
+  const origin = resolveTrustedRequestOrigin(request.headers, request.nextUrl.origin);
   const code = searchParams.get("code");
   const state = searchParams.get("state");
   const error = searchParams.get("error");
   const errorDescription = searchParams.get("error_description");
 
-  const channelsUrl = new URL("/channels", request.url);
+  const channelsUrl = new URL("/channels", origin);
+
+  const ip = getClientIpFromHeaders(request.headers);
+  const rl = await checkRateLimit(RATE_LIMITS.OAUTH_CALLBACK, `oauth_cb:fb:${ip}`);
+  if (!rl.allowed) {
+    channelsUrl.searchParams.set("error", "Too many OAuth callback attempts. Please wait a moment.");
+    return redirectWithClear(channelsUrl);
+  }
 
   if (error) {
     console.error("Facebook OAuth returned error:", error, errorDescription);
     channelsUrl.searchParams.set("error", `facebook_${error}`);
-    return NextResponse.redirect(channelsUrl);
+    return redirectWithClear(channelsUrl);
   }
 
   if (!code || !state) {
     channelsUrl.searchParams.set("error", "missing_code_or_state");
-    return NextResponse.redirect(channelsUrl);
+    return redirectWithClear(channelsUrl);
   }
 
-  // Validate CSRF state from cookie
-  const storedState = request.cookies.get("fb_oauth_state")?.value;
-  if (!storedState || storedState !== state) {
-    console.error("Facebook OAuth state mismatch. Expected:", storedState, "Received:", state);
+  if (!verifyOAuthStateCookie(request, STATE_COOKIE, state)) {
+    console.error("Facebook OAuth CSRF state mismatch.");
     channelsUrl.searchParams.set("error", "csrf_state_mismatch");
-    return NextResponse.redirect(channelsUrl);
+    return redirectWithClear(channelsUrl);
   }
 
   try {
@@ -45,27 +63,14 @@ export async function GET(request: NextRequest) {
 
     if (!user) {
       channelsUrl.searchParams.set("error", "unauthenticated");
-      return NextResponse.redirect(channelsUrl);
+      return redirectWithClear(channelsUrl);
     }
-
-    // Extract client origin
-    const host =
-      request.headers.get("x-forwarded-host") ||
-      request.headers.get("host") ||
-      request.nextUrl.host;
-    const isLocal = host.includes("localhost") || host.includes("127.0.0.1");
-    const origin = isLocal ? `http://${host}` : `https://${host}`;
 
     const creds = getFacebookCredentials();
     const redirectUri = getFacebookRedirectUri(origin);
 
-    // 1. Exchange authorization code for short-lived user token
     const shortLived = await exchangeCodeForUserToken(code, redirectUri, creds);
-
-    // 2. Exchange for 60-day long-lived user token
     const longLived = await exchangeForLongLivedUserToken(shortLived.access_token, creds);
-
-    // 3. Discover only Facebook Pages
     const pages = await fetchFacebookPagesOnly(longLived.access_token);
 
     if (pages.length === 0) {
@@ -73,16 +78,16 @@ export async function GET(request: NextRequest) {
         "error",
         encodeURIComponent("No Facebook Pages found. Ensure your Facebook account manages at least one Page.")
       );
-      return NextResponse.redirect(channelsUrl);
+      return redirectWithClear(channelsUrl);
     }
 
     const encryptedUserToken = encryptToken(longLived.access_token);
+    const admin = createAdminClient();
 
-    // 4. Upsert discovered Facebook Pages into social_accounts
     for (const page of pages) {
       const encryptedPageToken = encryptToken(page.accessToken);
 
-      const { error: upsertErr } = await supabase
+      const { error: upsertErr } = await admin
         .from("social_accounts")
         .upsert(
           {
@@ -93,7 +98,7 @@ export async function GET(request: NextRequest) {
             account_avatar_url: page.avatarUrl,
             encrypted_access_token: encryptedPageToken,
             encrypted_refresh_token: encryptedUserToken,
-            token_expires_at: null, // Page tokens derived from long-lived user token never expire
+            token_expires_at: null,
             platform_metadata: {
               page_id: page.id,
               category: page.category,
@@ -109,31 +114,19 @@ export async function GET(request: NextRequest) {
 
       if (upsertErr) {
         console.error("Error upserting Facebook Page account:", upsertErr);
+        throw upsertErr;
       }
     }
 
-    // Success redirect
     channelsUrl.searchParams.set("status", "facebook_connected");
     channelsUrl.searchParams.set("connected_pages", String(pages.length));
-
-    const response = NextResponse.redirect(channelsUrl);
-
-    // Clear state cookie
-    response.cookies.set("fb_oauth_state", "", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax",
-      maxAge: 0,
-      path: "/",
-    });
-
-    return response;
+    return redirectWithClear(channelsUrl);
   } catch (err: any) {
     console.error("Error completing Facebook OAuth callback:", err);
     channelsUrl.searchParams.set(
       "error",
       encodeURIComponent(err?.message || "facebook_oauth_callback_failed")
     );
-    return NextResponse.redirect(channelsUrl);
+    return redirectWithClear(channelsUrl);
   }
 }

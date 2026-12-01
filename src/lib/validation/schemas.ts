@@ -24,7 +24,8 @@ export const youtubeVerifySchema = z.object({
         const parsed = new URL(val);
         return (
           parsed.protocol === "https:" &&
-          parsed.hostname === "www.googleapis.com" &&
+          (parsed.hostname === "www.googleapis.com" ||
+            parsed.hostname === "upload.youtube.com") &&
           !parsed.username &&
           !parsed.password &&
           parsed.port === "" &&
@@ -59,14 +60,19 @@ export const instagramInitiateSchema = z.object({
   scheduledPublishAt: z.string().datetime({ offset: true }).nullable().optional().default(null),
 });
 
+const metaContainerIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9_-]{1,128}$/, "Invalid Instagram containerId format.");
+
 export const instagramStatusSchema = z.object({
   socialAccountId: uuidSchema,
-  containerId: z.string().min(1, "containerId is required."),
+  containerId: metaContainerIdSchema,
 });
 
 export const instagramPublishSchema = z.object({
   socialAccountId: uuidSchema,
-  containerId: z.string().min(1, "containerId is required."),
+  containerId: metaContainerIdSchema,
   taskId: uuidSchema.optional().nullable(),
 });
 

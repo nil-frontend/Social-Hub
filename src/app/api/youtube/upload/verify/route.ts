@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { parseBody, youtubeVerifySchema } from "@/lib/validation/schemas";
+import {
+  checkRateLimit,
+  RATE_LIMITS,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
   try {
@@ -11,6 +16,11 @@ export async function POST(request: NextRequest) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rl = await checkRateLimit(RATE_LIMITS.UPLOAD_PROXY, `user:${user.id}:yt_verify`);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
     }
 
     const rawBody = await request.json().catch(() => null);
@@ -28,6 +38,7 @@ export async function POST(request: NextRequest) {
         "Content-Length": "0",
         "Content-Range": `bytes */${fileSize || 0}`,
       },
+      signal: AbortSignal.timeout(12_000),
     });
 
     // Google returns HTTP 200 or 201 when the video upload has finished successfully

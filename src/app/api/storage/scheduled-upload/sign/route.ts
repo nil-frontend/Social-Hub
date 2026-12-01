@@ -3,6 +3,14 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseBody, signedUploadSchema } from "@/lib/validation/schemas";
+import { validateSafeStoragePath } from "@/lib/security/url-safety";
+import {
+  checkRateLimit,
+  RATE_LIMITS,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
+
+const MAX_ACTIVE_QUEUED_STORAGE_FILES = 25;
 
 export async function POST(request: NextRequest) {
   try {
@@ -15,6 +23,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rl = await checkRateLimit(RATE_LIMITS.STORAGE_SIGN, `user:${user.id}`);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
+    }
+
     const rawBody = await request.json().catch(() => null);
     const parsed = parseBody(signedUploadSchema, rawBody);
     if (!parsed.success) {
@@ -22,10 +35,48 @@ export async function POST(request: NextRequest) {
     }
 
     const { filename, draftId } = parsed.data;
+
+    if (draftId) {
+      const { data: draft, error: draftErr } = await supabase
+        .from("video_drafts")
+        .select("id")
+        .eq("id", draftId)
+        .eq("user_id", user.id)
+        .single();
+
+      if (draftErr || !draft) {
+        return NextResponse.json(
+          { error: "Video draft not found or access denied." },
+          { status: 404 }
+        );
+      }
+    }
+
+    // Cap active temporary scheduled storage tasks per user
+    const { count: activeCount } = await supabase
+      .from("publish_tasks")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", user.id)
+      .not("storage_path", "is", null)
+      .in("status", ["pending", "scheduled", "uploading", "processing"]);
+
+    if ((activeCount ?? 0) >= MAX_ACTIVE_QUEUED_STORAGE_FILES) {
+      return NextResponse.json(
+        {
+          error: `You already have ${activeCount} scheduled videos waiting in temporary storage (max ${MAX_ACTIVE_QUEUED_STORAGE_FILES}). Wait for scheduled posts to publish or cancel unused drops first.`,
+        },
+        { status: 429 }
+      );
+    }
+
     const ext = filename.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "mp4";
     const safeExt = ["mp4", "mov", "webm"].includes(ext) ? ext : "mp4";
     const folder = draftId || crypto.randomUUID();
-    const storagePath = `${user.id}/${folder}/${Date.now()}.${safeExt}`;
+    const storagePath = `${user.id}/${folder}/${Date.now()}-${crypto.randomUUID().slice(0, 8)}.${safeExt}`;
+
+    if (!validateSafeStoragePath(storagePath, user.id)) {
+      return NextResponse.json({ error: "Invalid generated storage path." }, { status: 400 });
+    }
 
     const admin = createAdminClient();
     const { data, error } = await admin.storage

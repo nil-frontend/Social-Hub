@@ -1,4 +1,4 @@
-import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptToken, encryptToken } from "@/lib/crypto";
 
 export function maskGeminiApiKey(rawKey: string): string {
@@ -15,22 +15,28 @@ export function maskGeminiApiKey(rawKey: string): string {
  * 2. Fallback to environment `GEMINI_API_KEY` (ignoring placeholder string)
  */
 export async function resolveUserGeminiApiKey(userId: string): Promise<string | undefined> {
-  try {
-    const supabase = await createClient();
-    const { data } = await supabase
-      .from("profiles")
-      .select("gemini_api_key_encrypted")
-      .eq("id", userId)
-      .single();
+  // profiles.gemini_api_key_encrypted is revoked from anon/authenticated;
+  // server-side resolution queries strictly by verified userId via admin client.
+  const admin = createAdminClient();
+  const { data } = await admin
+    .from("profiles")
+    .select("gemini_api_key_encrypted")
+    .eq("id", userId)
+    .single();
 
-    if (data?.gemini_api_key_encrypted) {
-      const decrypted = decryptToken(data.gemini_api_key_encrypted);
-      if (decrypted?.trim()) {
-        return decrypted.trim();
-      }
+  if (data?.gemini_api_key_encrypted) {
+    let decrypted: string;
+    try {
+      decrypted = decryptToken(data.gemini_api_key_encrypted);
+    } catch (err) {
+      console.error("Failed to decrypt user personal Gemini API key:", err);
+      throw new Error(
+        "Your saved personal Gemini API key could not be decrypted. Please re-save it in Settings → AI Configuration."
+      );
     }
-  } catch (err) {
-    console.warn("Could not read user personal Gemini API key, checking env fallback:", err);
+    if (decrypted?.trim()) {
+      return decrypted.trim();
+    }
   }
 
   const envKey = process.env.GEMINI_API_KEY?.trim();

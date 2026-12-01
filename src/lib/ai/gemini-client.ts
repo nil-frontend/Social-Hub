@@ -419,7 +419,8 @@ async function runStructuredInteraction<T>(
     } catch (err: any) {
       const msg = extractGeminiErrorMessage(err);
       lastError = new Error(msg);
-      if (isAuthError(err)) {
+      const status = Number(err?.status || err?.statusCode || 0);
+      if (isAuthError(err) || status === 400 || err instanceof SyntaxError) {
         throw lastError;
       }
       console.warn(`Gemini model ${model} failed, trying next fallback:`, msg);

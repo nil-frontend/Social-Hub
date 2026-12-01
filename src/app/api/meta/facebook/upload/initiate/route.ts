@@ -6,6 +6,11 @@ import {
   deactivateMetaAccountIfRevoked,
 } from "@/lib/meta/token-manager";
 import { parseBody, facebookInitiateSchema } from "@/lib/validation/schemas";
+import {
+  checkRateLimit,
+  RATE_LIMITS,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 const META_GRAPH_VERSION = "v21.0";
 
@@ -20,6 +25,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rl = await checkRateLimit(RATE_LIMITS.UPLOAD_INIT, `user:${user.id}:fb_init`);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
+    }
+
     const rawBody = await request.json().catch(() => null);
     const parsed = parseBody(facebookInitiateSchema, rawBody);
     if (!parsed.success) {
@@ -28,8 +38,12 @@ export async function POST(request: NextRequest) {
 
     const { socialAccountId, fileSize } = parsed.data;
 
-    // 1. Retrieve decrypted Page Access Token
-    const { accessToken, account } = await getValidMetaToken(socialAccountId);
+    // 1. Retrieve decrypted Page Access Token (scoped to authenticated user + facebook)
+    const { accessToken, account } = await getValidMetaToken(
+      socialAccountId,
+      "facebook",
+      user.id
+    );
     const pageId = account.platform_account_id;
 
     // 2. Initiate Resumable Upload session on Facebook Graph API
@@ -45,6 +59,7 @@ export async function POST(request: NextRequest) {
         upload_phase: "start",
         file_size: fileSize,
       }),
+      signal: AbortSignal.timeout(15_000),
     });
 
     const data = await res.json();

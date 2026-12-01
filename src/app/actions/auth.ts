@@ -5,6 +5,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { cache } from "react";
+import {
+  resolveTrustedRequestOrigin,
+  sanitizeInternalRedirectPath,
+} from "@/lib/security/url-safety";
+import { checkRateLimit, getClientIpFromHeaders, RATE_LIMITS } from "@/lib/rate-limit";
 
 export interface AuthState {
   error: string | null;
@@ -34,12 +39,21 @@ export async function signIn(
   prevState: AuthState | null,
   formData: FormData
 ): Promise<AuthState> {
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
-  const redirectTo = (formData.get("redirectTo") as string) || "/dashboard";
+  const email = (formData.get("email") as string)?.trim() || "";
+  const password = (formData.get("password") as string) || "";
+  const redirectTo = sanitizeInternalRedirectPath(formData.get("redirectTo") as string, "/dashboard");
 
   if (!email || !password) {
     return { error: "Please enter both email and password.", success: null };
+  }
+
+  const ip = getClientIpFromHeaders(await headers());
+  const rl = await checkRateLimit(RATE_LIMITS.AUTH_SIGN_IN, `ip:${ip}:${email.toLowerCase()}`);
+  if (!rl.allowed) {
+    return {
+      error: `Too many sign-in attempts. Please wait ${rl.retryAfterSeconds}s and try again.`,
+      success: null,
+    };
   }
 
   const supabase = await createClient();
@@ -64,9 +78,9 @@ export async function signUp(
   prevState: AuthState | null,
   formData: FormData
 ): Promise<AuthState> {
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
-  const fullName = formData.get("fullName") as string;
+  const email = (formData.get("email") as string)?.trim() || "";
+  const password = (formData.get("password") as string) || "";
+  const fullName = (formData.get("fullName") as string)?.trim() || "";
 
   if (!email || !password) {
     return { error: "Please enter both email and password.", success: null };
@@ -74,6 +88,15 @@ export async function signUp(
 
   if (password.length < 6) {
     return { error: "Password must be at least 6 characters.", success: null };
+  }
+
+  const ip = getClientIpFromHeaders(await headers());
+  const rl = await checkRateLimit(RATE_LIMITS.AUTH_SIGN_UP, `ip:${ip}`);
+  if (!rl.allowed) {
+    return {
+      error: `Too many sign-up attempts. Please wait ${rl.retryAfterSeconds}s and try again.`,
+      success: null,
+    };
   }
 
   const supabase = await createClient();
@@ -108,17 +131,15 @@ export async function signUp(
  * Initiates Google OAuth sign in flow via Server Action.
  */
 export async function signInWithGoogle(redirectTo: string = "/dashboard") {
+  const safeRedirectTo = sanitizeInternalRedirectPath(redirectTo, "/dashboard");
   const supabase = await createClient();
   const headersList = await headers();
-  const host = headersList.get("host") || "localhost:3000";
-  const protocol =
-    headersList.get("x-forwarded-proto") || (host.includes("localhost") ? "http" : "https");
-  const origin = `${protocol}://${host}`;
+  const origin = resolveTrustedRequestOrigin(headersList);
 
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
-      redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`,
+      redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(safeRedirectTo)}`,
     },
   });
 

@@ -2,9 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verifyCronAuthorization, cleanupStorageIfUnused } from "@/lib/workers/cron-auth";
 
+const ORPHAN_MAX_AGE_MS = 2 * 60 * 60 * 1000; // 2 hours
+
 /**
- * Daily orphan cleanup worker: removes temp storage objects older than 7 days
- * whose publish_tasks are already completed, failed, or cancelled.
+ * Removes temp storage objects:
+ * 1) Completed/failed/cancelled publish_tasks older than 7 days
+ * 2) Unreferenced orphan files in `scheduled-videos` older than 2 hours
  */
 export async function POST(request: NextRequest) {
   if (!verifyCronAuthorization(request)) {
@@ -38,7 +41,53 @@ export async function POST(request: NextRequest) {
       cleanedCount++;
     }
 
-    return NextResponse.json({ success: true, cleanedCount });
+    // Purge orphan uploaded objects older than 2h not referenced by any active task
+    let orphanCount = 0;
+    const { data: activeRefs } = await admin
+      .from("publish_tasks")
+      .select("storage_path")
+      .not("storage_path", "is", null)
+      .in("status", ["pending", "scheduled", "uploading", "processing"]);
+
+    const activePaths = new Set((activeRefs || []).map((r) => r.storage_path).filter(Boolean));
+    const cutoffMs = Date.now() - ORPHAN_MAX_AGE_MS;
+    const stalePaths: string[] = [];
+
+    const { data: userFolders } = await admin.storage.from("scheduled-videos").list("", { limit: 100 });
+    for (const uf of userFolders || []) {
+      if (!uf.name || stalePaths.length >= 100) continue;
+      const { data: subFolders } = await admin.storage
+        .from("scheduled-videos")
+        .list(uf.name, { limit: 100 });
+
+      for (const sf of subFolders || []) {
+        if (!sf.name || stalePaths.length >= 100) continue;
+        const folderPath = `${uf.name}/${sf.name}`;
+        const { data: files } = await admin.storage
+          .from("scheduled-videos")
+          .list(folderPath, { limit: 100 });
+
+        for (const f of files || []) {
+          if (!f.name || f.id === null) continue;
+          const objectPath = `${folderPath}/${f.name}`;
+          const createdMs = f.created_at ? new Date(f.created_at).getTime() : 0;
+          if (!activePaths.has(objectPath) && createdMs > 0 && createdMs < cutoffMs) {
+            stalePaths.push(objectPath);
+          }
+        }
+      }
+    }
+
+    if (stalePaths.length > 0) {
+      const { error: removeErr } = await admin.storage
+        .from("scheduled-videos")
+        .remove(stalePaths);
+      if (!removeErr) {
+        orphanCount = stalePaths.length;
+      }
+    }
+
+    return NextResponse.json({ success: true, cleanedCount, orphanCount });
   } catch (err: any) {
     console.error("[Worker Storage Cleanup] Error:", err);
     return NextResponse.json({ error: err?.message || "Cleanup failed" }, { status: 500 });

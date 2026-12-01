@@ -18,8 +18,8 @@ export async function middleware(request: NextRequest) {
     "/settings",
   ];
   const pathname = request.nextUrl.pathname;
-  const isProtectedPath = protectedPrefixes.some((prefix) =>
-    pathname.startsWith(prefix)
+  const isProtectedPath = protectedPrefixes.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
   const isLoginPath = pathname === "/login";
 
@@ -31,11 +31,16 @@ export async function middleware(request: NextRequest) {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
-  // Defensive check: If environment variables are missing on Vercel deployment, don't crash
+  // Fail-closed on protected routes when Supabase configuration is absent
   if (!supabaseUrl || !supabaseKey) {
-    console.warn(
-      "Middleware warning: NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY is not defined in environment variables."
+    console.error(
+      "Middleware error: NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY is not defined."
     );
+    if (isProtectedPath) {
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("redirectTo", pathname);
+      return NextResponse.redirect(loginUrl);
+    }
     return response;
   }
 
@@ -84,6 +89,11 @@ export async function middleware(request: NextRequest) {
     }
   } catch (err) {
     console.error("Middleware Supabase execution error:", err);
+    if (isProtectedPath) {
+      const loginUrl = new URL("/login", request.url);
+      loginUrl.searchParams.set("redirectTo", pathname);
+      return NextResponse.redirect(loginUrl);
+    }
   }
 
   return response;

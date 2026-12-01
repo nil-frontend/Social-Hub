@@ -2,6 +2,9 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { resolveUserGeminiApiKey } from "@/lib/ai/user-api-key";
+import { z } from "zod";
+import { parseBody } from "@/lib/validation/schemas";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import {
   generateVideoMetadata,
   generateTitleVariants,
@@ -19,9 +22,39 @@ export interface AIActionResponse<T> {
   error?: string;
 }
 
+const generateMetadataSchema = z.object({
+  topicOrSummary: z
+    .string()
+    .trim()
+    .min(1, "Please provide a video topic, title idea, or summary.")
+    .max(4000, "Topic or summary must be under 4000 characters."),
+  rawTitle: z.string().max(200).optional(),
+  tone: z.enum(["viral", "educational", "storytelling"]).optional(),
+  durationSeconds: z.number().nonnegative().max(86400).optional(),
+  targetPlatforms: z.array(z.enum(["youtube", "facebook", "instagram"])).max(3).optional(),
+});
+
+const batchMetadataInputSchema = z.object({
+  topicContext: z
+    .string()
+    .trim()
+    .min(1, "Please enter a brief series or topic context for the batch.")
+    .max(2000, "Topic context must be under 2000 characters."),
+  tone: z.enum(["viral", "educational", "storytelling"]).optional(),
+  items: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(128),
+        filename: z.string().max(255),
+        currentTitle: z.string().max(200),
+      })
+    )
+    .min(1, "Add at least one video to the queue first.")
+    .max(15, "Maximum 15 videos allowed per AI batch."),
+});
+
 /**
- * Server action to generate full video metadata suite using Gemini 2.0.
- * Requires an authenticated Supabase user.
+ * Server action to generate full video metadata suite using Gemini.
  */
 export async function generateVideoMetadataAction(
   input: GenerateMetadataInput
@@ -40,15 +73,21 @@ export async function generateVideoMetadataAction(
       };
     }
 
-    if (!input.topicOrSummary || input.topicOrSummary.trim().length === 0) {
+    const rl = await checkRateLimit(RATE_LIMITS.AI_GENERATE, `user:${user.id}:ai`);
+    if (!rl.allowed) {
       return {
         success: false,
-        error: "Please provide a video topic, title idea, or summary.",
+        error: `AI rate limit reached. Please wait ${rl.retryAfterSeconds}s and try again.`,
       };
     }
 
+    const parsed = parseBody(generateMetadataSchema, input);
+    if (!parsed.success) {
+      return { success: false, error: parsed.error };
+    }
+
     const apiKey = await resolveUserGeminiApiKey(user.id);
-    const metadata = await generateVideoMetadata(input, apiKey);
+    const metadata = await generateVideoMetadata(parsed.data, apiKey);
     return {
       success: true,
       data: metadata,
@@ -85,7 +124,16 @@ export async function regenerateTitlesAction(
       };
     }
 
-    if (!topicOrSummary?.trim()) {
+    const rl = await checkRateLimit(RATE_LIMITS.AI_GENERATE, `user:${user.id}:ai`);
+    if (!rl.allowed) {
+      return {
+        success: false,
+        error: `AI rate limit reached. Please wait ${rl.retryAfterSeconds}s and try again.`,
+      };
+    }
+
+    const cleanTopic = (topicOrSummary || "").trim().slice(0, 4000);
+    if (!cleanTopic) {
       return {
         success: false,
         error: "Topic or video summary is required to generate titles.",
@@ -93,7 +141,7 @@ export async function regenerateTitlesAction(
     }
 
     const apiKey = await resolveUserGeminiApiKey(user.id);
-    const titles = await generateTitleVariants(topicOrSummary, tone, apiKey);
+    const titles = await generateTitleVariants(cleanTopic, tone, apiKey);
     return {
       success: true,
       data: titles,
@@ -128,7 +176,16 @@ export async function regenerateTagsAction(
       };
     }
 
-    if (!title?.trim()) {
+    const rl = await checkRateLimit(RATE_LIMITS.AI_GENERATE, `user:${user.id}:ai`);
+    if (!rl.allowed) {
+      return {
+        success: false,
+        error: `AI rate limit reached. Please wait ${rl.retryAfterSeconds}s and try again.`,
+      };
+    }
+
+    const cleanTitle = (title || "").trim().slice(0, 200);
+    if (!cleanTitle) {
       return {
         success: false,
         error: "Title is required to generate search tags.",
@@ -136,7 +193,7 @@ export async function regenerateTagsAction(
     }
 
     const apiKey = await resolveUserGeminiApiKey(user.id);
-    const tags = await generateTags(title, description || "", apiKey);
+    const tags = await generateTags(cleanTitle, (description || "").slice(0, 5000), apiKey);
     return {
       success: true,
       data: tags,
@@ -172,22 +229,21 @@ export async function generateBatchMetadataAction(input: {
       };
     }
 
-    if (!input.topicContext?.trim()) {
+    const rl = await checkRateLimit(RATE_LIMITS.AI_GENERATE, `user:${user.id}:ai`);
+    if (!rl.allowed) {
       return {
         success: false,
-        error: "Please enter a brief series or topic context for the batch.",
+        error: `AI rate limit reached. Please wait ${rl.retryAfterSeconds}s and try again.`,
       };
     }
 
-    if (!input.items || input.items.length === 0) {
-      return {
-        success: false,
-        error: "Add at least one video to the queue first.",
-      };
+    const parsed = parseBody(batchMetadataInputSchema, input);
+    if (!parsed.success) {
+      return { success: false, error: parsed.error };
     }
 
     const apiKey = await resolveUserGeminiApiKey(user.id);
-    const result = await generateBatchMetadata(input, apiKey);
+    const result = await generateBatchMetadata(parsed.data, apiKey);
     return {
       success: true,
       data: result,

@@ -6,6 +6,11 @@ import {
   deactivateMetaAccountIfRevoked,
 } from "@/lib/meta/token-manager";
 import { parseBody, instagramPublishSchema } from "@/lib/validation/schemas";
+import {
+  checkRateLimit,
+  RATE_LIMITS,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 const META_GRAPH_VERSION = "v21.0";
 
@@ -20,6 +25,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rl = await checkRateLimit(RATE_LIMITS.UPLOAD_INIT, `user:${user.id}:ig_publish`);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
+    }
+
     const rawBody = await request.json().catch(() => null);
     const parsed = parseBody(instagramPublishSchema, rawBody);
     if (!parsed.success) {
@@ -28,7 +38,11 @@ export async function POST(request: NextRequest) {
 
     const { socialAccountId, containerId, taskId } = parsed.data;
 
-    const { accessToken, account } = await getValidMetaToken(socialAccountId);
+    const { accessToken, account } = await getValidMetaToken(
+      socialAccountId,
+      "instagram",
+      user.id
+    );
     const igUserId = account.platform_account_id;
 
     // Call media_publish endpoint
@@ -43,6 +57,7 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify({
         creation_id: containerId,
       }),
+      signal: AbortSignal.timeout(20_000),
     });
 
     const data = await res.json();
@@ -59,7 +74,7 @@ export async function POST(request: NextRequest) {
     const mediaId = data.id;
     const mediaUrl = mediaId ? `https://www.instagram.com/p/${mediaId}/` : undefined;
 
-    // Update task record in Supabase
+    // Update task record in Supabase (scoped to authenticated user)
     if (taskId && mediaId) {
       await supabase
         .from("publish_tasks")
@@ -71,7 +86,8 @@ export async function POST(request: NextRequest) {
           error_message: null,
           completed_at: new Date().toISOString(),
         })
-        .eq("id", taskId);
+        .eq("id", taskId)
+        .eq("user_id", user.id);
     }
 
     return NextResponse.json({

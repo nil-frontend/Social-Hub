@@ -2,6 +2,12 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { parseBody, instagramScheduleSchema } from "@/lib/validation/schemas";
 import { normalizeHostedVideoUrl } from "@/lib/storage/hosted-url";
+import { validateSafeStoragePath } from "@/lib/security/url-safety";
+import {
+  checkRateLimit,
+  RATE_LIMITS,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 export async function POST(request: NextRequest) {
   try {
@@ -12,6 +18,11 @@ export async function POST(request: NextRequest) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:ig_schedule`);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
     }
 
     const rawBody = await request.json().catch(() => null);
@@ -29,8 +40,7 @@ export async function POST(request: NextRequest) {
     if (hostedVideoUrl) {
       cleanHostedUrl = normalizeHostedVideoUrl(hostedVideoUrl).normalizedUrl;
     } else if (storagePath) {
-      // Enforce user-scoped path isolation
-      if (!storagePath.startsWith(`${user.id}/`)) {
+      if (!validateSafeStoragePath(storagePath, user.id)) {
         return NextResponse.json({ error: "Forbidden storage path." }, { status: 403 });
       }
       cleanStoragePath = storagePath;
@@ -71,9 +81,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { error: updateErr } = await supabase
+    // Verify task ownership and prevent modifying already-published tasks
+    const { data: existingTask, error: taskFetchErr } = await supabase
+      .from("publish_tasks")
+      .select("id, status")
+      .eq("id", taskId)
+      .eq("user_id", user.id)
+      .single();
+
+    if (taskFetchErr || !existingTask) {
+      return NextResponse.json(
+        { error: "Publish task not found or access denied." },
+        { status: 404 }
+      );
+    }
+
+    if (existingTask.status === "published") {
+      return NextResponse.json(
+        { error: "Cannot reschedule an already-published task." },
+        { status: 409 }
+      );
+    }
+
+    const { data: updatedRows, error: updateErr } = await supabase
       .from("publish_tasks")
       .update({
+        social_account_id: socialAccountId,
         status: "scheduled",
         progress_percent: 100,
         storage_path: cleanStoragePath,
@@ -86,10 +119,15 @@ export async function POST(request: NextRequest) {
         error_message: null,
       })
       .eq("id", taskId)
-      .eq("user_id", user.id);
+      .eq("user_id", user.id)
+      .select("id");
 
     if (updateErr) {
       return NextResponse.json({ error: updateErr.message }, { status: 500 });
+    }
+
+    if (!updatedRows || updatedRows.length === 0) {
+      return NextResponse.json({ error: "Task update did not match any owned record." }, { status: 404 });
     }
 
     return NextResponse.json({

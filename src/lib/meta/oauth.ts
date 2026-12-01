@@ -1,12 +1,7 @@
-import fs from "fs";
-import path from "path";
-
 function appendDebugLog(msg: string) {
-  console.log(`[Instagram OAuth] ${msg}`);
-  try {
-    const logPath = path.join(process.cwd(), ".planning", "oauth_debug.log");
-    fs.appendFileSync(logPath, `[${new Date().toISOString()}] ${msg}\n`);
-  } catch {}
+  if (process.env.NODE_ENV !== "production") {
+    console.log(`[Instagram OAuth] ${msg}`);
+  }
 }
 
 export interface MetaTokenResponse {
@@ -383,7 +378,7 @@ export async function fetchInstagramAccountsOnly(
   const appId = creds.appId;
   const appSecret = creds.appSecret;
 
-  appendDebugLog(`Starting Instagram account discovery for token: ${userAccessToken.substring(0, 10)}...`);
+  appendDebugLog("Starting Instagram account discovery");
 
   // Tier 1 (Unified Login / SUAT): Query /me/assigned_instagram_accounts
   // In Meta's Unified Login, tokens are Business Integration System User Access Tokens (SUAT).

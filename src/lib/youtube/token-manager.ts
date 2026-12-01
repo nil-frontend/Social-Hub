@@ -8,18 +8,32 @@ const GOOGLE_TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
  * If the current access token is expired or within 5 minutes of expiring, transparently
  * refreshes it with Google using the decrypted refresh token and updates the database.
  */
-export async function getValidAccessToken(socialAccountId: string): Promise<string> {
+export async function getValidAccessToken(
+  socialAccountId: string,
+  expectedUserId?: string
+): Promise<string> {
   const supabase = createAdminClient();
 
   // 1. Fetch channel record from database
-  const { data: account, error } = await supabase
+  let query = supabase
     .from("social_accounts")
-    .select("id, account_name, is_active, encrypted_access_token, encrypted_refresh_token, token_expires_at")
-    .eq("id", socialAccountId)
-    .single();
+    .select(
+      "id, user_id, platform, account_name, is_active, encrypted_access_token, encrypted_refresh_token, token_expires_at"
+    )
+    .eq("id", socialAccountId);
+
+  if (expectedUserId) {
+    query = query.eq("user_id", expectedUserId);
+  }
+
+  const { data: account, error } = await query.single();
 
   if (error || !account) {
-    throw new Error(`Social account not found: ${socialAccountId}`);
+    throw new Error(`Social account not found or access denied: ${socialAccountId}`);
+  }
+
+  if (account.platform !== "youtube") {
+    throw new Error(`Expected YouTube channel, received "${account.platform}".`);
   }
 
   if (!account.is_active) {
@@ -63,6 +77,7 @@ export async function getValidAccessToken(socialAccountId: string): Promise<stri
       refresh_token: refreshToken,
       grant_type: "refresh_token",
     }),
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!refreshResponse.ok) {

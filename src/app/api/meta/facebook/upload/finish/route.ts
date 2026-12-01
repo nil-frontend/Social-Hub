@@ -10,6 +10,11 @@ import {
   facebookFinishSchema,
   validateFacebookScheduleWindow,
 } from "@/lib/validation/schemas";
+import {
+  checkRateLimit,
+  RATE_LIMITS,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 const META_GRAPH_VERSION = "v21.0";
 
@@ -22,6 +27,11 @@ export async function POST(request: NextRequest) {
 
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const rl = await checkRateLimit(RATE_LIMITS.UPLOAD_INIT, `user:${user.id}:fb_finish`);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
     }
 
     const rawBody = await request.json().catch(() => null);
@@ -47,8 +57,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 1. Retrieve decrypted Page Access Token
-    const { accessToken, account } = await getValidMetaToken(socialAccountId);
+    // 1. Retrieve decrypted Page Access Token (scoped to user + facebook)
+    const { accessToken, account } = await getValidMetaToken(
+      socialAccountId,
+      "facebook",
+      user.id
+    );
     const pageId = account.platform_account_id;
 
     // 2. Determine scheduling timestamp if requested
@@ -84,6 +98,7 @@ export async function POST(request: NextRequest) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(finishPayload),
+      signal: AbortSignal.timeout(20_000),
     });
 
     const data = await res.json().catch(() => ({}));

@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptToken } from "@/lib/crypto";
-import type { SocialAccount } from "@/types/database";
+import type { Platform, SocialAccount } from "@/types/database";
 
 export interface ValidMetaTokenResult {
   accessToken: string;
@@ -9,17 +9,34 @@ export interface ValidMetaTokenResult {
 }
 
 /**
- * Retrieves a social account record and decrypts its stored Meta access token.
+ * Retrieves a social account record belonging to the verified user and decrypts its Meta token.
+ * Uses service role internally because token columns are revoked from client roles,
+ * while strictly enforcing user_id (and optional platform) ownership.
  */
 export async function getValidMetaToken(
-  socialAccountId: string
+  socialAccountId: string,
+  expectedPlatform?: Extract<Platform, "facebook" | "instagram">,
+  expectedUserId?: string
 ): Promise<ValidMetaTokenResult> {
-  const supabase = await createClient();
+  let userId = expectedUserId;
 
-  const { data: account, error } = await supabase
+  if (!userId) {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      throw new Error("Unauthorized: sign in required to access social account credentials.");
+    }
+    userId = user.id;
+  }
+
+  const admin = createAdminClient();
+  const { data: account, error } = await admin
     .from("social_accounts")
     .select("*")
     .eq("id", socialAccountId)
+    .eq("user_id", userId)
     .single();
 
   if (error || !account) {
@@ -27,7 +44,13 @@ export async function getValidMetaToken(
   }
 
   if (!account.is_active) {
-    throw new Error(`Account "${account.account_name}" is currently paused. Please activate it first.`);
+    throw new Error(
+      `Account "${account.account_name}" is currently paused. Please activate it first.`
+    );
+  }
+
+  if (expectedPlatform && account.platform !== expectedPlatform) {
+    throw new Error(`Expected a ${expectedPlatform} account, got "${account.platform}".`);
   }
 
   if (account.platform !== "facebook" && account.platform !== "instagram") {
@@ -35,7 +58,9 @@ export async function getValidMetaToken(
   }
 
   if (!account.encrypted_access_token) {
-    throw new Error(`Missing encrypted access token for account "${account.account_name}". Please reconnect.`);
+    throw new Error(
+      `Missing encrypted access token for account "${account.account_name}". Please reconnect.`
+    );
   }
 
   const accessToken = decryptToken(account.encrypted_access_token);
@@ -50,18 +75,28 @@ export async function getValidMetaToken(
  * Admin-context Meta token loader for background workers (no user session cookies).
  */
 export async function getMetaTokenAdmin(
-  socialAccountId: string
+  socialAccountId: string,
+  expectedUserId?: string
 ): Promise<ValidMetaTokenResult> {
   const admin = createAdminClient();
 
-  const { data: account, error } = await admin
+  let query = admin
     .from("social_accounts")
     .select("*")
-    .eq("id", socialAccountId)
-    .single();
+    .eq("id", socialAccountId);
+
+  if (expectedUserId) {
+    query = query.eq("user_id", expectedUserId);
+  }
+
+  const { data: account, error } = await query.single();
 
   if (error || !account) {
-    throw new Error("Social account not found.");
+    throw new Error("Social account not found or ownership mismatch.");
+  }
+
+  if (account.platform !== "facebook" && account.platform !== "instagram") {
+    throw new Error(`Invalid platform "${account.platform}" for Meta worker.`);
   }
 
   if (!account.is_active) {
@@ -89,7 +124,6 @@ export function formatMetaApiError(errResponse: any, fallbackMessage: string): s
   const subcode = metaError.error_subcode;
   const rawMsg = metaError.message || fallbackMessage;
 
-  // Session / Token Invalidation
   if (code === 190) {
     if (subcode === 463 || subcode === 467) {
       return "Meta access token has expired or been revoked. Please reconnect your account in Channels.";
@@ -97,12 +131,10 @@ export function formatMetaApiError(errResponse: any, fallbackMessage: string): s
     return `Meta authentication error: ${rawMsg}. Please reconnect your account.`;
   }
 
-  // Rate Limiting
   if (code === 368 || code === 4 || code === 17) {
     return "Meta rate limit reached. Please wait a few minutes before publishing again.";
   }
 
-  // Invalid Parameter / Permissions
   if (code === 200 || code === 10) {
     return `Permission error: ${rawMsg}. Ensure your Meta user has permissions to publish on this Page.`;
   }
@@ -111,8 +143,7 @@ export function formatMetaApiError(errResponse: any, fallbackMessage: string): s
 }
 
 /**
- * Automatically marks a Meta social_account as inactive when Meta returns OAuth error 190
- * (token expired, password changed, or user revoked app access).
+ * Automatically marks a Meta social_account as inactive when Meta returns OAuth error 190.
  */
 export async function deactivateMetaAccountIfRevoked(
   socialAccountId: string,

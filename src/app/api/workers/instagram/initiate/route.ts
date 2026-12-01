@@ -6,6 +6,7 @@ import {
   deactivateMetaAccountIfRevoked,
 } from "@/lib/meta/token-manager";
 import { verifyCronAuthorization, cleanupStorageIfUnused } from "@/lib/workers/cron-auth";
+import { validateSafeStoragePath } from "@/lib/security/url-safety";
 
 const META_GRAPH_VERSION = "v21.0";
 
@@ -47,15 +48,18 @@ export async function POST(request: NextRequest) {
 
     for (const task of tasks) {
       try {
-        const { accessToken, account } = await getMetaTokenAdmin(task.social_account_id);
+        const { accessToken, account } = await getMetaTokenAdmin(
+          task.social_account_id,
+          task.user_id
+        );
         const igUserId = account.platform_account_id;
 
         // 1. Resolve direct video URL: user-provided Hosted URL OR 1-hour Storage signed URL
         let videoSourceUrl = task.hosted_video_url?.trim() || "";
 
         if (!videoSourceUrl) {
-          if (!task.storage_path) {
-            throw new Error("Missing both storage_path and hosted_video_url for scheduled Instagram video.");
+          if (!task.storage_path || !validateSafeStoragePath(task.storage_path, task.user_id)) {
+            throw new Error("Missing or invalid storage_path for scheduled Instagram video.");
           }
 
           const { data: signedData, error: signErr } = await admin.storage
@@ -85,6 +89,7 @@ export async function POST(request: NextRequest) {
             caption: (task.caption || "").slice(0, 2200),
             share_to_feed: true,
           }),
+          signal: AbortSignal.timeout(20_000),
         });
 
         const data = await res.json();

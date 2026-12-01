@@ -6,6 +6,11 @@ import {
   deactivateMetaAccountIfRevoked,
 } from "@/lib/meta/token-manager";
 import { parseBody, instagramStatusSchema } from "@/lib/validation/schemas";
+import {
+  checkRateLimit,
+  RATE_LIMITS,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 const META_GRAPH_VERSION = "v21.0";
 
@@ -20,6 +25,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const rl = await checkRateLimit(RATE_LIMITS.UPLOAD_PROXY, `user:${user.id}:ig_status`);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
+    }
+
     const rawBody = await request.json().catch(() => null);
     const parsed = parseBody(instagramStatusSchema, rawBody);
     if (!parsed.success) {
@@ -28,15 +38,20 @@ export async function POST(request: NextRequest) {
 
     const { socialAccountId, containerId } = parsed.data;
 
-    const { accessToken } = await getValidMetaToken(socialAccountId);
+    const { accessToken } = await getValidMetaToken(
+      socialAccountId,
+      "instagram",
+      user.id
+    );
 
-    const statusUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${containerId}?fields=status_code,status`;
+    const statusUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(containerId)}?fields=status_code,status`;
 
     const res = await fetch(statusUrl, {
       method: "GET",
       headers: {
         Authorization: `Bearer ${accessToken}`,
       },
+      signal: AbortSignal.timeout(12_000),
     });
 
     const data = await res.json();

@@ -8,26 +8,51 @@ export interface NormalizedHostedUrl {
 }
 
 function isPrivateOrLocalHostname(hostname: string): boolean {
-  const host = hostname.toLowerCase();
+  const host = hostname.trim().replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
   if (
+    !host ||
     host === "localhost" ||
+    host.endsWith(".localhost") ||
     host === "0.0.0.0" ||
+    host === "::" ||
     host === "::1" ||
-    host === "[::1]" ||
     host.endsWith(".local") ||
     host.endsWith(".internal")
   ) {
     return true;
   }
 
-  // Block RFC1918 & loopback IPv4 ranges
+  // Reject single-integer or hex/octal IP representations (e.g. 2130706433, 0x7f000001)
+  if (/^\d+$/.test(host) || /^0x[0-9a-f]+$/i.test(host)) {
+    return true;
+  }
+
+  // Block RFC1918, CGNAT, loopback, link-local & multicast IPv4 ranges
   const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4Match) {
     const [a, b] = [Number(ipv4Match[1]), Number(ipv4Match[2])];
-    if (a === 127 || a === 10 || a === 0) return true;
-    if (a === 192 && b === 168) return true;
+    if (a === 127 || a === 10 || a === 0 || a >= 224) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    if (a === 192 && (b === 168 || b === 0)) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 169 && b === 254) return true;
+    if (a === 198 && (b === 18 || b === 19)) return true;
+  }
+
+  // Block private / link-local / mapped IPv6 literals
+  if (host.includes(":")) {
+    if (
+      host.startsWith("::ffff:") ||
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      host.startsWith("fe8") ||
+      host.startsWith("fe9") ||
+      host.startsWith("fea") ||
+      host.startsWith("feb") ||
+      host.startsWith("ff")
+    ) {
+      return true;
+    }
   }
 
   return false;
@@ -48,6 +73,14 @@ export function normalizeHostedVideoUrl(rawInput: string): NormalizedHostedUrl {
 
   if (parsed.protocol !== "https:") {
     throw new Error("Hosted Video URL must start with https:// so Instagram servers can fetch it.");
+  }
+
+  if (parsed.username || parsed.password) {
+    throw new Error("URLs with embedded credentials are not permitted.");
+  }
+
+  if (parsed.port && parsed.port !== "443") {
+    throw new Error("Custom ports are not permitted in Hosted Video URLs.");
   }
 
   if (isPrivateOrLocalHostname(parsed.hostname)) {

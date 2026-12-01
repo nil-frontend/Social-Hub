@@ -1,11 +1,14 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { getCurrentUser } from "@/app/actions/auth";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { verifyGeminiApiKey } from "@/lib/ai/gemini-client";
 import { encryptGeminiApiKey } from "@/lib/ai/user-api-key";
+import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import {
   parseBody,
   updateDisplayNameSchema,
@@ -112,6 +115,14 @@ export async function updatePasswordAction(input: {
     return { success: false, error: "Unauthorized. Please sign in." };
   }
 
+  const rl = await checkRateLimit(RATE_LIMITS.PASSWORD_UPDATE, `user:${user.id}`);
+  if (!rl.allowed) {
+    return {
+      success: false,
+      error: `Too many password attempts. Please wait ${rl.retryAfterSeconds}s and try again.`,
+    };
+  }
+
   const parsed = parseBody(updatePasswordSchema, input);
   if (!parsed.success) {
     return { success: false, error: parsed.error };
@@ -159,11 +170,16 @@ export async function sendPasswordResetEmailAction(): Promise<{
     return { success: false, error: "No email address associated with this account." };
   }
 
+  const rl = await checkRateLimit(RATE_LIMITS.AUTH_RESET_EMAIL, `user:${user.id}`);
+  if (!rl.allowed) {
+    return {
+      success: false,
+      error: `Please wait ${rl.retryAfterSeconds}s before requesting another password reset email.`,
+    };
+  }
+
   const headersList = await headers();
-  const host = headersList.get("host") || "localhost:3000";
-  const protocol =
-    headersList.get("x-forwarded-proto") || (host.includes("localhost") ? "http" : "https");
-  const origin = `${protocol}://${host}`;
+  const origin = resolveTrustedRequestOrigin(headersList);
 
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
@@ -189,6 +205,14 @@ export async function saveAndVerifyGeminiKeyAction(rawKey: string): Promise<{
     return { success: false, error: "Unauthorized. Please sign in." };
   }
 
+  const rl = await checkRateLimit(RATE_LIMITS.AI_KEY_VERIFY, `user:${user.id}`);
+  if (!rl.allowed) {
+    return {
+      success: false,
+      error: `Too many key verification attempts. Please retry in ${rl.retryAfterSeconds}s.`,
+    };
+  }
+
   const parsed = parseBody(saveGeminiKeySchema, { apiKey: rawKey });
   if (!parsed.success) {
     return { success: false, error: parsed.error };
@@ -205,8 +229,9 @@ export async function saveAndVerifyGeminiKeyAction(rawKey: string): Promise<{
   const { encrypted, hint } = encryptGeminiApiKey(parsed.data.apiKey);
   const now = new Date().toISOString();
 
-  const supabase = await createClient();
-  const { error: updateErr } = await supabase
+  // Encrypted key column writes require service role after column privilege revocation.
+  const admin = createAdminClient();
+  const { error: updateErr } = await admin
     .from("profiles")
     .update({
       gemini_api_key_encrypted: encrypted,
@@ -240,8 +265,8 @@ export async function removeGeminiKeyAction(): Promise<{
     return { success: false, error: "Unauthorized. Please sign in." };
   }
 
-  const supabase = await createClient();
-  const { error } = await supabase
+  const admin = createAdminClient();
+  const { error } = await admin
     .from("profiles")
     .update({
       gemini_api_key_encrypted: null,

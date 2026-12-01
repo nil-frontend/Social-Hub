@@ -6,8 +6,9 @@ import { getCurrentUser } from "@/app/actions/auth";
 import { revalidatePath } from "next/cache";
 import { getValidAccessToken } from "@/lib/youtube/token-manager";
 import { getValidMetaToken } from "@/lib/meta/token-manager";
-import { validateFacebookScheduleWindow } from "@/lib/validation/schemas";
+import { uuidSchema, validateFacebookScheduleWindow } from "@/lib/validation/schemas";
 import { cleanupStorageIfUnused } from "@/lib/workers/cron-auth";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import type { CalendarDrop, DropStatus } from "@/types/calendar";
 import type { Platform } from "@/types/database";
 
@@ -158,6 +159,18 @@ export async function rescheduleDropAction(
       return { success: false, error: "Unauthorized. Please sign in." };
     }
 
+    if (!uuidSchema.safeParse(draftId).success) {
+      return { success: false, error: "Invalid draft ID." };
+    }
+
+    const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:reschedule`);
+    if (!rl.allowed) {
+      return {
+        success: false,
+        error: `Too many schedule changes. Please wait ${rl.retryAfterSeconds}s.`,
+      };
+    }
+
     if (!draftId || !newDateTimeIso) {
       return { success: false, error: "Missing draft ID or release timestamp." };
     }
@@ -209,7 +222,11 @@ export async function rescheduleDropAction(
           return { success: false, error: fbWin.error };
         }
         try {
-          const { accessToken } = await getValidMetaToken(task.social_account_id);
+          const { accessToken } = await getValidMetaToken(
+            task.social_account_id,
+            "facebook",
+            user.id
+          );
           const fbRes = await fetch(
             `https://graph.facebook.com/v21.0/${encodeURIComponent(task.platform_video_id)}`,
             {
@@ -221,6 +238,7 @@ export async function rescheduleDropAction(
               body: JSON.stringify({
                 scheduled_publish_time: Math.floor(scheduledDate.getTime() / 1000),
               }),
+              signal: AbortSignal.timeout(15_000),
             }
           );
           if (!fbRes.ok) {
@@ -250,7 +268,7 @@ export async function rescheduleDropAction(
           .eq("user_id", user.id);
       } else if (platform === "youtube" && task.platform_video_id) {
         try {
-          const ytToken = await getValidAccessToken(task.social_account_id);
+          const ytToken = await getValidAccessToken(task.social_account_id, user.id);
 
           // Fetch existing video status first so we preserve fields like selfDeclaredMadeForKids
           const getRes = await fetch(
@@ -259,6 +277,7 @@ export async function rescheduleDropAction(
             )}`,
             {
               headers: { Authorization: `Bearer ${ytToken}` },
+              signal: AbortSignal.timeout(15_000),
             }
           );
           const getJson = await getRes.json().catch(() => ({}));
@@ -298,6 +317,7 @@ export async function rescheduleDropAction(
                   publishAt: isoString,
                 },
               }),
+              signal: AbortSignal.timeout(15_000),
             }
           );
           if (!ytRes.ok) {
@@ -399,6 +419,18 @@ export async function cancelScheduledDropAction(
       return { success: false, error: "Unauthorized. Please sign in." };
     }
 
+    if (!uuidSchema.safeParse(draftId).success) {
+      return { success: false, error: "Invalid draft ID." };
+    }
+
+    const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:cancel`);
+    if (!rl.allowed) {
+      return {
+        success: false,
+        error: `Please wait ${rl.retryAfterSeconds}s before cancelling more drops.`,
+      };
+    }
+
     const supabase = await createClient();
     const admin = createAdminClient();
     const warnings: string[] = [];
@@ -409,7 +441,7 @@ export async function cancelScheduledDropAction(
     const { data: allTasks } = await supabase
       .from("publish_tasks")
       .select(`
-        id, status, platform_video_id, storage_path, social_account_id,
+        id, status, platform_video_id, storage_path, social_account_id, scheduled_publish_at,
         social_accounts ( platform, account_name )
       `)
       .eq("draft_id", draftId)
@@ -430,15 +462,23 @@ export async function cancelScheduledDropAction(
     for (const task of targetTasks) {
       const platform = (task.social_accounts as any)?.platform as Platform | undefined;
       const accountName = (task.social_accounts as any)?.account_name || "Channel";
+      const scheduledMs = task.scheduled_publish_at
+        ? new Date(task.scheduled_publish_at).getTime()
+        : NaN;
+      const isFutureScheduled = !Number.isNaN(scheduledMs) && scheduledMs > Date.now();
+      const canDeleteExternal = task.status === "scheduled" || isFutureScheduled;
 
-      if (platform === "youtube" && task.platform_video_id) {
+      if (!canDeleteExternal && task.status === "published") {
+        warnings.push(`${accountName}: Already published live; removed only from Hub schedule.`);
+      } else if (platform === "youtube" && task.platform_video_id) {
         try {
-          const ytToken = await getValidAccessToken(task.social_account_id);
+          const ytToken = await getValidAccessToken(task.social_account_id, user.id);
           const delRes = await fetch(
             `https://www.googleapis.com/youtube/v3/videos?id=${encodeURIComponent(task.platform_video_id)}`,
             {
               method: "DELETE",
               headers: { Authorization: `Bearer ${ytToken}` },
+              signal: AbortSignal.timeout(15_000),
             }
           );
           if (!delRes.ok && delRes.status !== 404) {
@@ -458,12 +498,17 @@ export async function cancelScheduledDropAction(
         }
       } else if (platform === "facebook" && task.platform_video_id) {
         try {
-          const { accessToken } = await getValidMetaToken(task.social_account_id);
+          const { accessToken } = await getValidMetaToken(
+            task.social_account_id,
+            "facebook",
+            user.id
+          );
           const delRes = await fetch(
             `https://graph.facebook.com/v21.0/${encodeURIComponent(task.platform_video_id)}`,
             {
               method: "DELETE",
               headers: { Authorization: `Bearer ${accessToken}` },
+              signal: AbortSignal.timeout(15_000),
             }
           );
           if (!delRes.ok) {
@@ -474,7 +519,7 @@ export async function cancelScheduledDropAction(
         }
       }
 
-      if (task.status === "scheduled" || task.status === "pending" || task.status === "published") {
+      if (task.status === "scheduled" || task.status === "pending" || (task.status === "published" && isFutureScheduled)) {
         await supabase
           .from("publish_tasks")
           .update({

@@ -25,8 +25,8 @@ export interface SocialAccount {
   platform_account_id: string; // e.g. YouTube Channel ID
   account_name: string; // e.g. Channel Title
   account_avatar_url: string | null;
-  encrypted_access_token: string;
-  encrypted_refresh_token: string | null;
+  encrypted_access_token?: string;
+  encrypted_refresh_token?: string | null;
   token_expires_at: string | null;
   platform_metadata: {
     subscriber_count?: string;

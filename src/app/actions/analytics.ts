@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/app/actions/auth";
 import { fetchYouTubeVideoStats } from "@/lib/analytics/youtube-stats";
 import { fetchFacebookVideoStats, fetchInstagramReelStats } from "@/lib/analytics/meta-stats";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import type {
   AnalyticsSummary,
   VideoAnalyticsItem,
@@ -49,9 +50,14 @@ export async function getCrossPlatformAnalyticsAction(
     const user = await getCurrentUser();
     if (!user) return defaultSummary;
 
+    const rl = await checkRateLimit(RATE_LIMITS.ANALYTICS_READ, `user:${user.id}:analytics`);
+    if (!rl.allowed) {
+      return defaultSummary;
+    }
+
     const supabase = await createClient();
 
-    // 1. Fetch all published tasks with associated channel and draft details
+    // 1. Fetch recent published tasks (bounded to prevent fan-out amplification)
     const { data: tasks, error: tasksError } = await supabase
       .from("publish_tasks")
       .select(`
@@ -70,7 +76,8 @@ export async function getCrossPlatformAnalyticsAction(
       `)
       .eq("user_id", user.id)
       .eq("status", "published")
-      .order("completed_at", { ascending: false });
+      .order("completed_at", { ascending: false })
+      .limit(100);
 
     if (tasksError || !tasks || tasks.length === 0) {
       return defaultSummary;
@@ -95,9 +102,9 @@ export async function getCrossPlatformAnalyticsAction(
 
     // 3. Batch fetch live statistics across platforms in parallel
     const [ytStats, fbStats, igStats] = await Promise.all([
-      fetchYouTubeVideoStats(ytItems),
-      fetchFacebookVideoStats(fbItems),
-      fetchInstagramReelStats(igItems),
+      fetchYouTubeVideoStats(ytItems, user.id),
+      fetchFacebookVideoStats(fbItems, user.id),
+      fetchInstagramReelStats(igItems, user.id),
     ]);
 
     // 4. Map tasks into VideoAnalyticsItems

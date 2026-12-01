@@ -11,12 +11,12 @@ export interface YouTubeVideoStats {
  * Fetches real-time statistics from YouTube Data API v3 for an array of video IDs.
  */
 export async function fetchYouTubeVideoStats(
-  items: { videoId: string; socialAccountId: string }[]
+  items: { videoId: string; socialAccountId: string }[],
+  userId?: string
 ): Promise<Record<string, YouTubeVideoStats>> {
   const result: Record<string, YouTubeVideoStats> = {};
   if (items.length === 0) return result;
 
-  // Group items by socialAccountId to batch efficiently per access token
   const byAccount: Record<string, string[]> = {};
   for (const item of items) {
     if (!byAccount[item.socialAccountId]) {
@@ -27,25 +27,29 @@ export async function fetchYouTubeVideoStats(
 
   for (const [socialAccountId, videoIds] of Object.entries(byAccount)) {
     try {
-      const accessToken = await getValidAccessToken(socialAccountId);
+      const accessToken = await getValidAccessToken(socialAccountId, userId);
 
-      // YouTube API supports up to 50 IDs per request
       const chunks: string[][] = [];
       for (let i = 0; i < videoIds.length; i += 50) {
         chunks.push(videoIds.slice(i, i + 50));
       }
 
       for (const chunk of chunks) {
-        const url = `https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${chunk.join(",")}`;
+        const url = `https://www.googleapis.com/youtube/v3/videos?part=statistics&id=${chunk
+          .map((id) => encodeURIComponent(id))
+          .join(",")}`;
         const response = await fetch(url, {
           headers: {
             Authorization: `Bearer ${accessToken}`,
             Accept: "application/json",
           },
+          signal: AbortSignal.timeout(8_000),
         });
 
         if (!response.ok) {
-          console.warn(`YouTube stats API returned HTTP ${response.status} for account ${socialAccountId}`);
+          console.warn(
+            `YouTube stats API returned HTTP ${response.status} for account ${socialAccountId}`
+          );
           continue;
         }
 

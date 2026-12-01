@@ -5,8 +5,15 @@ import {
   formatMetaApiError,
   deactivateMetaAccountIfRevoked,
 } from "@/lib/meta/token-manager";
+import { uuidSchema } from "@/lib/validation/schemas";
+import {
+  checkRateLimit,
+  RATE_LIMITS,
+  rateLimitExceededResponse,
+} from "@/lib/rate-limit";
 
 const META_GRAPH_VERSION = "v21.0";
+const MAX_CHUNK_BYTES = 10 * 1024 * 1024; // 10 MB per proxy chunk
 
 export async function POST(request: NextRequest) {
   try {
@@ -19,21 +26,43 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const formData = await request.formData();
-    const socialAccountId = formData.get("socialAccountId") as string;
-    const uploadSessionId = formData.get("uploadSessionId") as string;
-    const startOffset = (formData.get("startOffset") as string) || "0";
-    const chunk = formData.get("video_file_chunk") as File;
+    const rl = await checkRateLimit(RATE_LIMITS.UPLOAD_PROXY, `user:${user.id}:fb_transfer`);
+    if (!rl.allowed) {
+      return rateLimitExceededResponse(rl);
+    }
 
-    if (!socialAccountId || !uploadSessionId || !chunk) {
+    const formData = await request.formData();
+    const rawAccountId = ((formData.get("socialAccountId") as string) || "").trim();
+    const uploadSessionId = ((formData.get("uploadSessionId") as string) || "").trim();
+    const startOffset = ((formData.get("startOffset") as string) || "0").trim();
+    const chunk = formData.get("video_file_chunk") as File | null;
+
+    const accountParse = uuidSchema.safeParse(rawAccountId);
+    if (!accountParse.success) {
+      return NextResponse.json({ error: "Invalid socialAccountId." }, { status: 400 });
+    }
+
+    if (!uploadSessionId || !/^[a-zA-Z0-9_-]{1,128}$/.test(uploadSessionId)) {
+      return NextResponse.json({ error: "Invalid uploadSessionId." }, { status: 400 });
+    }
+
+    if (!/^\d{1,16}$/.test(startOffset)) {
+      return NextResponse.json({ error: "Invalid startOffset." }, { status: 400 });
+    }
+
+    if (!chunk || !(chunk instanceof File) || chunk.size <= 0 || chunk.size > MAX_CHUNK_BYTES) {
       return NextResponse.json(
-        { error: "socialAccountId, uploadSessionId, and video_file_chunk are required." },
+        { error: "Video chunk must be between 1 byte and 10 MB." },
         { status: 400 }
       );
     }
 
-    // 1. Retrieve decrypted Page Access Token
-    const { accessToken, account } = await getValidMetaToken(socialAccountId);
+    // 1. Retrieve decrypted Page Access Token (scoped to user + facebook)
+    const { accessToken, account } = await getValidMetaToken(
+      accountParse.data,
+      "facebook",
+      user.id
+    );
     const pageId = account.platform_account_id;
 
     // 2. Transfer chunk to Facebook Graph API
@@ -51,12 +80,13 @@ export async function POST(request: NextRequest) {
         Authorization: `Bearer ${accessToken}`,
       },
       body: fbFormData,
+      signal: AbortSignal.timeout(30_000),
     });
 
     const data = await res.json();
 
     if (!res.ok) {
-      await deactivateMetaAccountIfRevoked(socialAccountId, data);
+      await deactivateMetaAccountIfRevoked(accountParse.data, data);
       const errorMsg = formatMetaApiError(
         data,
         `Facebook video chunk transfer failed (${res.status})`
