@@ -94,18 +94,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialDrops }) => {
     setIsModalOpen(true);
   };
 
-  // Optimistic Reschedule
-  const handleRescheduled = (draftId: string, newDateTimeIso: string) => {
+  // Optimistic Reschedule (scoped strictly to the selected channel drop)
+  const handleRescheduled = (dropId: string, _draftId: string, newDateTimeIso: string) => {
     setDrops((prev) =>
       prev.map((d) =>
-        d.draftId === draftId ? { ...d, scheduledAt: newDateTimeIso } : d
+        d.id === dropId ? { ...d, scheduledAt: newDateTimeIso } : d
       )
     );
   };
 
-  // Optimistic Cancellation
-  const handleCancelled = (draftId: string) => {
-    setDrops((prev) => prev.filter((d) => d.draftId !== draftId));
+  // Optimistic Cancellation (scoped strictly to the selected channel drop)
+  const handleCancelled = (dropId: string) => {
+    setDrops((prev) => prev.filter((d) => d.id !== dropId));
   };
 
   // Platform Filtering

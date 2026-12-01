@@ -26,8 +26,8 @@ interface RescheduleModalProps {
   drop: CalendarDrop | null;
   isOpen: boolean;
   onClose: () => void;
-  onRescheduled: (draftId: string, newDateTimeIso: string) => void;
-  onCancelled: (draftId: string) => void;
+  onRescheduled: (dropId: string, draftId: string, newDateTimeIso: string) => void;
+  onCancelled: (dropId: string, draftId: string) => void;
 }
 
 export const RescheduleModal: React.FC<RescheduleModalProps> = ({
@@ -95,7 +95,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
     setErrorMessage(null);
 
     const isoString = new Date(selectedDateTime).toISOString();
-    const res = await rescheduleDropAction(drop.draftId, isoString);
+    const res = await rescheduleDropAction(drop.draftId, isoString, drop.id);
     setIsUpdating(false);
     setConfirmAction(null);
 
@@ -105,7 +105,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
       } else {
         toast.success("Scheduled drop updated.");
       }
-      onRescheduled(drop.draftId, isoString);
+      onRescheduled(drop.id, drop.draftId, isoString);
       onClose();
     } else {
       setErrorMessage(res.error || "Failed to update scheduled drop.");
@@ -117,7 +117,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
     setIsCancelling(true);
     setErrorMessage(null);
 
-    const res = await cancelScheduledDropAction(drop.draftId);
+    const res = await cancelScheduledDropAction(drop.draftId, drop.id);
     setIsCancelling(false);
     setConfirmAction(null);
 
@@ -127,7 +127,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
       } else {
         toast.success("Scheduled drop cancelled.");
       }
-      onCancelled(drop.draftId);
+      onCancelled(drop.id, drop.draftId);
       onClose();
     } else {
       setErrorMessage(res.error || "Failed to cancel scheduled drop.");
@@ -387,7 +387,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
         onConfirm={handleSaveReschedule}
         isLoading={isUpdating}
         title="Confirm Reschedule"
-        description="Update the release schedule across your connected platform and calendar?"
+        description={`Update the release schedule for this ${platformInfo.name} channel and your calendar?`}
         confirmLabel="Confirm New Time"
         details={[
           { label: "Video", value: drop.title },
@@ -413,7 +413,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
         isLoading={isCancelling}
         variant="danger"
         title="Cancel Scheduled Drop?"
-        description="This will unschedule the drop across YouTube, Facebook, or your Instagram storage queue and move the video back to drafts."
+        description={`This will unschedule this ${platformInfo.name} drop (${drop.channelName}) without affecting your other channels.`}
         confirmLabel="Confirm Cancel Drop"
         details={[
           { label: "Video", value: drop.title },

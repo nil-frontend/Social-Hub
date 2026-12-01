@@ -160,7 +160,8 @@ export async function getPublishHistory(): Promise<PublishTaskWithDetails[]> {
       channel_avatar_url: row.social_accounts?.account_avatar_url || null,
       platform: (row.social_accounts?.platform || "youtube") as "youtube" | "facebook" | "instagram",
       video_title: row.video_drafts?.title || "Untitled Video",
-      scheduled_publish_at: row.video_drafts?.scheduled_publish_at || null,
+      scheduled_publish_at:
+        row.scheduled_publish_at || row.video_drafts?.scheduled_publish_at || null,
     }));
   } catch (err) {
     console.error("Error fetching publish history:", err);
