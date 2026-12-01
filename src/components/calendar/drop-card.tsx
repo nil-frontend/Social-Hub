@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
+import { LocalTime } from "@/components/ui/local-time";
 import type { CalendarDrop } from "@/types/calendar";
 import { Tv, Share2, Instagram, Clock, CheckCircle2, AlertCircle } from "lucide-react";
 
@@ -11,10 +12,18 @@ interface DropCardProps {
 }
 
 export const DropCard: React.FC<DropCardProps> = ({ drop, onClick }) => {
-  const dropDate = new Date(drop.scheduledAt);
-  const timeString = isNaN(dropDate.getTime())
-    ? "--:--"
-    : dropDate.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const [localTimeTitle, setLocalTimeTitle] = useState<string>("");
+
+  useEffect(() => {
+    const dropDate = new Date(drop.scheduledAt);
+    if (isNaN(dropDate.getTime())) {
+      setLocalTimeTitle("");
+      return;
+    }
+    setLocalTimeTitle(
+      dropDate.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })
+    );
+  }, [drop.scheduledAt]);
 
   const platformStyles = {
     youtube: {
@@ -42,7 +51,11 @@ export const DropCard: React.FC<DropCardProps> = ({ drop, onClick }) => {
     <div
       onClick={() => onClick(drop)}
       className={`group relative p-2 rounded-xl border transition-all text-left cursor-pointer shadow-2xs active:scale-[0.98] ${platformStyles.bg}`}
-      title={`${drop.title} (${timeString} on ${drop.channelName})`}
+      title={
+        localTimeTitle
+          ? `${drop.title} (${localTimeTitle} on ${drop.channelName})`
+          : `${drop.title} on ${drop.channelName}`
+      }
     >
       <div className="flex items-center justify-between gap-1.5 mb-1">
         <div className="flex items-center gap-1.5 min-w-0">
@@ -58,9 +71,11 @@ export const DropCard: React.FC<DropCardProps> = ({ drop, onClick }) => {
           ) : (
             platformStyles.icon
           )}
-          <span suppressHydrationWarning className="text-[10px] font-semibold tracking-tight truncate">
-            {timeString}
-          </span>
+          <LocalTime
+            date={drop.scheduledAt}
+            format="time"
+            className="text-[10px] font-semibold tracking-tight truncate tabular-nums"
+          />
         </div>
 
         {drop.status === "published" ? (

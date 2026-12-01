@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppleButton } from "@/components/ui/apple/button";
 import type { CalendarViewMode } from "@/types/calendar";
@@ -49,7 +49,14 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
   onClearTargetQueue,
   isClearingTargetQueue = false,
 }) => {
+  const [isMounted, setIsMounted] = useState(false);
+
+  useEffect(() => {
+    setIsMounted(true);
+  }, []);
+
   const formatDateLabel = () => {
+    if (!isMounted) return "...";
     if (viewMode === "day") {
       return currentDate.toLocaleDateString("en-US", {
         month: "long",

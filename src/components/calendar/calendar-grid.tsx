@@ -66,6 +66,8 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   const x = useMotionValue(0);
   const activeAnimRef = useRef<ReturnType<typeof animate> | null>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isMounted, setIsMounted] = useState(false);
+  const hasMountedRef = useRef(false);
 
   const didDragRef = useRef(false);
   const clearClickGuardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -94,6 +96,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   });
 
   useEffect(() => {
+    setIsMounted(true);
     return () => {
       activeAnimRef.current?.stop();
       if (clearClickGuardTimerRef.current) {
@@ -106,6 +109,16 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     const prev = prevAnchorRef.current;
     const nextDate = startOfLocalDay(currentDate);
     prevAnchorRef.current = { date: nextDate, viewMode };
+
+    if (!isMounted || !hasMountedRef.current) {
+      if (isMounted) {
+        hasMountedRef.current = true;
+      }
+      activeAnimRef.current?.stop();
+      activeAnimRef.current = null;
+      x.jump(0);
+      return;
+    }
 
     if (justSettledRef.current) {
       justSettledRef.current = false;
@@ -166,7 +179,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
         x.jump(0);
       },
     });
-  }, [currentDate, viewMode, x]);
+  }, [currentDate, viewMode, x, isMounted]);
 
   const commitDateShift = (shiftAmount: number) => {
     if (!onDateChange || shiftAmount === 0) {
@@ -349,10 +362,11 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   };
 
-  const todayStr = formatLocalDate(new Date());
+  const todayStr = isMounted ? formatLocalDate(new Date()) : "";
 
-  // Group drops by local YYYY-MM-DD
+  // Group drops by local YYYY-MM-DD strictly on client so SSR UTC never mis-buckets drops
   const dropsByDate = useMemo(() => {
+    if (!isMounted) return {};
     const grouped: Record<string, CalendarDrop[]> = {};
     for (const drop of drops) {
       const d = new Date(drop.scheduledAt);
@@ -362,7 +376,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
       grouped[key].push(drop);
     }
     return grouped;
-  }, [drops]);
+  }, [drops, isMounted]);
 
   /* -------------------------------------------------------------------------- */
   /* Month View Rendering (3-month sliding carousel)                            */
@@ -598,12 +612,14 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   const renderDayPanel = (targetDay: Date) => {
     const dateKey = formatLocalDate(targetDay);
     const dayDrops = dropsByDate[dateKey] || [];
-    const formattedDate = targetDay.toLocaleDateString("en-US", {
-      weekday: "long",
-      month: "long",
-      day: "numeric",
-      year: "numeric",
-    });
+    const formattedDate = isMounted
+      ? targetDay.toLocaleDateString("en-US", {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+          year: "numeric",
+        })
+      : "...";
 
     return (
       <div key={dateKey} className="w-1/3 shrink-0 p-6 space-y-4">

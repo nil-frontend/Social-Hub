@@ -27,6 +27,10 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialDrops }) => {
   const [isClearingTargetQueue, setIsClearingTargetQueue] = useState(false);
 
   useEffect(() => {
+    setCurrentDate(new Date());
+  }, []);
+
+  useEffect(() => {
     setDrops(initialDrops);
   }, [initialDrops]);
 
