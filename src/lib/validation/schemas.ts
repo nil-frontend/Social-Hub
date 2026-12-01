@@ -72,6 +72,36 @@ export const instagramScheduleSchema = z.object({
   scheduledPublishAt: z.string().datetime({ offset: true }),
 });
 
+export const updateDisplayNameSchema = z.object({
+  fullName: z
+    .string()
+    .trim()
+    .min(2, "Display name must be at least 2 characters.")
+    .max(80, "Display name must be under 80 characters."),
+});
+
+export const updatePasswordSchema = z
+  .object({
+    currentPassword: z.string().optional().default(""),
+    newPassword: z
+      .string()
+      .min(6, "New password must be at least 6 characters.")
+      .max(128, "Password must be under 128 characters."),
+    confirmPassword: z.string(),
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
+export const saveGeminiKeySchema = z.object({
+  apiKey: z
+    .string()
+    .trim()
+    .min(20, "Gemini API key appears too short.")
+    .max(200, "Gemini API key appears too long."),
+});
+
 /**
  * Validates Facebook native scheduling window (10 minutes to 30 days in the future).
  */

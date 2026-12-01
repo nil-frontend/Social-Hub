@@ -11,7 +11,8 @@ import {
   Copy, 
   Tv, 
   UploadCloud, 
-  LayoutDashboard 
+  LayoutDashboard,
+  Settings 
 } from "lucide-react";
 import { signOut } from "@/app/actions/auth";
 
@@ -164,6 +165,14 @@ export const UserNavDropdown: React.FC<UserNavDropdownProps> = ({
             >
               <UploadCloud className="w-3.5 h-3.5 text-white/60" />
               <span>Distribute Video</span>
+            </Link>
+            <Link
+              href="/settings"
+              onClick={() => setIsOpen(false)}
+              className="flex items-center gap-2.5 px-3 py-1.5 text-[12px] text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+            >
+              <Settings className="w-3.5 h-3.5 text-white/60" />
+              <span>Settings & AI Key</span>
             </Link>
           </div>
 

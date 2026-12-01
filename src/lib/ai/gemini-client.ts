@@ -45,20 +45,86 @@ export interface BatchMetadataOutput {
 const PRIMARY_MODEL = "gemini-2.0-flash";
 const FALLBACK_MODEL = "gemini-1.5-flash";
 
+function requireGeminiApiKey(apiKeyOverride?: string): string {
+  const key = (apiKeyOverride || process.env.GEMINI_API_KEY || "").trim();
+  if (!key || key === "placeholder-gemini-api-key") {
+    throw new Error(
+      "No Gemini API key configured. Add one in Settings → AI Configuration to use AI generation."
+    );
+  }
+  return key;
+}
+
+/**
+ * Validates a user-provided Gemini API key live against the Google Generative Language API.
+ */
+export async function verifyGeminiApiKey(rawKey: string): Promise<{
+  valid: boolean;
+  model?: string;
+  error?: string;
+}> {
+  const key = rawKey.trim();
+  if (!key || key.length < 20 || !key.startsWith("AIza")) {
+    return {
+      valid: false,
+      error: "Invalid key format. Google AI Studio Gemini API keys start with \"AIza\".",
+    };
+  }
+
+  for (const model of [PRIMARY_MODEL, FALLBACK_MODEL]) {
+    try {
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+        key
+      )}`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: "OK" }] }],
+          generationConfig: { maxOutputTokens: 4 },
+        }),
+        cache: "no-store",
+      });
+
+      if (res.ok) {
+        return { valid: true, model };
+      }
+
+      const errJson = await res.json().catch(() => ({}));
+      const msg = errJson?.error?.message || `HTTP ${res.status}`;
+
+      // Try fallback model only if this specific model wasn't found
+      if (res.status === 404 && model === PRIMARY_MODEL) {
+        continue;
+      }
+
+      return {
+        valid: false,
+        error: `Google rejected this key: ${msg}`,
+      };
+    } catch (err: any) {
+      return {
+        valid: false,
+        error: err?.message || "Network error while verifying Gemini API key.",
+      };
+    }
+  }
+
+  return {
+    valid: false,
+    error: "Could not verify the Gemini API key against any supported Flash model.",
+  };
+}
+
 /**
  * Invokes Google Gemini API with native structured JSON output to produce
  * a complete, platform-optimized video metadata suite.
  */
 export async function generateVideoMetadata(
-  input: GenerateMetadataInput
+  input: GenerateMetadataInput,
+  apiKeyOverride?: string
 ): Promise<GeneratedMetadataOutput> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === "placeholder-gemini-api-key") {
-    throw new Error(
-      "GEMINI_API_KEY is not configured in .env.local. Follow docs/GEMINI_API_SETUP_GUIDE.md to obtain a free key from Google AI Studio."
-    );
-  }
-
+  const apiKey = requireGeminiApiKey(apiKeyOverride);
   const prompt = buildMetadataPrompt(input);
 
   try {
@@ -74,12 +140,10 @@ export async function generateVideoMetadata(
  */
 export async function generateTitleVariants(
   topicOrSummary: string,
-  tone: "viral" | "educational" | "storytelling" = "viral"
+  tone: "viral" | "educational" | "storytelling" = "viral",
+  apiKeyOverride?: string
 ): Promise<string[]> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in .env.local.");
-  }
+  const apiKey = requireGeminiApiKey(apiKeyOverride);
 
   const prompt = `
 Generate 5 distinct high-performing video titles for a video about: "${topicOrSummary}".
@@ -100,12 +164,10 @@ Output strictly JSON matching this schema:
  */
 export async function generateTags(
   title: string,
-  description: string
+  description: string,
+  apiKeyOverride?: string
 ): Promise<string[]> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured in .env.local.");
-  }
+  const apiKey = requireGeminiApiKey(apiKeyOverride);
 
   const prompt = `
 Generate 15 high-ranking YouTube and Google search tags for a video with:
@@ -129,17 +191,15 @@ Output strictly JSON:
  * Generates distinct titles, 1-line hooks, and episode-specific tags for an entire
  * batch upload queue in a single structured Gemini request.
  */
-export async function generateBatchMetadata(input: {
-  topicContext: string;
-  tone?: "viral" | "educational" | "storytelling";
-  items: BatchMetadataRequestItem[];
-}): Promise<BatchMetadataOutput> {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey || apiKey === "placeholder-gemini-api-key") {
-    throw new Error(
-      "GEMINI_API_KEY is not configured in .env.local. Obtain a free key from Google AI Studio."
-    );
-  }
+export async function generateBatchMetadata(
+  input: {
+    topicContext: string;
+    tone?: "viral" | "educational" | "storytelling";
+    items: BatchMetadataRequestItem[];
+  },
+  apiKeyOverride?: string
+): Promise<BatchMetadataOutput> {
+  const apiKey = requireGeminiApiKey(apiKeyOverride);
 
   const itemSummary = input.items
     .map((item, idx) => `${idx + 1}. id="${item.id}" | filename="${item.filename}" | draftTitle="${item.currentTitle}"`)

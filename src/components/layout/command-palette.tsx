@@ -14,6 +14,7 @@ import {
   Search,
   Plus,
   X,
+  Settings,
 } from "lucide-react";
 
 export const CommandPalette: React.FC = () => {
@@ -93,6 +94,7 @@ export const CommandPalette: React.FC = () => {
                 { label: "Connected Channels", href: "/channels", icon: Tv, shortcut: "G H" },
                 { label: "Analytics", href: "/analytics", icon: BarChart3, shortcut: "G A" },
                 { label: "Publish History", href: "/history", icon: Clock, shortcut: "G L" },
+                { label: "Settings & AI Key", href: "/settings", icon: Settings, shortcut: "G S" },
               ].map((item) => {
                 const Icon = item.icon;
                 return (

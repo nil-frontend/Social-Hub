@@ -8,7 +8,15 @@ export async function middleware(request: NextRequest) {
     },
   });
 
-  const protectedPrefixes = ["/dashboard", "/channels", "/upload", "/history"];
+  const protectedPrefixes = [
+    "/dashboard",
+    "/channels",
+    "/upload",
+    "/calendar",
+    "/analytics",
+    "/history",
+    "/settings",
+  ];
   const pathname = request.nextUrl.pathname;
   const isProtectedPath = protectedPrefixes.some((prefix) =>
     pathname.startsWith(prefix)

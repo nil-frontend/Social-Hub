@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { resolveUserGeminiApiKey } from "@/lib/ai/user-api-key";
 import {
   generateVideoMetadata,
   generateTitleVariants,
@@ -46,7 +47,8 @@ export async function generateVideoMetadataAction(
       };
     }
 
-    const metadata = await generateVideoMetadata(input);
+    const apiKey = await resolveUserGeminiApiKey(user.id);
+    const metadata = await generateVideoMetadata(input, apiKey);
     return {
       success: true,
       data: metadata,
@@ -90,7 +92,8 @@ export async function regenerateTitlesAction(
       };
     }
 
-    const titles = await generateTitleVariants(topicOrSummary, tone);
+    const apiKey = await resolveUserGeminiApiKey(user.id);
+    const titles = await generateTitleVariants(topicOrSummary, tone, apiKey);
     return {
       success: true,
       data: titles,
@@ -132,7 +135,8 @@ export async function regenerateTagsAction(
       };
     }
 
-    const tags = await generateTags(title, description || "");
+    const apiKey = await resolveUserGeminiApiKey(user.id);
+    const tags = await generateTags(title, description || "", apiKey);
     return {
       success: true,
       data: tags,
@@ -182,7 +186,8 @@ export async function generateBatchMetadataAction(input: {
       };
     }
 
-    const result = await generateBatchMetadata(input);
+    const apiKey = await resolveUserGeminiApiKey(user.id);
+    const result = await generateBatchMetadata(input, apiKey);
     return {
       success: true,
       data: result,

@@ -17,6 +17,7 @@ import {
   Menu,
   X,
   LogOut,
+  Settings,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrandIcon } from "@/components/ui/brand-logo";
@@ -41,6 +42,7 @@ const NAV_ITEMS = [
   { label: "Channels", href: "/channels", icon: Tv },
   { label: "Analytics", href: "/analytics", icon: BarChart3 },
   { label: "History", href: "/history", icon: Clock },
+  { label: "Settings", href: "/settings", icon: Settings },
 ];
 
 const SIDEBAR_STORAGE_KEY = "social_hub_sidebar_collapsed";
