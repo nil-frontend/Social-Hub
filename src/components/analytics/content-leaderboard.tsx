@@ -122,6 +122,7 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
                         alt={item.title}
                         fill
                         className="object-cover"
+                        unoptimized
                       />
                     ) : (
                       platformBadge(item.platform)

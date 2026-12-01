@@ -16,7 +16,24 @@ export const youtubeInitiateSchema = z.object({
 });
 
 export const youtubeVerifySchema = z.object({
-  uploadUrl: z.string().url("Valid uploadUrl is required."),
+  uploadUrl: z
+    .string()
+    .url("Valid uploadUrl is required.")
+    .refine((val) => {
+      try {
+        const parsed = new URL(val);
+        return (
+          parsed.protocol === "https:" &&
+          parsed.hostname === "www.googleapis.com" &&
+          !parsed.username &&
+          !parsed.password &&
+          parsed.port === "" &&
+          parsed.pathname.startsWith("/upload/youtube/")
+        );
+      } catch {
+        return false;
+      }
+    }, "uploadUrl must be a valid Google YouTube resumable upload URL."),
   fileSize: z.number().nonnegative().optional().default(0),
   taskId: uuidSchema.optional().nullable(),
 });

@@ -182,7 +182,10 @@ export async function dispatchMultiChannelUpload(
           }
         }
 
-        progressMap[channel.id].status = "published";
+        const isScheduled = Boolean(metadata.scheduledPublishAt);
+        const targetStatus = isScheduled ? "scheduled" : "published";
+
+        progressMap[channel.id].status = targetStatus;
         progressMap[channel.id].percentage = 100;
         progressMap[channel.id].videoId = videoId;
         progressMap[channel.id].videoUrl = videoUrl;
@@ -190,11 +193,13 @@ export async function dispatchMultiChannelUpload(
 
         if (taskId) {
           await updatePublishTask(taskId, {
-            status: "published",
+            status: targetStatus,
             progress_percent: 100,
             platform_video_id: videoId,
             platform_video_url: videoUrl,
-            completed_at: new Date().toISOString(),
+            ...(isScheduled && metadata.scheduledPublishAt
+              ? { scheduled_publish_at: new Date(metadata.scheduledPublishAt).toISOString() }
+              : { completed_at: new Date().toISOString() }),
           });
         }
       }
@@ -244,11 +249,24 @@ export async function dispatchMultiChannelUpload(
           },
         });
 
-        progressMap[channel.id].status = "published";
+        const isScheduled = Boolean(metadata.scheduledPublishAt);
+        const targetStatus = isScheduled ? "scheduled" : "published";
+
+        progressMap[channel.id].status = targetStatus;
         progressMap[channel.id].percentage = 100;
         progressMap[channel.id].videoId = fbResult.videoId;
         progressMap[channel.id].videoUrl = fbResult.videoUrl;
         onProgress({ ...progressMap });
+
+        if (taskId && isScheduled && metadata.scheduledPublishAt) {
+          await updatePublishTask(taskId, {
+            status: "scheduled",
+            progress_percent: 100,
+            platform_video_id: fbResult.videoId,
+            platform_video_url: fbResult.videoUrl,
+            scheduled_publish_at: new Date(metadata.scheduledPublishAt).toISOString(),
+          });
+        }
       }
 
       // ROUTE C: Instagram Reels Upload (Immediate OR Scheduled via Storage + pg_cron)

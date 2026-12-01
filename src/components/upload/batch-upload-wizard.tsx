@@ -2,29 +2,23 @@
 
 import React, { useState, useRef } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { Reorder } from "motion/react";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
-import { showScheduledUndoToast } from "@/components/ui/undo-toast";
 import {
   SortableBatchItem,
   type BatchQueueItem,
 } from "@/components/upload/sortable-batch-item";
 import { BatchDefaultsPanel } from "@/components/upload/batch-defaults-panel";
 import { BatchPasteTitlesModal } from "@/components/upload/batch-paste-titles-modal";
-import {
-  BatchDispatchModal,
-  type BatchItemDispatchStatus,
-} from "@/components/upload/batch-dispatch-modal";
+import { useBatchUpload } from "@/components/providers/batch-upload-provider";
 import {
   DEFAULT_BATCH_CONFIG,
   cleanVideoFilename,
   renderBatchTokens,
-  resolveBatchItemMetadata,
   type BatchDefaultsConfig,
 } from "@/lib/batch/metadata-templates";
 import {
@@ -33,13 +27,7 @@ import {
   calculateStaggeredDates,
   type StaggerIntervalPreset,
 } from "@/lib/calendar/staggered-scheduler";
-import { cancelBatchDraftsAction } from "@/app/actions/batch";
-import { saveVideoDraft } from "@/app/actions/drafts";
 import { generateBatchMetadataAction } from "@/app/actions/ai";
-import {
-  dispatchMultiChannelUpload,
-  type ChannelUploadProgress,
-} from "@/lib/youtube/dispatcher";
 import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
 import { SUPABASE_FREE_FILE_LIMIT_BYTES } from "@/lib/storage/hosted-url";
 import type { SocialPlatform } from "@/lib/validation/video-preflight";
@@ -63,7 +51,7 @@ interface BatchUploadWizardProps {
 }
 
 export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }) => {
-  const router = useRouter();
+  const { isRunning: isBatchRunning, startBatchJob, expandDock } = useBatchUpload();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [queue, setQueue] = useState<BatchQueueItem[]>([]);
@@ -97,14 +85,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false);
 
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-  const [isDispatchModalOpen, setIsDispatchModalOpen] = useState(false);
-  const [dispatchItemsStatus, setDispatchItemsStatus] = useState<BatchItemDispatchStatus[]>([]);
-  const [dispatchCurrentIndex, setDispatchCurrentIndex] = useState(0);
-  const [isDispatchFinished, setIsDispatchFinished] = useState(false);
-  const [isStoppingDispatch, setIsStoppingDispatch] = useState(false);
-  const stopRequestedRef = useRef(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -337,173 +318,32 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
   // Sequential real dispatch (Option A): uploads Instagram -> scheduled-videos Storage (+ pg_cron)
   // and YouTube/Facebook -> native platform schedulers, saving real publish_tasks per channel.
   const handleSubmitBatch = async () => {
-    if (queue.length === 0 || selectedChannelIds.length === 0) return;
+    if (queue.length === 0 || selectedChannelIds.length === 0 || isBatchRunning) return;
 
     const targetChannels = channels.filter((c) => selectedChannelIds.includes(c.id));
     if (targetChannels.length === 0) return;
 
-    const initialStatuses: BatchItemDispatchStatus[] = queue.map((item) => ({
-      itemId: item.id,
-      title: item.title,
-      scheduledAt: item.scheduledAt,
-      status: "queued",
-      channelMap: {},
-    }));
-
-    stopRequestedRef.current = false;
-    setIsStoppingDispatch(false);
-    setIsDispatchFinished(false);
-    setDispatchCurrentIndex(0);
-    setDispatchItemsStatus(initialStatuses);
     setIsConfirmOpen(false);
-    setIsDispatchModalOpen(true);
-    setIsSubmitting(true);
     setErrorMessage(null);
     setSuccessMessage(null);
 
-    const succeededDraftIds: string[] = [];
-    const succeededItemIds = new Set<string>();
-
-    for (let i = 0; i < queue.length; i++) {
-      const item = queue[i];
-      if (stopRequestedRef.current) {
-        setDispatchItemsStatus((prev) =>
-          prev.map((row, idx) => (idx >= i ? { ...row, status: "skipped" } : row))
+    await startBatchJob({
+      queue,
+      batchDefaults,
+      targetChannels,
+      onBatchComplete: ({ succeededItemIds, totalCount, channelCount }) => {
+        const succeededSet = new Set(succeededItemIds);
+        setQueue((prev) => prev.filter((item) => !succeededSet.has(item.id)));
+        setSuccessMessage(
+          `Scheduled ${succeededItemIds.length} of ${totalCount} videos across ${channelCount} channel${
+            channelCount !== 1 ? "s" : ""
+          }.`
         );
-        break;
-      }
-
-      setDispatchCurrentIndex(i);
-      setDispatchItemsStatus((prev) =>
-        prev.map((row, idx) => (idx === i ? { ...row, status: "uploading" } : row))
-      );
-
-      const resolved = resolveBatchItemMetadata(item, i, batchDefaults);
-
-      try {
-        const draftRes = await saveVideoDraft({
-          title: resolved.title,
-          description: resolved.description,
-          tags: resolved.tags,
-          category_id: resolved.categoryId,
-          privacy_status: resolved.privacyStatus,
-          made_for_kids: false,
-          scheduled_publish_at: item.scheduledAt,
-          original_filename: item.file.name,
-          file_size_bytes: item.file.size,
-        });
-
-        if (!draftRes.draftId) {
-          throw new Error(draftRes.error || "Failed to create draft row.");
-        }
-
-        let latestMap: Record<string, ChannelUploadProgress> = {};
-        await dispatchMultiChannelUpload({
-          videoFile: item.file,
-          targetChannels,
-          metadata: {
-            title: resolved.title,
-            description: resolved.description,
-            tags: resolved.tags,
-            categoryId: resolved.categoryId,
-            privacyStatus: resolved.privacyStatus,
-            madeForKids: false,
-            scheduledPublishAt: item.scheduledAt,
-            hostedVideoUrl: item.hostedVideoUrl || null,
-            draftId: draftRes.draftId,
-          },
-          onProgress: (newMap) => {
-            latestMap = newMap;
-            setDispatchItemsStatus((prev) =>
-              prev.map((row, idx) =>
-                idx === i ? { ...row, channelMap: newMap } : row
-              )
-            );
-          },
-        });
-
-        const chResults = Object.values(latestMap);
-        const okCount = chResults.filter(
-          (c) => c.status === "scheduled" || c.status === "published"
-        ).length;
-        const failCount = chResults.filter((c) => c.status === "failed").length;
-
-        if (okCount > 0) {
-          succeededDraftIds.push(draftRes.draftId);
-          succeededItemIds.add(item.id);
-        }
-
-        const firstErr = chResults.find((c) => c.status === "failed")?.error;
-        const finalStatus: BatchItemDispatchStatus["status"] =
-          okCount === 0 ? "failed" : failCount > 0 ? "partial" : "done";
-
-        setDispatchItemsStatus((prev) =>
-          prev.map((row, idx) =>
-            idx === i
-              ? {
-                  ...row,
-                  status: finalStatus,
-                  channelMap: latestMap,
-                  error: firstErr,
-                }
-              : row
-          )
-        );
-      } catch (err: any) {
-        setDispatchItemsStatus((prev) =>
-          prev.map((row, idx) =>
-            idx === i
-              ? {
-                  ...row,
-                  status: "failed",
-                  error: err?.message || "Upload failed",
-                }
-              : row
-          )
-        );
-      }
-    }
-
-    setIsSubmitting(false);
-    setIsDispatchFinished(true);
-
-    if (succeededItemIds.size > 0) {
-      setQueue((prev) => prev.filter((item) => !succeededItemIds.has(item.id)));
-      setSuccessMessage(
-        `Scheduled ${succeededItemIds.size} of ${queue.length} videos across ${targetChannels.length} channel${
-          targetChannels.length !== 1 ? "s" : ""
-        }.`
-      );
-      router.refresh();
-
-      showScheduledUndoToast({
-        title: `Scheduled ${succeededItemIds.size} ${
-          succeededItemIds.size === 1 ? "video" : "videos"
-        } to Calendar`,
-        description: "Click Undo within 10s to cancel uploads & storage files.",
-        onUndo: async () => {
-          const undoRes = await cancelBatchDraftsAction(succeededDraftIds);
-          if (undoRes.success) {
-            setSuccessMessage(null);
-            setIsDispatchModalOpen(false);
-            router.refresh();
-            return {
-              ok: true,
-              undoneMessage: `Cancelled ${undoRes.deletedCount} scheduled drop${
-                undoRes.deletedCount !== 1 ? "s" : ""
-              }.`,
-              warning: undoRes.warning,
-            };
-          }
-          return {
-            ok: false,
-            error: undoRes.error || "Failed to undo batch schedule.",
-          };
-        },
-      });
-    } else {
-      toast.error("No videos were scheduled. Review the error messages.");
-    }
+      },
+      onBatchUndo: () => {
+        setSuccessMessage(null);
+      },
+    });
   };
 
   return (
@@ -799,17 +639,27 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
             <AppleButton
               size="lg"
               className="w-full shadow-apple-soft"
-              disabled={queue.length === 0 || selectedChannelIds.length === 0 || isSubmitting}
-              isLoading={isSubmitting}
+              disabled={queue.length === 0 || selectedChannelIds.length === 0 || isBatchRunning}
+              isLoading={isBatchRunning}
               onClick={handleOpenBatchConfirm}
             >
               <Calendar className="w-4 h-4 mr-1.5" />
               <span>
-                {isSubmitting
+                {isBatchRunning
                   ? "Queuing Batch..."
                   : `Schedule ${queue.length} Video${queue.length !== 1 ? "s" : ""}`}
               </span>
             </AppleButton>
+
+            {isBatchRunning && (
+              <button
+                type="button"
+                onClick={expandDock}
+                className="w-full text-center text-[12px] font-medium text-neutral-600 hover:text-neutral-900 underline underline-offset-2 pt-1 cursor-pointer"
+              >
+                Show upload progress window
+              </button>
+            )}
           </AppleCard>
         </div>
       </div>
@@ -818,7 +668,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
         isOpen={isConfirmOpen}
         onClose={() => setIsConfirmOpen(false)}
         onConfirm={handleSubmitBatch}
-        isLoading={isSubmitting}
+        isLoading={isBatchRunning}
         title="Confirm Batch Schedule"
         description={`You are about to queue ${queue.length} video${
           queue.length !== 1 ? "s" : ""
@@ -852,6 +702,19 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
             }`,
           },
           {
+            label: "Privacy / Visibility",
+            value: selectedPlatforms.includes("youtube") && batchDefaults.privacyStatus !== "private"
+              ? `${
+                  batchDefaults.privacyStatus.charAt(0).toUpperCase() +
+                  batchDefaults.privacyStatus.slice(1)
+                } (YT private until release)`
+              : batchDefaults.privacyStatus === "private"
+              ? "Private"
+              : batchDefaults.privacyStatus === "unlisted"
+              ? "Unlisted"
+              : "Public",
+          },
+          {
             label: "First Release",
             value: queue[0]
               ? new Date(queue[0].scheduledAt).toLocaleString("en-US", {
@@ -881,19 +744,6 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
         queueCount={queue.length}
         onClose={() => setIsPasteModalOpen(false)}
         onApplyLines={handleApplyPastedLines}
-      />
-
-      <BatchDispatchModal
-        isOpen={isDispatchModalOpen}
-        itemsStatus={dispatchItemsStatus}
-        currentIndex={dispatchCurrentIndex}
-        isFinished={isDispatchFinished}
-        isStopping={isStoppingDispatch}
-        onStopRemaining={() => {
-          stopRequestedRef.current = true;
-          setIsStoppingDispatch(true);
-        }}
-        onClose={() => setIsDispatchModalOpen(false)}
       />
     </div>
   );

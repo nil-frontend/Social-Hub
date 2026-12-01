@@ -30,12 +30,28 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialDrops }) => {
     setDrops(initialDrops);
   }, [initialDrops]);
 
+  const shiftMonthsSafely = (date: Date, deltaMonths: number): Date => {
+    const day = date.getDate();
+    const target = new Date(
+      date.getFullYear(),
+      date.getMonth() + deltaMonths,
+      1,
+      date.getHours(),
+      date.getMinutes(),
+      date.getSeconds(),
+      date.getMilliseconds()
+    );
+    const maxDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+    target.setDate(Math.min(day, maxDay));
+    return target;
+  };
+
   // Navigation handlers
   const handlePrev = () => {
     setCurrentDate((prev) => {
+      if (viewMode === "month") return shiftMonthsSafely(prev, -1);
       const d = new Date(prev);
-      if (viewMode === "month") d.setMonth(d.getMonth() - 1);
-      else if (viewMode === "week") d.setDate(d.getDate() - 7);
+      if (viewMode === "week") d.setDate(d.getDate() - 7);
       else d.setDate(d.getDate() - 1);
       return d;
     });
@@ -43,16 +59,33 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialDrops }) => {
 
   const handleNext = () => {
     setCurrentDate((prev) => {
+      if (viewMode === "month") return shiftMonthsSafely(prev, 1);
       const d = new Date(prev);
-      if (viewMode === "month") d.setMonth(d.getMonth() + 1);
-      else if (viewMode === "week") d.setDate(d.getDate() + 7);
+      if (viewMode === "week") d.setDate(d.getDate() + 7);
       else d.setDate(d.getDate() + 1);
       return d;
     });
   };
 
   const handleToday = () => {
-    setCurrentDate(new Date());
+    const d = new Date();
+    if (viewMode === "week") {
+      d.setHours(0, 0, 0, 0);
+      d.setDate(d.getDate() - d.getDay());
+    }
+    setCurrentDate(d);
+  };
+
+  const handleViewModeChange = (mode: CalendarViewMode) => {
+    if (mode === "week" && viewMode !== "week") {
+      setCurrentDate((prev) => {
+        const d = new Date(prev);
+        d.setHours(0, 0, 0, 0);
+        d.setDate(d.getDate() - d.getDay());
+        return d;
+      });
+    }
+    setViewMode(mode);
   };
 
   // Drop selection
@@ -111,7 +144,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialDrops }) => {
         onNavigateNext={handleNext}
         onNavigateToday={handleToday}
         viewMode={viewMode}
-        onViewModeChange={setViewMode}
+        onViewModeChange={handleViewModeChange}
         platformFilter={platformFilter}
         onPlatformFilterChange={setPlatformFilter}
         counts={counts}
@@ -125,6 +158,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialDrops }) => {
         drops={filteredDrops}
         viewMode={viewMode}
         onSelectDrop={handleSelectDrop}
+        onDateChange={setCurrentDate}
         onSelectDate={(date) => {
           if (viewMode === "month") {
             setCurrentDate(date);

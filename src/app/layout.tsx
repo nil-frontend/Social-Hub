@@ -3,6 +3,7 @@ import "./globals.css";
 import { GlobalNav } from "@/components/layout/global-nav";
 import { PublicNavGate } from "@/components/layout/public-nav-gate";
 import { ToastProvider } from "@/components/providers/toast-provider";
+import { BatchUploadProvider } from "@/components/providers/batch-upload-provider";
 import { CommandPalette } from "@/components/layout/command-palette";
 
 export const metadata: Metadata = {
@@ -22,7 +23,9 @@ export default function RootLayout({
         <PublicNavGate>
           <GlobalNav />
         </PublicNavGate>
-        {children}
+        <BatchUploadProvider>
+          {children}
+        </BatchUploadProvider>
         <CommandPalette />
         <ToastProvider />
       </body>

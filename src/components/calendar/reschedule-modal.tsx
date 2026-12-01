@@ -215,11 +215,29 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
                   width={18}
                   height={18}
                   className="rounded-full object-cover"
+                  unoptimized
                 />
               )}
               <span>{drop.channelName}</span>
               <span>•</span>
-              <span className="capitalize">{drop.status}</span>
+              <span
+                className={`inline-flex items-center gap-1 font-medium capitalize ${
+                  drop.status === "published"
+                    ? "text-emerald-700"
+                    : drop.status === "failed"
+                    ? "text-rose-600"
+                    : "text-amber-700"
+                }`}
+              >
+                {drop.status === "published" ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                ) : drop.status === "failed" ? (
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                ) : (
+                  <Clock className="w-3.5 h-3.5 text-amber-600" />
+                )}
+                <span>{drop.status}</span>
+              </span>
             </div>
 
             {drop.platformVideoUrl && (
@@ -229,7 +247,9 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-xs text-apple-blue font-medium hover:underline pt-1"
               >
-                <span>View Live Video</span>
+                <span>
+                  {drop.status === "scheduled" ? "Preview Scheduled Video" : "View Live Video"}
+                </span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             )}

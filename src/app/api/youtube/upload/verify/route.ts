@@ -32,23 +32,45 @@ export async function POST(request: NextRequest) {
 
     // Google returns HTTP 200 or 201 when the video upload has finished successfully
     if (googleRes.status === 200 || googleRes.status === 201) {
-      const data = await googleRes.json();
-      const videoId = data.id;
+      const data = await googleRes.json().catch(() => null);
+      const videoId = typeof data?.id === "string" ? data.id : undefined;
       const videoUrl = videoId ? `https://youtu.be/${videoId}` : undefined;
 
-      // Update task record in Supabase
+      // Update task record in Supabase (scoped to authenticated user)
       if (taskId && videoId) {
+        const { data: taskRow } = await supabase
+          .from("publish_tasks")
+          .select("scheduled_publish_at, video_drafts(scheduled_publish_at)")
+          .eq("id", taskId)
+          .eq("user_id", user.id)
+          .single();
+
+        const draftRelation = taskRow?.video_drafts as
+          | { scheduled_publish_at?: string | null }
+          | { scheduled_publish_at?: string | null }[]
+          | null
+          | undefined;
+        const draftScheduledAt = Array.isArray(draftRelation)
+          ? draftRelation[0]?.scheduled_publish_at
+          : draftRelation?.scheduled_publish_at;
+        const scheduledAt = taskRow?.scheduled_publish_at || draftScheduledAt || null;
+        const isFutureScheduled =
+          Boolean(scheduledAt) && new Date(scheduledAt!).getTime() > Date.now();
+
         await supabase
           .from("publish_tasks")
           .update({
-            status: "published",
+            status: isFutureScheduled ? "scheduled" : "published",
             progress_percent: 100,
             platform_video_id: videoId,
             platform_video_url: videoUrl,
             error_message: null,
-            completed_at: new Date().toISOString(),
+            ...(isFutureScheduled
+              ? { scheduled_publish_at: scheduledAt }
+              : { completed_at: new Date().toISOString() }),
           })
-          .eq("id", taskId);
+          .eq("id", taskId)
+          .eq("user_id", user.id);
       }
 
       return NextResponse.json({
@@ -62,11 +84,8 @@ export async function POST(request: NextRequest) {
       verified: false,
       status: googleRes.status,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error verifying Google upload session:", error);
-    return NextResponse.json(
-      { error: error?.message || "Verification failed" },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: "Verification failed" }, { status: 500 });
   }
 }

@@ -86,7 +86,7 @@ export async function POST(request: NextRequest) {
       body: JSON.stringify(finishPayload),
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
       await deactivateMetaAccountIfRevoked(socialAccountId, data);
@@ -97,22 +97,32 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: errorMsg }, { status: res.status });
     }
 
-    const finalVideoId = videoId || data.id;
+    const finalVideoId = videoId || (typeof data?.id === "string" ? data.id : undefined);
     const videoUrl = finalVideoId ? `https://www.facebook.com/${pageId}/videos/${finalVideoId}` : undefined;
 
-    // 4. Update task record in Supabase
+    // 4. Update task record in Supabase (scoped to authenticated user)
     if (taskId && finalVideoId) {
+      const scheduledIso =
+        isScheduled && scheduledPublishAt && !isNaN(new Date(scheduledPublishAt).getTime())
+          ? new Date(scheduledPublishAt).toISOString()
+          : null;
+      const isFutureScheduled =
+        Boolean(scheduledIso) && new Date(scheduledIso!).getTime() > Date.now();
+
       await supabase
         .from("publish_tasks")
         .update({
-          status: "published",
+          status: isFutureScheduled ? "scheduled" : "published",
           progress_percent: 100,
           platform_video_id: finalVideoId,
           platform_video_url: videoUrl,
           error_message: null,
-          completed_at: new Date().toISOString(),
+          ...(isFutureScheduled
+            ? { scheduled_publish_at: scheduledIso }
+            : { completed_at: new Date().toISOString() }),
         })
-        .eq("id", taskId);
+        .eq("id", taskId)
+        .eq("user_id", user.id);
     }
 
     return NextResponse.json({
@@ -120,10 +130,10 @@ export async function POST(request: NextRequest) {
       videoId: finalVideoId,
       videoUrl,
     });
-  } catch (err: any) {
+  } catch (err) {
     console.error("Error finalizing Facebook video upload:", err);
     return NextResponse.json(
-      { error: err?.message || "Failed to finalize Facebook video upload" },
+      { error: "Failed to finalize Facebook video upload" },
       { status: 500 }
     );
   }

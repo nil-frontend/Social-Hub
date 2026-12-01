@@ -53,6 +53,7 @@ export const DropCard: React.FC<DropCardProps> = ({ drop, onClick }) => {
               width={14}
               height={14}
               className="rounded-full shrink-0 object-cover"
+              unoptimized
             />
           ) : (
             platformStyles.icon
@@ -67,7 +68,7 @@ export const DropCard: React.FC<DropCardProps> = ({ drop, onClick }) => {
         ) : drop.status === "failed" ? (
           <AlertCircle className="w-3 h-3 text-rose-600 shrink-0" />
         ) : (
-          <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${platformStyles.dot}`} />
+          <Clock className="w-3 h-3 text-amber-600 shrink-0" />
         )}
       </div>
 
@@ -77,9 +78,11 @@ export const DropCard: React.FC<DropCardProps> = ({ drop, onClick }) => {
 
       <div className="mt-1 flex items-center justify-between text-[10px] opacity-75">
         <span className="truncate max-w-[120px]">{drop.channelName}</span>
-        {drop.status === "published" && (
+        {drop.status === "published" ? (
           <span className="text-[9px] uppercase font-bold text-emerald-700">Live</span>
-        )}
+        ) : drop.status === "failed" ? (
+          <span className="text-[9px] uppercase font-bold text-rose-700">Failed</span>
+        ) : null}
       </div>
     </div>
   );

@@ -79,12 +79,22 @@ export async function getScheduledDrops(): Promise<CalendarDrop[]> {
       if (associatedTasks.length > 0) {
         for (const task of associatedTasks) {
           const channel = task.social_accounts;
-          const status: DropStatus =
-            task.status === "published"
-              ? "published"
-              : task.status === "failed"
-              ? "failed"
-              : "scheduled";
+          const platform = (channel?.platform as Platform) || "youtube";
+          const scheduledTimeMs = draft.scheduled_publish_at
+            ? new Date(draft.scheduled_publish_at).getTime()
+            : NaN;
+          const isFutureScheduled =
+            !Number.isNaN(scheduledTimeMs) && scheduledTimeMs > Date.now();
+          const isNativeAutoPublisher = platform !== "instagram";
+
+          let status: DropStatus = "scheduled";
+          if (task.status === "failed") {
+            status = "failed";
+          } else if (task.status === "published") {
+            status = isNativeAutoPublisher && isFutureScheduled ? "scheduled" : "published";
+          } else if (task.status === "scheduled") {
+            status = isNativeAutoPublisher && !isFutureScheduled ? "published" : "scheduled";
+          }
 
           drops.push({
             id: task.id,

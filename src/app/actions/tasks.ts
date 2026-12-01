@@ -68,15 +68,20 @@ export async function updatePublishTask(
     platform_video_id?: string;
     platform_video_url?: string;
     error_message?: string;
+    scheduled_publish_at?: string;
     completed_at?: string;
   }
 ) {
   try {
+    const user = await getCurrentUser();
+    if (!user) return;
+
     const supabase = await createClient();
     const { error } = await supabase
       .from("publish_tasks")
       .update(update)
-      .eq("id", taskId);
+      .eq("id", taskId)
+      .eq("user_id", user.id);
 
     if (error) {
       console.error("Error updating publish task:", error);

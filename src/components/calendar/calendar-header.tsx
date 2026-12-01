@@ -49,10 +49,50 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
   onClearTargetQueue,
   isClearingTargetQueue = false,
 }) => {
-  const monthName = currentDate.toLocaleDateString("en-US", {
-    month: "long",
-    year: "numeric",
-  });
+  const formatDateLabel = () => {
+    if (viewMode === "day") {
+      return currentDate.toLocaleDateString("en-US", {
+        month: "long",
+        day: "numeric",
+        year: "numeric",
+      });
+    }
+    if (viewMode === "week") {
+      const start = new Date(currentDate);
+      const end = new Date(currentDate);
+      end.setDate(start.getDate() + 6);
+
+      const sameYear = start.getFullYear() === end.getFullYear();
+      const sameMonth = sameYear && start.getMonth() === end.getMonth();
+
+      if (sameMonth) {
+        const month = start.toLocaleDateString("en-US", { month: "short" });
+        return `${month} ${start.getDate()} – ${end.getDate()}, ${start.getFullYear()}`;
+      }
+      if (sameYear) {
+        const s = start.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+        const e = end.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+        return `${s} – ${e}, ${end.getFullYear()}`;
+      }
+      const s = start.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+      const e = end.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+      });
+      return `${s} – ${e}`;
+    }
+    return currentDate.toLocaleDateString("en-US", {
+      month: "long",
+      year: "numeric",
+    });
+  };
+
+  const monthName = formatDateLabel();
 
   return (
     <div className="space-y-4">

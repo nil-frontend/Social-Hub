@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { animate, motion, useMotionValue } from "motion/react";
 import { DropCard } from "@/components/calendar/drop-card";
 import type { CalendarDrop, CalendarViewMode } from "@/types/calendar";
 
@@ -10,9 +11,48 @@ interface CalendarGridProps {
   viewMode: CalendarViewMode;
   onSelectDrop: (drop: CalendarDrop) => void;
   onSelectDate?: (date: Date) => void;
+  onDateChange?: (nextDate: Date) => void;
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+const SPRING_TRANSITION = {
+  type: "spring" as const,
+  stiffness: 360,
+  damping: 36,
+  mass: 0.85,
+  restDelta: 0.5,
+  restSpeed: 0.5,
+};
+
+function startOfLocalDay(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+}
+
+function diffCalendarDays(from: Date, to: Date): number {
+  const fromUtc = Date.UTC(from.getFullYear(), from.getMonth(), from.getDate());
+  const toUtc = Date.UTC(to.getFullYear(), to.getMonth(), to.getDate());
+  return Math.round((toUtc - fromUtc) / 86400000);
+}
+
+function diffCalendarMonths(from: Date, to: Date): number {
+  return (to.getFullYear() - from.getFullYear()) * 12 + (to.getMonth() - from.getMonth());
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
+function rubberBand(value: number, limit: number): number {
+  if (limit <= 0) return 0;
+  if (value > limit) {
+    return limit + (value - limit) * 0.22;
+  }
+  if (value < -limit) {
+    return -limit + (value + limit) * 0.22;
+  }
+  return value;
+}
 
 export const CalendarGrid: React.FC<CalendarGridProps> = ({
   currentDate,
@@ -20,9 +60,288 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   viewMode,
   onSelectDrop,
   onSelectDate,
+  onDateChange,
 }) => {
-  const year = currentDate.getFullYear();
-  const month = currentDate.getMonth();
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const x = useMotionValue(0);
+  const activeAnimRef = useRef<ReturnType<typeof animate> | null>(null);
+  const [isDragging, setIsDragging] = useState(false);
+
+  const didDragRef = useRef(false);
+  const clearClickGuardTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const justSettledRef = useRef(false);
+  const prevAnchorRef = useRef<{ date: Date; viewMode: CalendarViewMode }>({
+    date: startOfLocalDay(currentDate),
+    viewMode,
+  });
+
+  const dragRef = useRef<{
+    pointerId: number | null;
+    startX: number;
+    startY: number;
+    baseX: number;
+    locked: "none" | "horizontal" | "cancelled";
+    viewportWidth: number;
+    samples: Array<{ t: number; x: number }>;
+  }>({
+    pointerId: null,
+    startX: 0,
+    startY: 0,
+    baseX: 0,
+    locked: "none",
+    viewportWidth: 0,
+    samples: [],
+  });
+
+  useEffect(() => {
+    return () => {
+      activeAnimRef.current?.stop();
+      if (clearClickGuardTimerRef.current) {
+        clearTimeout(clearClickGuardTimerRef.current);
+      }
+    };
+  }, []);
+
+  useLayoutEffect(() => {
+    const prev = prevAnchorRef.current;
+    const nextDate = startOfLocalDay(currentDate);
+    prevAnchorRef.current = { date: nextDate, viewMode };
+
+    if (justSettledRef.current) {
+      justSettledRef.current = false;
+      activeAnimRef.current?.stop();
+      activeAnimRef.current = null;
+      x.jump(0);
+      return;
+    }
+
+    if (prev.viewMode !== viewMode) {
+      activeAnimRef.current?.stop();
+      activeAnimRef.current = null;
+      x.jump(0);
+      return;
+    }
+
+    const width = viewportRef.current?.clientWidth || 0;
+    if (width <= 0) {
+      x.jump(0);
+      return;
+    }
+
+    let startOffset = 0;
+    if (viewMode === "week") {
+      const dayDiff = diffCalendarDays(prev.date, nextDate);
+      if (dayDiff !== 0 && Math.abs(dayDiff) <= 7) {
+        startOffset = dayDiff * (width / 7);
+      } else if (dayDiff !== 0) {
+        startOffset = dayDiff > 0 ? width * 0.35 : -width * 0.35;
+      }
+    } else if (viewMode === "day") {
+      const dayDiff = diffCalendarDays(prev.date, nextDate);
+      if (dayDiff === 1 || dayDiff === -1) {
+        startOffset = dayDiff * width;
+      } else if (dayDiff !== 0) {
+        startOffset = dayDiff > 0 ? width * 0.35 : -width * 0.35;
+      }
+    } else {
+      const monthDiff = diffCalendarMonths(prev.date, nextDate);
+      if (monthDiff === 1 || monthDiff === -1) {
+        startOffset = monthDiff * width;
+      } else if (monthDiff !== 0) {
+        startOffset = monthDiff > 0 ? width * 0.35 : -width * 0.35;
+      }
+    }
+
+    if (startOffset === 0) {
+      x.jump(0);
+      return;
+    }
+
+    activeAnimRef.current?.stop();
+    x.jump(startOffset);
+    activeAnimRef.current = animate(x, 0, {
+      ...SPRING_TRANSITION,
+      onComplete: () => {
+        activeAnimRef.current = null;
+        x.jump(0);
+      },
+    });
+  }, [currentDate, viewMode, x]);
+
+  const commitDateShift = (shiftAmount: number) => {
+    if (!onDateChange || shiftAmount === 0) {
+      x.jump(0);
+      return;
+    }
+
+    let next: Date;
+    if (viewMode === "month") {
+      const day = currentDate.getDate();
+      next = new Date(
+        currentDate.getFullYear(),
+        currentDate.getMonth() + shiftAmount,
+        1,
+        currentDate.getHours(),
+        currentDate.getMinutes(),
+        currentDate.getSeconds(),
+        currentDate.getMilliseconds()
+      );
+      const maxDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+      next.setDate(Math.min(day, maxDay));
+    } else {
+      next = new Date(currentDate);
+      next.setDate(next.getDate() + shiftAmount);
+    }
+
+    justSettledRef.current = true;
+    onDateChange(next);
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("button, a, input, select, textarea")) {
+      return;
+    }
+
+    const width = viewportRef.current?.clientWidth || 0;
+    if (width <= 0) return;
+
+    activeAnimRef.current?.stop();
+    activeAnimRef.current = null;
+
+    const now = performance.now();
+    const currentX = x.get();
+
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      baseX: currentX,
+      locked: "none",
+      viewportWidth: width,
+      samples: [{ t: now, x: currentX }],
+    };
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (drag.pointerId !== e.pointerId || drag.locked === "cancelled") return;
+
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+
+    if (drag.locked === "none") {
+      if (Math.abs(dy) > 8 && Math.abs(dy) > Math.abs(dx)) {
+        drag.locked = "cancelled";
+        return;
+      }
+      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.15) {
+        drag.locked = "horizontal";
+        didDragRef.current = true;
+        setIsDragging(true);
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore if pointer capture is unavailable
+        }
+      } else {
+        return;
+      }
+    }
+
+    const nextX = rubberBand(drag.baseX + dx, drag.viewportWidth);
+    x.set(nextX);
+
+    const now = performance.now();
+    drag.samples.push({ t: now, x: nextX });
+    drag.samples = drag.samples.filter((s) => now - s.t <= 110);
+  };
+
+  const finishDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (drag.pointerId !== e.pointerId) return;
+
+    const wasHorizontal = drag.locked === "horizontal";
+    const width = drag.viewportWidth;
+    const samples = drag.samples;
+
+    dragRef.current.pointerId = null;
+    dragRef.current.locked = "none";
+    setIsDragging(false);
+
+    if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+        // Ignore
+      }
+    }
+
+    if (wasHorizontal) {
+      if (clearClickGuardTimerRef.current) {
+        clearTimeout(clearClickGuardTimerRef.current);
+      }
+      clearClickGuardTimerRef.current = setTimeout(() => {
+        didDragRef.current = false;
+      }, 60);
+    }
+
+    if (!wasHorizontal || width <= 0) return;
+
+    const now = performance.now();
+    const recent = samples.filter((s) => now - s.t <= 110);
+    let vx = 0; // px / ms
+    if (recent.length >= 2) {
+      const first = recent[0];
+      const last = recent[recent.length - 1];
+      const dt = last.t - first.t;
+      if (dt > 8) {
+        vx = clamp((last.x - first.x) / dt, -2.5, 2.5);
+      }
+    }
+
+    const currentX = x.get();
+    const projectedX = currentX + vx * 120;
+
+    let shiftAmount = 0;
+    let targetX = 0;
+
+    if (viewMode === "week") {
+      const colWidth = width / 7;
+      shiftAmount = clamp(-Math.round(projectedX / colWidth), -7, 7);
+      if (shiftAmount === 0 && Math.abs(vx) > 0.3 && Math.abs(currentX) > 16) {
+        shiftAmount = vx < 0 ? 1 : -1;
+      }
+      targetX = -shiftAmount * colWidth;
+    } else {
+      const threshold = width * 0.22;
+      if (projectedX <= -threshold) shiftAmount = 1;
+      else if (projectedX >= threshold) shiftAmount = -1;
+      targetX = -shiftAmount * width;
+    }
+
+    activeAnimRef.current?.stop();
+    if (Math.abs(targetX - currentX) < 0.5) {
+      x.jump(targetX);
+      commitDateShift(shiftAmount);
+      return;
+    }
+
+    activeAnimRef.current = animate(x, targetX, {
+      ...SPRING_TRANSITION,
+      velocity: vx * 1000,
+      onComplete: () => {
+        activeAnimRef.current = null;
+        if (shiftAmount !== 0) {
+          commitDateShift(shiftAmount);
+        } else {
+          x.jump(0);
+        }
+      },
+    });
+  };
 
   // Helper to format date to YYYY-MM-DD in local time
   const formatLocalDate = (d: Date) => {
@@ -33,31 +352,34 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   const todayStr = formatLocalDate(new Date());
 
   // Group drops by local YYYY-MM-DD
-  const dropsByDate: Record<string, CalendarDrop[]> = {};
-  for (const drop of drops) {
-    const d = new Date(drop.scheduledAt);
-    if (isNaN(d.getTime())) continue;
-    const key = formatLocalDate(d);
-    if (!dropsByDate[key]) dropsByDate[key] = [];
-    dropsByDate[key].push(drop);
-  }
+  const dropsByDate = useMemo(() => {
+    const grouped: Record<string, CalendarDrop[]> = {};
+    for (const drop of drops) {
+      const d = new Date(drop.scheduledAt);
+      if (isNaN(d.getTime())) continue;
+      const key = formatLocalDate(d);
+      if (!grouped[key]) grouped[key] = [];
+      grouped[key].push(drop);
+    }
+    return grouped;
+  }, [drops]);
 
   /* -------------------------------------------------------------------------- */
-  /* Month View Rendering                                                       */
+  /* Month View Rendering (3-month sliding carousel)                            */
   /* -------------------------------------------------------------------------- */
-  const renderMonthView = () => {
-    const firstDayIndex = new Date(year, month, 1).getDay(); // 0 for Sunday
-    const daysInCurrentMonth = new Date(year, month + 1, 0).getDate();
-    const daysInPrevMonth = new Date(year, month, 0).getDate();
+  const renderMonthPanel = (targetMonthDate: Date) => {
+    const panelYear = targetMonthDate.getFullYear();
+    const panelMonth = targetMonthDate.getMonth();
+    const firstDayIndex = new Date(panelYear, panelMonth, 1).getDay();
+    const daysInCurrentMonth = new Date(panelYear, panelMonth + 1, 0).getDate();
+    const daysInPrevMonth = new Date(panelYear, panelMonth, 0).getDate();
 
-    // 42 cells grid (6 weeks x 7 days)
     const totalCells = 42;
     const cells = [];
 
-    // 1. Previous month trailing days
     for (let i = firstDayIndex - 1; i >= 0; i--) {
       const dayNum = daysInPrevMonth - i;
-      const cellDate = new Date(year, month - 1, dayNum);
+      const cellDate = new Date(panelYear, panelMonth - 1, dayNum);
       const dateKey = formatLocalDate(cellDate);
       cells.push({
         date: cellDate,
@@ -68,9 +390,8 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
       });
     }
 
-    // 2. Current month days
     for (let day = 1; day <= daysInCurrentMonth; day++) {
-      const cellDate = new Date(year, month, day);
+      const cellDate = new Date(panelYear, panelMonth, day);
       const dateKey = formatLocalDate(cellDate);
       cells.push({
         date: cellDate,
@@ -81,10 +402,9 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
       });
     }
 
-    // 3. Next month leading days
     const remaining = totalCells - cells.length;
     for (let day = 1; day <= remaining; day++) {
-      const cellDate = new Date(year, month + 1, day);
+      const cellDate = new Date(panelYear, panelMonth + 1, day);
       const dateKey = formatLocalDate(cellDate);
       cells.push({
         date: cellDate,
@@ -96,29 +416,17 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     }
 
     return (
-      <div className="border border-apple-hairline rounded-2xl overflow-hidden bg-apple-canvas shadow-apple-soft">
-        {/* Weekday headers */}
-        <div className="grid grid-cols-7 border-b border-apple-hairline bg-apple-parchment/70 text-center py-2.5">
-          {WEEKDAYS.map((w, idx) => (
-            <span
-              key={w}
-              className={`text-[11px] font-semibold tracking-wider uppercase ${
-                idx === 0 || idx === 6 ? "text-apple-ink-muted" : "text-apple-ink"
-              }`}
-            >
-              {w}
-            </span>
-          ))}
-        </div>
-
-        {/* Calendar days grid */}
+      <div
+        key={`${panelYear}-${panelMonth}`}
+        className="w-1/3 shrink-0"
+      >
         <div className="grid grid-cols-7 auto-rows-[minmax(120px,auto)] divide-x divide-y divide-apple-hairline">
-          {cells.map((cell, idx) => {
+          {cells.map((cell) => {
             const cellDrops = dropsByDate[cell.dateKey] || [];
 
             return (
               <div
-                key={idx}
+                key={cell.dateKey}
                 onClick={() => onSelectDate?.(cell.date)}
                 className={`p-2 flex flex-col justify-between transition-colors min-h-[115px] sm:min-h-[130px] ${
                   cell.isCurrentMonth
@@ -173,82 +481,124 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     );
   };
 
-  /* -------------------------------------------------------------------------- */
-  /* Week View Rendering                                                        */
-  /* -------------------------------------------------------------------------- */
-  const renderWeekView = () => {
-    const current = new Date(currentDate);
-    const dayOfWeek = current.getDay();
-    const sunday = new Date(current);
-    sunday.setDate(current.getDate() - dayOfWeek);
-
-    const weekDays = [];
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(sunday);
-      d.setDate(sunday.getDate() + i);
-      const dateKey = formatLocalDate(d);
-      weekDays.push({
-        date: d,
-        dateKey,
-        dayName: WEEKDAYS[i],
-        dayNum: d.getDate(),
-        isToday: dateKey === todayStr,
-      });
-    }
+  const renderMonthView = () => {
+    const year = currentDate.getFullYear();
+    const month = currentDate.getMonth();
+    const prevMonthDate = new Date(year, month - 1, 1);
+    const currMonthDate = new Date(year, month, 1);
+    const nextMonthDate = new Date(year, month + 1, 1);
 
     return (
       <div className="border border-apple-hairline rounded-2xl overflow-hidden bg-apple-canvas shadow-apple-soft">
-        <div className="grid grid-cols-7 divide-x divide-apple-hairline">
-          {weekDays.map((col, idx) => {
-            const cellDrops = dropsByDate[col.dateKey] || [];
+        {/* Static Weekday headers */}
+        <div className="grid grid-cols-7 border-b border-apple-hairline bg-apple-parchment/70 text-center py-2.5">
+          {WEEKDAYS.map((w, idx) => (
+            <span
+              key={w}
+              className={`text-[11px] font-semibold tracking-wider uppercase ${
+                idx === 0 || idx === 6 ? "text-apple-ink-muted" : "text-apple-ink"
+              }`}
+            >
+              {w}
+            </span>
+          ))}
+        </div>
 
-            return (
-              <div key={idx} className="min-h-[420px] flex flex-col">
-                {/* Column header */}
-                <div
-                  className={`p-3 text-center border-b border-apple-hairline ${
-                    col.isToday ? "bg-apple-blue/5" : "bg-apple-parchment/60"
-                  }`}
-                >
-                  <p className="text-[11px] font-semibold text-apple-ink-muted uppercase">
-                    {col.dayName}
-                  </p>
-                  <span
-                    className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold mt-1 ${
-                      col.isToday ? "bg-apple-blue text-white" : "text-apple-ink"
-                    }`}
-                  >
-                    {col.dayNum}
-                  </span>
-                </div>
-
-                {/* Day Drops list */}
-                <div className="p-2.5 space-y-2 flex-1 overflow-y-auto">
-                  {cellDrops.length > 0 ? (
-                    cellDrops.map((drop) => (
-                      <DropCard key={drop.id} drop={drop} onClick={onSelectDrop} />
-                    ))
-                  ) : (
-                    <div className="h-full flex items-center justify-center text-[11px] text-apple-ink-muted/40 font-mono">
-                      No drops
-                    </div>
-                  )}
-                </div>
-              </div>
-            );
-          })}
+        {/* Sliding 3-month track */}
+        <div className="relative -left-full w-[300%]">
+          <motion.div className="flex w-full" style={{ x }}>
+            {renderMonthPanel(prevMonthDate)}
+            {renderMonthPanel(currMonthDate)}
+            {renderMonthPanel(nextMonthDate)}
+          </motion.div>
         </div>
       </div>
     );
   };
 
   /* -------------------------------------------------------------------------- */
-  /* Day View Rendering                                                         */
+  /* Week View Rendering (21-day continuous sliding strip)                      */
   /* -------------------------------------------------------------------------- */
-  const renderDayView = () => {
-    const dateKey = formatLocalDate(currentDate);
+  const renderWeekView = () => {
+    const anchor = startOfLocalDay(currentDate);
+    const stripDays = [];
+    for (let offset = -7; offset < 14; offset++) {
+      const d = new Date(anchor);
+      d.setDate(anchor.getDate() + offset);
+      const dateKey = formatLocalDate(d);
+      stripDays.push({
+        date: d,
+        dateKey,
+        dayName: WEEKDAYS[d.getDay()],
+        dayNum: d.getDate(),
+        monthLabel:
+          d.getDate() === 1
+            ? d.toLocaleDateString("en-US", { month: "short" })
+            : null,
+        isToday: dateKey === todayStr,
+      });
+    }
+
+    return (
+      <div className="border border-apple-hairline rounded-2xl overflow-hidden bg-apple-canvas shadow-apple-soft">
+        <div className="relative -left-full w-[300%]">
+          <motion.div className="flex w-full divide-x divide-apple-hairline" style={{ x }}>
+            {stripDays.map((col) => {
+              const cellDrops = dropsByDate[col.dateKey] || [];
+
+              return (
+                <div
+                  key={col.dateKey}
+                  style={{ flex: "0 0 calc(100% / 21)" }}
+                  className="min-w-0 min-h-[420px] flex flex-col"
+                >
+                  {/* Column header */}
+                  <div
+                    className={`p-3 text-center border-b border-apple-hairline ${
+                      col.isToday ? "bg-apple-blue/5" : "bg-apple-parchment/60"
+                    }`}
+                  >
+                    <p className="text-[11px] font-semibold text-apple-ink-muted uppercase">
+                      {col.dayName}
+                      {col.monthLabel ? ` · ${col.monthLabel}` : ""}
+                    </p>
+                    <span
+                      className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold mt-1 tabular-nums ${
+                        col.isToday ? "bg-apple-blue text-white" : "text-apple-ink"
+                      }`}
+                    >
+                      {col.dayNum}
+                    </span>
+                  </div>
+
+                  {/* Day Drops list */}
+                  <div className="p-2.5 space-y-2 flex-1 overflow-y-auto">
+                    {cellDrops.length > 0 ? (
+                      cellDrops.map((drop) => (
+                        <DropCard key={drop.id} drop={drop} onClick={onSelectDrop} />
+                      ))
+                    ) : (
+                      <div className="h-full flex items-center justify-center text-[11px] text-apple-ink-muted/40 font-mono">
+                        No drops
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </motion.div>
+        </div>
+      </div>
+    );
+  };
+
+  /* -------------------------------------------------------------------------- */
+  /* Day View Rendering (3-day sliding carousel)                                */
+  /* -------------------------------------------------------------------------- */
+  const renderDayPanel = (targetDay: Date) => {
+    const dateKey = formatLocalDate(targetDay);
     const dayDrops = dropsByDate[dateKey] || [];
-    const formattedDate = currentDate.toLocaleDateString("en-US", {
+    const formattedDate = targetDay.toLocaleDateString("en-US", {
       weekday: "long",
       month: "long",
       day: "numeric",
@@ -256,7 +606,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     });
 
     return (
-      <div className="border border-apple-hairline rounded-2xl bg-apple-canvas p-6 shadow-apple-soft space-y-4">
+      <div key={dateKey} className="w-1/3 shrink-0 p-6 space-y-4">
         <div className="flex items-center justify-between border-b border-apple-hairline pb-4">
           <div>
             <h3 className="text-[16px] font-semibold text-apple-ink">{formattedDate}</h3>
@@ -289,7 +639,49 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     );
   };
 
-  if (viewMode === "week") return renderWeekView();
-  if (viewMode === "day") return renderDayView();
-  return renderMonthView();
+  const renderDayView = () => {
+    const base = startOfLocalDay(currentDate);
+    const prevDay = new Date(base);
+    prevDay.setDate(base.getDate() - 1);
+    const nextDay = new Date(base);
+    nextDay.setDate(base.getDate() + 1);
+
+    return (
+      <div className="border border-apple-hairline rounded-2xl bg-apple-canvas shadow-apple-soft overflow-hidden">
+        <div className="relative -left-full w-[300%]">
+          <motion.div className="flex w-full" style={{ x }}>
+            {renderDayPanel(prevDay)}
+            {renderDayPanel(base)}
+            {renderDayPanel(nextDay)}
+          </motion.div>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <div
+      ref={viewportRef}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={finishDrag}
+      onPointerCancel={finishDrag}
+      onClickCapture={(e) => {
+        if (didDragRef.current) {
+          e.preventDefault();
+          e.stopPropagation();
+          didDragRef.current = false;
+        }
+      }}
+      className={`touch-pan-y overscroll-x-contain ${
+        isDragging ? "cursor-grabbing select-none" : "cursor-grab"
+      }`}
+    >
+      {viewMode === "week"
+        ? renderWeekView()
+        : viewMode === "day"
+        ? renderDayView()
+        : renderMonthView()}
+    </div>
+  );
 };

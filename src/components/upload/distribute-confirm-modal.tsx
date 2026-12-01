@@ -160,14 +160,36 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                <AppleBadge size="sm" variant="neutral">
+                <AppleBadge
+                  size="sm"
+                  variant={
+                    (isScheduled ? "private" : privacyStatus) === "public"
+                      ? "warning"
+                      : "neutral"
+                  }
+                >
                   <Eye className="w-3 h-3 mr-0.5" />
-                  <span className="capitalize">{privacyStatus}</span>
+                  <span className="capitalize">
+                    Privacy:{" "}
+                    {isScheduled
+                      ? `Private until release`
+                      : privacyStatus === "public"
+                      ? "Public (Immediate)"
+                      : privacyStatus}
+                  </span>
                 </AppleBadge>
                 {isScheduled && scheduledDateTime ? (
                   <AppleBadge size="sm" variant="warning">
                     <Clock className="w-3 h-3 mr-0.5" />
-                    <span>Scheduled</span>
+                    <span>
+                      Scheduled{" "}
+                      {new Date(scheduledDateTime).toLocaleString("en-US", {
+                        month: "short",
+                        day: "numeric",
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })}
+                    </span>
                   </AppleBadge>
                 ) : (
                   <AppleBadge size="sm" variant="success">

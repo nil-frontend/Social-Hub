@@ -13,6 +13,7 @@ import {
   ExternalLink, 
   CheckCircle2, 
   AlertCircle, 
+  Clock,
   Loader2, 
   Sparkles,
   ArrowRight,
@@ -157,11 +158,42 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
                         href={channel.videoUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 px-2.5 py-1 rounded-[4px] font-medium transition-colors"
+                        className={`inline-flex items-center gap-1 text-xs border px-2.5 py-1 rounded-[4px] font-medium transition-colors ${
+                          isScheduled
+                            ? "bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100"
+                            : "bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100"
+                        }`}
                       >
-                        <span>{isFacebook ? "View on FB" : isInstagram ? "View Reel" : "Watch"}</span>
+                        {isScheduled ? (
+                          <Clock className="w-3 h-3" />
+                        ) : (
+                          <CheckCircle2 className="w-3 h-3" />
+                        )}
+                        <span>
+                          {isScheduled
+                            ? "Preview"
+                            : isFacebook
+                            ? "View on FB"
+                            : isInstagram
+                            ? "View Reel"
+                            : "Watch"}
+                        </span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
+                    )}
+
+                    {isScheduled && !channel.videoUrl && (
+                      <span className="text-xs text-amber-700 flex items-center gap-1 font-medium">
+                        <Clock className="w-3.5 h-3.5" />
+                        <span>Scheduled</span>
+                      </span>
+                    )}
+
+                    {channel.status === "published" && !channel.videoUrl && (
+                      <span className="text-xs text-emerald-600 flex items-center gap-1 font-medium">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Uploaded</span>
+                      </span>
                     )}
 
                     {isFailed && (
@@ -183,6 +215,8 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
                     className={`h-full transition-all duration-300 rounded-[2px] ${
                       isFailed
                         ? "bg-rose-500"
+                        : isScheduled
+                        ? "bg-amber-500"
                         : isSuccess
                         ? "bg-emerald-500"
                         : "bg-neutral-900"
