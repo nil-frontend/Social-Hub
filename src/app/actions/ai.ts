@@ -5,8 +5,11 @@ import {
   generateVideoMetadata,
   generateTitleVariants,
   generateTags,
+  generateBatchMetadata,
   type GenerateMetadataInput,
   type GeneratedMetadataOutput,
+  type BatchMetadataRequestItem,
+  type BatchMetadataOutput,
 } from "@/lib/ai/gemini-client";
 
 export interface AIActionResponse<T> {
@@ -139,6 +142,56 @@ export async function regenerateTagsAction(
     return {
       success: false,
       error: err?.message || "Failed to generate search tags.",
+    };
+  }
+}
+
+/**
+ * Server action to generate distinct titles, hooks, and focused tags for a batch queue.
+ */
+export async function generateBatchMetadataAction(input: {
+  topicContext: string;
+  tone?: "viral" | "educational" | "storytelling";
+  items: BatchMetadataRequestItem[];
+}): Promise<AIActionResponse<BatchMetadataOutput>> {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return {
+        success: false,
+        error: "Authentication required. Please sign in to use the AI Content Engine.",
+      };
+    }
+
+    if (!input.topicContext?.trim()) {
+      return {
+        success: false,
+        error: "Please enter a brief series or topic context for the batch.",
+      };
+    }
+
+    if (!input.items || input.items.length === 0) {
+      return {
+        success: false,
+        error: "Add at least one video to the queue first.",
+      };
+    }
+
+    const result = await generateBatchMetadata(input);
+    return {
+      success: true,
+      data: result,
+    };
+  } catch (err: any) {
+    console.error("generateBatchMetadataAction error:", err);
+    return {
+      success: false,
+      error: err?.message || "Failed to generate batch metadata with Gemini.",
     };
   }
 }

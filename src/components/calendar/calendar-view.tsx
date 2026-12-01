@@ -1,9 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
 import { CalendarHeader } from "@/components/calendar/calendar-header";
 import { CalendarGrid } from "@/components/calendar/calendar-grid";
 import { RescheduleModal } from "@/components/calendar/reschedule-modal";
+import { clearUnqueuedTargetDraftsAction } from "@/app/actions/calendar";
 import type { CalendarDrop, CalendarViewMode } from "@/types/calendar";
 
 interface CalendarViewProps {
@@ -11,6 +14,7 @@ interface CalendarViewProps {
 }
 
 export const CalendarView: React.FC<CalendarViewProps> = ({ initialDrops }) => {
+  const router = useRouter();
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const [viewMode, setViewMode] = useState<CalendarViewMode>("month");
   const [platformFilter, setPlatformFilter] = useState<
@@ -20,6 +24,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialDrops }) => {
   const [drops, setDrops] = useState<CalendarDrop[]>(initialDrops);
   const [selectedDrop, setSelectedDrop] = useState<CalendarDrop | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isClearingTargetQueue, setIsClearingTargetQueue] = useState(false);
+
+  useEffect(() => {
+    setDrops(initialDrops);
+  }, [initialDrops]);
 
   // Navigation handlers
   const handlePrev = () => {
@@ -79,6 +88,21 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialDrops }) => {
     instagram: drops.filter((d) => d.platform === "instagram").length,
   };
 
+  const emptyTargetQueueCount = drops.filter((d) => d.channelName === "Target Queue").length;
+
+  const handleClearTargetQueue = async () => {
+    setIsClearingTargetQueue(true);
+    const res = await clearUnqueuedTargetDraftsAction();
+    setIsClearingTargetQueue(false);
+    if (res.success) {
+      setDrops((prev) => prev.filter((d) => d.channelName !== "Target Queue"));
+      toast.success(`Cleared ${res.deletedCount} empty drafts.`);
+      router.refresh();
+    } else {
+      toast.error(res.error || "Failed to clear empty drafts.");
+    }
+  };
+
   return (
     <div className="space-y-6">
       <CalendarHeader
@@ -91,6 +115,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialDrops }) => {
         platformFilter={platformFilter}
         onPlatformFilterChange={setPlatformFilter}
         counts={counts}
+        emptyTargetQueueCount={emptyTargetQueueCount}
+        onClearTargetQueue={handleClearTargetQueue}
+        isClearingTargetQueue={isClearingTargetQueue}
       />
 
       <CalendarGrid

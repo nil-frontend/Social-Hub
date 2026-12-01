@@ -30,6 +30,9 @@ interface CalendarHeaderProps {
     facebook: number;
     instagram: number;
   };
+  emptyTargetQueueCount?: number;
+  onClearTargetQueue?: () => void;
+  isClearingTargetQueue?: boolean;
 }
 
 export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
@@ -42,6 +45,9 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
   platformFilter,
   onPlatformFilterChange,
   counts,
+  emptyTargetQueueCount = 0,
+  onClearTargetQueue,
+  isClearingTargetQueue = false,
 }) => {
   const monthName = currentDate.toLocaleDateString("en-US", {
     month: "long",
@@ -67,6 +73,17 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
         </div>
 
         <div className="flex items-center gap-2.5">
+          {emptyTargetQueueCount > 0 && onClearTargetQueue && (
+            <AppleButton
+              size="sm"
+              variant="secondary"
+              onClick={onClearTargetQueue}
+              isLoading={isClearingTargetQueue}
+              disabled={isClearingTargetQueue}
+            >
+              <span>Clear {emptyTargetQueueCount} Empty Drafts</span>
+            </AppleButton>
+          )}
           {/* Quick Schedule Drop Link */}
           <Link href="/upload" prefetch={true}>
             <AppleButton size="sm" variant="primary" className="shadow-apple-soft">

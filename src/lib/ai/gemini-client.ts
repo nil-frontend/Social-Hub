@@ -24,6 +24,24 @@ export interface GeneratedMetadataOutput {
   recommendedCategoryId: string;
 }
 
+export interface BatchMetadataRequestItem {
+  id: string;
+  filename: string;
+  currentTitle: string;
+}
+
+export interface BatchMetadataGeneratedItem {
+  id: string;
+  title: string;
+  hook: string;
+  tags: string[];
+}
+
+export interface BatchMetadataOutput {
+  items: BatchMetadataGeneratedItem[];
+  sharedTags: string[];
+}
+
 const PRIMARY_MODEL = "gemini-2.0-flash";
 const FALLBACK_MODEL = "gemini-1.5-flash";
 
@@ -105,6 +123,77 @@ Output strictly JSON:
 
   const res = await callGeminiModel<{ tags: string[] }>(PRIMARY_MODEL, apiKey, prompt);
   return enforceTagCharacterLimit(res.tags || []);
+}
+
+/**
+ * Generates distinct titles, 1-line hooks, and episode-specific tags for an entire
+ * batch upload queue in a single structured Gemini request.
+ */
+export async function generateBatchMetadata(input: {
+  topicContext: string;
+  tone?: "viral" | "educational" | "storytelling";
+  items: BatchMetadataRequestItem[];
+}): Promise<BatchMetadataOutput> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey || apiKey === "placeholder-gemini-api-key") {
+    throw new Error(
+      "GEMINI_API_KEY is not configured in .env.local. Obtain a free key from Google AI Studio."
+    );
+  }
+
+  const itemSummary = input.items
+    .map((item, idx) => `${idx + 1}. id="${item.id}" | filename="${item.filename}" | draftTitle="${item.currentTitle}"`)
+    .join("\n");
+
+  const prompt = `
+You are an expert short-form and YouTube content strategist.
+Rewrite and optimize metadata for a batch of ${input.items.length} videos so each upload has a distinct, scroll-stopping title, a punchy 1-line hook for the description top fold, and 2-4 focused tags.
+
+Series / Niche Context: "${input.topicContext}"
+Preferred Tone: ${input.tone || "viral"}
+
+Queued Videos:
+${itemSummary}
+
+Rules:
+1. Preserve every exact "id" in the output "items" array.
+2. Each "title" must be concise (under 70 characters), clean (strip technical resolution tokens like 1080x1920, FDownloader, file extensions, or duplicate markers like "(1)"), and feel unique per video using clues from filename/draftTitle + the series context.
+3. Each "hook" should be 1 crisp engaging sentence (no hashtags) suitable as line 1 of the video description.
+4. Each item's "tags" array must contain 2-4 concise episode-specific tags (no # prefix).
+5. "sharedTags" must contain 4-6 broad niche tags (no # prefix) applicable to the whole batch.
+
+Output strictly valid JSON matching:
+{
+  "sharedTags": ["tag1", "tag2"],
+  "items": [
+    {
+      "id": "exact-id-from-input",
+      "title": "Clean Engaging Title",
+      "hook": "Compelling 1-line opening hook.",
+      "tags": ["tagA", "tagB"]
+    }
+  ]
+}
+`;
+
+  const callWithFallback = async (): Promise<BatchMetadataOutput> => {
+    try {
+      return await callGeminiModel<BatchMetadataOutput>(PRIMARY_MODEL, apiKey, prompt);
+    } catch {
+      return await callGeminiModel<BatchMetadataOutput>(FALLBACK_MODEL, apiKey, prompt);
+    }
+  };
+
+  const res = await callWithFallback();
+  return {
+    sharedTags: (res.sharedTags || []).map((t) => t.trim().replace(/^#/, "")).filter(Boolean).slice(0, 8),
+    items: (res.items || []).map((item) => ({
+      id: item.id,
+      title: (item.title || "").trim().slice(0, 100),
+      hook: (item.hook || "").trim(),
+      tags: (item.tags || []).map((t) => t.trim().replace(/^#/, "")).filter(Boolean).slice(0, 5),
+    })),
+  };
 }
 
 /* -------------------------------------------------------------------------- */

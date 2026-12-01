@@ -376,3 +376,79 @@ export async function cancelScheduledDropAction(
     return { success: false, error: err?.message || "Failed to cancel drop." };
   }
 }
+
+/**
+ * Deletes metadata-only scheduled drafts ("Target Queue") that have zero linked publish_tasks.
+ */
+export async function clearUnqueuedTargetDraftsAction(): Promise<{
+  success: boolean;
+  deletedCount: number;
+  error?: string;
+}> {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: false, deletedCount: 0, error: "Unauthorized. Please sign in." };
+    }
+
+    const supabase = await createClient();
+    const { data: drafts, error: draftsError } = await supabase
+      .from("video_drafts")
+      .select("id")
+      .eq("user_id", user.id)
+      .not("scheduled_publish_at", "is", null);
+
+    if (draftsError) {
+      return { success: false, deletedCount: 0, error: draftsError.message };
+    }
+
+    const draftIds = (drafts || []).map((d) => d.id);
+    if (draftIds.length === 0) {
+      return { success: true, deletedCount: 0 };
+    }
+
+    const { data: activeTasks, error: tasksError } = await supabase
+      .from("publish_tasks")
+      .select("draft_id")
+      .in("draft_id", draftIds)
+      .neq("status", "cancelled");
+
+    if (tasksError) {
+      return { success: false, deletedCount: 0, error: tasksError.message };
+    }
+
+    const draftsWithTasks = new Set((activeTasks || []).map((t) => t.draft_id).filter(Boolean));
+    const orphanIds = draftIds.filter((id) => !draftsWithTasks.has(id));
+
+    if (orphanIds.length === 0) {
+      return { success: true, deletedCount: 0 };
+    }
+
+    const { data: deleted, error: deleteError } = await supabase
+      .from("video_drafts")
+      .delete()
+      .in("id", orphanIds)
+      .eq("user_id", user.id)
+      .select("id");
+
+    if (deleteError) {
+      return { success: false, deletedCount: 0, error: deleteError.message };
+    }
+
+    revalidatePath("/calendar");
+    revalidatePath("/upload");
+    revalidatePath("/dashboard");
+
+    return {
+      success: true,
+      deletedCount: deleted?.length || 0,
+    };
+  } catch (err: any) {
+    console.error("Exception in clearUnqueuedTargetDraftsAction:", err);
+    return {
+      success: false,
+      deletedCount: 0,
+      error: err?.message || "Failed to clear unqueued drafts.",
+    };
+  }
+}

@@ -10,24 +10,31 @@ import {
   Pencil,
   Check,
   X,
+  SlidersHorizontal,
 } from "lucide-react";
 import { formatLocalDateTimeInput } from "@/lib/utils/schedule-bounds";
+import { TagInput } from "@/components/upload/tag-input";
+import {
+  resolveBatchItemMetadata,
+  type BatchDefaultsConfig,
+  type BatchItemBase,
+} from "@/lib/batch/metadata-templates";
 
-export interface BatchQueueItem {
-  id: string;
-  file: File;
-  title: string;
-  scheduledAt: string; // ISO 8601
-  isCustomTime?: boolean;
-}
+export type BatchQueueItem = BatchItemBase;
 
 interface SortableBatchItemProps {
   item: BatchQueueItem;
   index: number;
+  defaults: BatchDefaultsConfig;
   minAttr: string;
   maxAttr?: string;
   hasFacebookLimit: boolean;
+  hasInstagramSelected?: boolean;
   onTitleChange: (id: string, title: string) => void;
+  onDetailsChange: (
+    id: string,
+    patch: Partial<Pick<BatchQueueItem, "hook" | "customDescription" | "customTags">>
+  ) => void;
   onTimeConfirm: (id: string, isoString: string) => void;
   onRemove: (id: string) => void;
 }
@@ -42,16 +49,28 @@ const SPRING_TRANSITION = {
 export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
   item,
   index,
+  defaults,
   minAttr,
   maxAttr,
   hasFacebookLimit,
+  hasInstagramSelected = false,
   onTitleChange,
+  onDetailsChange,
   onTimeConfirm,
   onRemove,
 }) => {
   const dragControls = useDragControls();
   const [isEditingTime, setIsEditingTime] = useState(false);
   const [draftTimeValue, setDraftTimeValue] = useState("");
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+
+  const hasCustomDetails = Boolean(
+    item.hook?.trim() ||
+      item.customDescription?.trim() ||
+      (item.customTags && item.customTags.length > 0)
+  );
+  const exceedsStorageFreeLimit = hasInstagramSelected && item.file.size > 50 * 1024 * 1024;
+  const resolvedPreview = resolveBatchItemMetadata(item, index, defaults);
 
   const dropDate = new Date(item.scheduledAt);
   const formattedDropTime = !isNaN(dropDate.getTime())
@@ -123,30 +142,38 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
         borderColor: "#111827",
         zIndex: 30,
       }}
-      className="relative p-3 rounded-[6px] bg-white border border-neutral-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:border-neutral-300 transition-colors"
+      className="relative p-3 rounded-[6px] bg-white border border-neutral-200 flex flex-col gap-2.5 hover:border-neutral-300 transition-colors"
     >
-      {/* Left: Queue Index, File Icon & Editable Title */}
-      <div className="flex items-center gap-2.5 min-w-0 flex-1 w-full">
-        <span className="w-6 h-6 rounded-[4px] bg-neutral-100 border border-neutral-200 text-neutral-600 font-mono text-[11px] font-medium flex items-center justify-center shrink-0 tabular-nums">
-          #{index + 1}
-        </span>
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 w-full">
+        {/* Left: Queue Index, File Icon & Editable Title */}
+        <div className="flex items-center gap-2.5 min-w-0 flex-1 w-full">
+          <span className="w-6 h-6 rounded-[4px] bg-neutral-100 border border-neutral-200 text-neutral-600 font-mono text-[11px] font-medium flex items-center justify-center shrink-0 tabular-nums">
+            #{index + 1}
+          </span>
 
-        <div className="w-8 h-8 rounded-[4px] bg-neutral-100 border border-neutral-200 text-neutral-700 flex items-center justify-center shrink-0">
-          <FileVideo className="w-4 h-4" strokeWidth={1.65} />
-        </div>
+          <div className="w-8 h-8 rounded-[4px] bg-neutral-100 border border-neutral-200 text-neutral-700 flex items-center justify-center shrink-0">
+            <FileVideo className="w-4 h-4" strokeWidth={1.65} />
+          </div>
 
-        <div className="min-w-0 flex-1 space-y-0.5">
-          <input
-            type="text"
-            value={item.title}
-            onChange={(e) => onTitleChange(item.id, e.target.value)}
-            className="w-full text-[13px] font-semibold text-neutral-900 bg-transparent border-b border-transparent hover:border-neutral-200 focus:border-neutral-900 outline-none py-0.5 truncate"
-          />
-          <p className="text-[11px] text-neutral-500 font-mono truncate tabular-nums">
-            {item.file.name} • {formatFileSize(item.file.size)}
-          </p>
+          <div className="min-w-0 flex-1 space-y-0.5">
+            <input
+              type="text"
+              value={item.title}
+              onChange={(e) => onTitleChange(item.id, e.target.value)}
+              className="w-full text-[13px] font-semibold text-neutral-900 bg-transparent border-b border-transparent hover:border-neutral-200 focus:border-neutral-900 outline-none py-0.5 truncate"
+            />
+            <div className="flex items-center gap-2 text-[11px] text-neutral-500 font-mono tabular-nums">
+              <span className="truncate">
+                {item.file.name} • {formatFileSize(item.file.size)}
+              </span>
+              {exceedsStorageFreeLimit && (
+                <span className="px-1.5 py-0.5 rounded-[4px] bg-amber-50 border border-amber-200 text-amber-700 font-sans text-[10px] font-medium shrink-0">
+                  &gt;50 MB (Supabase Free cap)
+                </span>
+              )}
+            </div>
+          </div>
         </div>
-      </div>
 
       {/* Right: Manual Time Editor + Delete + Drag Handle */}
       <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
@@ -218,6 +245,24 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
           </div>
         )}
 
+        {/* Edit Per-Item Details Drawer Toggle */}
+        <button
+          type="button"
+          onClick={() => setIsDetailsOpen((v) => !v)}
+          className={`relative w-7 h-7 rounded-[4px] border flex items-center justify-center transition-colors cursor-pointer ${
+            isDetailsOpen
+              ? "bg-neutral-900 border-neutral-900 text-white"
+              : "border-transparent hover:border-neutral-200 hover:bg-neutral-100 text-neutral-500 hover:text-neutral-900"
+          }`}
+          title="Edit hook, description, and episode tags"
+          aria-label="Edit item details"
+        >
+          <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.65} />
+          {hasCustomDetails && !isDetailsOpen && (
+            <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-neutral-900 ring-2 ring-white" />
+          )}
+        </button>
+
         {/* Delete Button */}
         <button
           type="button"
@@ -240,6 +285,70 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
           <GripVertical className="w-4 h-4" strokeWidth={1.75} />
         </div>
       </div>
+      </div>
+
+      {/* Expandable Per-Item Metadata Drawer */}
+      {isDetailsOpen && (
+        <div className="pt-2.5 mt-0.5 border-t border-neutral-200 space-y-3 bg-neutral-50/70 -mx-3 -mb-3 px-3 py-3 rounded-b-[6px]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-neutral-700">
+                1-Line Opening Hook (replaces {"{{hook}}"})
+              </label>
+              <input
+                type="text"
+                value={item.hook || ""}
+                onChange={(e) => onDetailsChange(item.id, { hook: e.target.value })}
+                placeholder="Wait until the end to see why..."
+                className="w-full bg-white border border-neutral-200 rounded-[4px] px-2.5 py-1.5 text-[12px] text-neutral-900 outline-none focus:border-neutral-900"
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label className="text-[11px] font-semibold text-neutral-700">
+                Custom Description Override (optional)
+              </label>
+              <textarea
+                rows={2}
+                value={item.customDescription || ""}
+                onChange={(e) =>
+                  onDetailsChange(item.id, { customDescription: e.target.value })
+                }
+                placeholder="Leave blank to use Shared Description Template"
+                className="w-full bg-white border border-neutral-200 rounded-[4px] px-2.5 py-1.5 text-[12px] text-neutral-900 outline-none focus:border-neutral-900"
+              />
+            </div>
+          </div>
+
+          <TagInput
+            tags={item.customTags || []}
+            onChange={(nextTags) => onDetailsChange(item.id, { customTags: nextTags })}
+            maxTotalChars={300}
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-neutral-500">
+            <p className="truncate max-w-[460px]">
+              <strong className="text-neutral-700">Final description preview:</strong>{" "}
+              {resolvedPreview.description || "(Empty)"}
+            </p>
+            {hasCustomDetails && (
+              <button
+                type="button"
+                onClick={() =>
+                  onDetailsChange(item.id, {
+                    hook: "",
+                    customDescription: "",
+                    customTags: [],
+                  })
+                }
+                className="text-[11px] font-medium text-neutral-700 hover:text-neutral-900 underline cursor-pointer"
+              >
+                Reset to Batch Defaults
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </Reorder.Item>
   );
 };
