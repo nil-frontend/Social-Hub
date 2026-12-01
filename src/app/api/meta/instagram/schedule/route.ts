@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { parseBody, instagramScheduleSchema } from "@/lib/validation/schemas";
 import { normalizeHostedVideoUrl } from "@/lib/storage/hosted-url";
-import { validateSafeStoragePath } from "@/lib/security/url-safety";
+import {
+  assertHostnameResolvesPublicly,
+  validateSafeStoragePath,
+} from "@/lib/security/url-safety";
 import {
   checkRateLimit,
   RATE_LIMITS,
@@ -38,7 +41,15 @@ export async function POST(request: NextRequest) {
     let cleanHostedUrl: string | null = null;
 
     if (hostedVideoUrl) {
-      cleanHostedUrl = normalizeHostedVideoUrl(hostedVideoUrl).normalizedUrl;
+      try {
+        cleanHostedUrl = normalizeHostedVideoUrl(hostedVideoUrl).normalizedUrl;
+        await assertHostnameResolvesPublicly(new URL(cleanHostedUrl).hostname);
+      } catch (urlErr: any) {
+        return NextResponse.json(
+          { error: urlErr?.message || "Hosted Video URL failed security validation." },
+          { status: 400 }
+        );
+      }
     } else if (storagePath) {
       if (!validateSafeStoragePath(storagePath, user.id)) {
         return NextResponse.json({ error: "Forbidden storage path." }, { status: 403 });
@@ -81,7 +92,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Verify task ownership and prevent modifying already-published tasks
+    // Verify task ownership and reject mutating published or active processing tasks
     const { data: existingTask, error: taskFetchErr } = await supabase
       .from("publish_tasks")
       .select("id, status")
@@ -96,9 +107,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (existingTask.status === "published") {
+    if (existingTask.status === "published" || existingTask.status === "processing") {
       return NextResponse.json(
-        { error: "Cannot reschedule an already-published task." },
+        { error: `Cannot reschedule a task that is already ${existingTask.status}.` },
         { status: 409 }
       );
     }
@@ -120,14 +131,15 @@ export async function POST(request: NextRequest) {
       })
       .eq("id", taskId)
       .eq("user_id", user.id)
+      .in("status", ["pending", "scheduled", "failed"])
       .select("id");
 
     if (updateErr) {
-      return NextResponse.json({ error: updateErr.message }, { status: 500 });
+      return NextResponse.json({ error: "Failed to update schedule task." }, { status: 500 });
     }
 
     if (!updatedRows || updatedRows.length === 0) {
-      return NextResponse.json({ error: "Task update did not match any owned record." }, { status: 404 });
+      return NextResponse.json({ error: "Task state changed concurrently or not found." }, { status: 409 });
     }
 
     return NextResponse.json({
@@ -138,7 +150,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     console.error("Error queuing scheduled Instagram task:", err);
     return NextResponse.json(
-      { error: err?.message || "Failed to queue scheduled Instagram Reel." },
+      { error: "Failed to queue scheduled Instagram Reel." },
       { status: 500 }
     );
   }

@@ -1,99 +1,9 @@
 import { lookup } from "dns/promises";
 import net from "net";
-
-/**
- * Validates that a redirect target is a strict same-origin relative path
- * (prevents open redirects via `//evil.com`, `/\evil.com`, `@evil.com`, or full URLs).
- */
-export function sanitizeInternalRedirectPath(
-  rawPath: string | null | undefined,
-  fallback = "/dashboard"
-): string {
-  if (!rawPath) return fallback;
-  const trimmed = rawPath.trim();
-
-  if (
-    !trimmed.startsWith("/") ||
-    trimmed.startsWith("//") ||
-    trimmed.startsWith("/\\") ||
-    trimmed.includes("\\") ||
-    /[\u0000-\u001f\u007f]/.test(trimmed)
-  ) {
-    return fallback;
-  }
-
-  try {
-    const parsed = new URL(trimmed, "https://internal.socialhub.invalid");
-    if (parsed.origin !== "https://internal.socialhub.invalid") {
-      return fallback;
-    }
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
-  } catch {
-    return fallback;
-  }
-}
-
-function isExactLoopbackHost(hostWithoutPort: string): boolean {
-  const lower = hostWithoutPort.toLowerCase();
-  return lower === "localhost" || lower === "127.0.0.1" || lower === "[::1]";
-}
-
-/**
- * Resolves the canonical request origin safely without blindly trusting arbitrary
- * `X-Forwarded-Host` / `Host` headers.
- */
-export function resolveTrustedRequestOrigin(
-  headerSource: { get(name: string): string | null },
-  fallbackUrlOrigin?: string
-): string {
-  const configuredAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
-  let configuredOrigin: string | null = null;
-  let configuredHostname: string | null = null;
-
-  if (configuredAppUrl) {
-    try {
-      const u = new URL(configuredAppUrl);
-      configuredOrigin = u.origin;
-      configuredHostname = u.hostname.toLowerCase();
-    } catch {
-      configuredOrigin = null;
-    }
-  }
-
-  const rawHost = (
-    headerSource.get("x-forwarded-host") ||
-    headerSource.get("host") ||
-    ""
-  )
-    .split(",")[0]
-    .trim();
-
-  const hostSyntaxValid = /^[a-zA-Z0-9.\[\]-]+(:\d{1,5})?$/.test(rawHost);
-
-  if (hostSyntaxValid && rawHost) {
-    const hostnameOnly = rawHost.replace(/:\d+$/, "").toLowerCase();
-    if (isExactLoopbackHost(hostnameOnly)) {
-      return `http://${rawHost}`;
-    }
-    if (configuredHostname && hostnameOnly === configuredHostname && configuredOrigin) {
-      return configuredOrigin;
-    }
-  }
-
-  if (configuredOrigin && (!configuredHostname || !isExactLoopbackHost(configuredHostname))) {
-    return configuredOrigin;
-  }
-
-  if (fallbackUrlOrigin) {
-    try {
-      return new URL(fallbackUrlOrigin).origin;
-    } catch {
-      // ignore invalid fallback URL
-    }
-  }
-
-  return configuredOrigin || "http://localhost:3000";
-}
+export {
+  sanitizeInternalRedirectPath,
+  resolveTrustedRequestOrigin,
+} from "./origin";
 
 /**
  * Validates that a Supabase Storage object path stays strictly within `${userId}/`
@@ -118,27 +28,62 @@ export function validateSafeStoragePath(storagePath: string, userId: string): bo
 }
 
 /**
+ * Parses any IPv6 string (compressed or dotted-quad embedded) into 8 16-bit integers.
+ */
+function parseIpv6Hextets(rawIp: string): number[] | null {
+  let addr = rawIp.trim().toLowerCase();
+  const zoneIdx = addr.indexOf("%");
+  if (zoneIdx >= 0) {
+    addr = addr.slice(0, zoneIdx);
+  }
+  if (!addr) return null;
+
+  // Handle trailing dotted IPv4 embedded in IPv6 (e.g. ::ffff:127.0.0.1, ::127.0.0.1, 64:ff9b::127.0.0.1)
+  const lastColon = addr.lastIndexOf(":");
+  if (lastColon >= 0 && addr.slice(lastColon + 1).includes(".")) {
+    const v4Part = addr.slice(lastColon + 1);
+    if (!net.isIPv4(v4Part)) return null;
+    const octets = v4Part.split(".").map(Number);
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    addr = `${addr.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+
+  const doubleColonParts = addr.split("::");
+  if (doubleColonParts.length > 2) return null;
+
+  const left = doubleColonParts[0] ? doubleColonParts[0].split(":") : [];
+  const right =
+    doubleColonParts.length === 2 && doubleColonParts[1]
+      ? doubleColonParts[1].split(":")
+      : [];
+
+  if (doubleColonParts.length === 1 && left.length !== 8) return null;
+  if (doubleColonParts.length === 2 && left.length + right.length >= 8) return null;
+
+  const missing = doubleColonParts.length === 2 ? 8 - (left.length + right.length) : 0;
+  const groups = [...left, ...Array(missing).fill("0"), ...right];
+  if (groups.length !== 8) return null;
+
+  const hextets: number[] = [];
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+    hextets.push(parseInt(g, 16));
+  }
+  return hextets;
+}
+
+function hextetsToIpv4(hi: number, lo: number): string {
+  return `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+}
+
+/**
  * Checks whether an IPv4 or IPv6 literal belongs to loopback, private, link-local,
- * CGNAT, multicast, or unspecified address space.
+ * CGNAT, multicast, transition/encapsulation, or unspecified address space.
  */
 export function isBlockedIpAddress(rawIp: string): boolean {
   const ip = rawIp.trim().replace(/^\[|\]$/g, "").toLowerCase();
   if (!ip) return true;
-
-  // Handle IPv4-mapped IPv6 addresses such as ::ffff:127.0.0.1 or ::ffff:7f00:1
-  if (ip.startsWith("::ffff:")) {
-    const mapped = ip.slice(7);
-    if (net.isIPv4(mapped)) {
-      return isBlockedIpAddress(mapped);
-    }
-    const hexPair = mapped.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
-    if (hexPair) {
-      const hi = parseInt(hexPair[1], 16);
-      const lo = parseInt(hexPair[2], 16);
-      const ipv4 = `${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`;
-      return isBlockedIpAddress(ipv4);
-    }
-  }
 
   if (net.isIPv4(ip)) {
     const parts = ip.split(".").map(Number);
@@ -152,30 +97,70 @@ export function isBlockedIpAddress(rawIp: string): boolean {
     if (a === 127) return true; // 127.0.0.0/8 loopback
     if (a === 169 && b === 254) return true; // 169.254.0.0/16 cloud metadata / link-local
     if (a === 172 && b >= 16 && b <= 31) return true; // 172.16.0.0/12
-    if (a === 192 && b === 0) return true; // 192.0.0.0/24
+    if (a === 192 && b === 0) return true; // 192.0.0.0/24 & 192.0.2.0/24 (TEST-NET-1)
     if (a === 192 && b === 168) return true; // 192.168.0.0/16
-    if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15
+    if (a === 198 && (b === 18 || b === 19)) return true; // 198.18.0.0/15 benchmarking
     if (a >= 224) return true; // multicast & reserved 240.0.0.0/4
     return false;
   }
 
   if (net.isIPv6(ip)) {
-    if (ip === "::" || ip === "::1") return true;
-    if (ip.startsWith("fc") || ip.startsWith("fd")) return true; // fc00::/7 ULA
-    if (ip.startsWith("fe8") || ip.startsWith("fe9") || ip.startsWith("fea") || ip.startsWith("feb")) {
-      return true; // fe80::/10 link-local
+    const h = parseIpv6Hextets(ip);
+    if (!h) return true;
+
+    const allZeroPrefix = h[0] === 0 && h[1] === 0 && h[2] === 0 && h[3] === 0;
+    // Unspecified (::) and Loopback (::1) and IPv4-compatible (::/96)
+    if (allZeroPrefix && h[4] === 0 && h[5] === 0) {
+      if (h[6] === 0 && (h[7] === 0 || h[7] === 1)) return true;
+      return isBlockedIpAddress(hextetsToIpv4(h[6], h[7]));
     }
-    if (ip.startsWith("ff")) return true; // multicast
+    // IPv4-mapped IPv6 (::ffff:0:0/96)
+    if (allZeroPrefix && h[4] === 0 && h[5] === 0xffff) {
+      return isBlockedIpAddress(hextetsToIpv4(h[6], h[7]));
+    }
+    // IPv4-translated SIIT (::ffff:0:0:0/96)
+    if (allZeroPrefix && h[4] === 0xffff && h[5] === 0) {
+      return isBlockedIpAddress(hextetsToIpv4(h[6], h[7]));
+    }
+    // NAT64 (64:ff9b::/96 well-known and 64:ff9b:1::/48 local-use)
+    if (h[0] === 0x0064 && h[1] === 0xff9b) {
+      return isBlockedIpAddress(hextetsToIpv4(h[6], h[7]));
+    }
+    // Discard-only (100::/64)
+    if (h[0] === 0x0100 && h[1] === 0 && h[2] === 0 && h[3] === 0) return true;
+    // Teredo (2001::/32), Benchmarking (2001:2::/48), Documentation (2001:db8::/32)
+    if (h[0] === 0x2001 && (h[1] === 0 || h[1] === 2 || h[1] === 0x0db8)) return true;
+    // 6to4 (2002::/16) embedding private/loopback IPv4
+    if (h[0] === 0x2002) {
+      return isBlockedIpAddress(hextetsToIpv4(h[1], h[2]));
+    }
+    // Unique Local Address fc00::/7
+    if ((h[0] & 0xfe00) === 0xfc00) return true;
+    // Link-local fe80::/10
+    if ((h[0] & 0xffc0) === 0xfe80) return true;
+    // Deprecated site-local fec0::/10
+    if ((h[0] & 0xffc0) === 0xfec0) return true;
+    // Multicast ff00::/8
+    if ((h[0] & 0xff00) === 0xff00) return true;
+
     return false;
   }
 
   return true;
 }
 
+export interface PinnedPublicAddress {
+  address: string;
+  family: 4 | 6;
+}
+
 /**
- * Resolves DNS for a hostname and rejects if any returned A/AAAA record is non-public.
+ * Resolves DNS for a hostname, rejects if any returned A/AAAA record is non-public,
+ * and returns a verified public address to pin against DNS rebinding (TOCTOU).
  */
-export async function assertHostnameResolvesPublicly(hostname: string): Promise<void> {
+export async function assertHostnameResolvesPublicly(
+  hostname: string
+): Promise<PinnedPublicAddress> {
   const cleanHost = hostname.trim().replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
   if (
     !cleanHost ||
@@ -187,11 +172,12 @@ export async function assertHostnameResolvesPublicly(hostname: string): Promise<
     throw new Error("Localhost and internal hostnames cannot be accessed.");
   }
 
-  if (net.isIP(cleanHost)) {
+  const ipVersion = net.isIP(cleanHost);
+  if (ipVersion === 4 || ipVersion === 6) {
     if (isBlockedIpAddress(cleanHost)) {
       throw new Error("Private or loopback IP addresses are blocked.");
     }
-    return;
+    return { address: cleanHost, family: ipVersion };
   }
 
   let records: { address: string; family: number }[];
@@ -210,4 +196,10 @@ export async function assertHostnameResolvesPublicly(hostname: string): Promise<
       throw new Error("Target host resolves to a restricted private or internal network address.");
     }
   }
+
+  const first = records[0];
+  return {
+    address: first.address,
+    family: first.family === 6 ? 6 : 4,
+  };
 }

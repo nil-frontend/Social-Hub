@@ -6,6 +6,7 @@ import { AlertBanner } from "@/components/ui/alert-banner";
 import { ChannelCard } from "@/components/channels/channel-card";
 import { InstagramConnectTrigger } from "@/components/channels/instagram-connect-modal";
 import { getConnectedChannels } from "@/app/actions/channels";
+import { safeDecodeURIComponent } from "@/lib/storage/hosted-url";
 import { Tv, Plus, AlertCircle, ArrowUpRight, Share2, Instagram, BookOpen } from "lucide-react";
 
 interface ChannelsPageProps {
@@ -134,7 +135,7 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
 
         {error && (
           <AlertBanner variant="error">
-            Connection failed: {decodeURIComponent(error)}
+            Connection failed: {safeDecodeURIComponent(error)}
           </AlertBanner>
         )}
 

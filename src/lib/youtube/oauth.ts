@@ -26,21 +26,28 @@ const REQUIRED_SCOPES = [
   "https://www.googleapis.com/auth/userinfo.profile",
 ].join(" ");
 
+function isLoopbackHostUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw.includes("://") ? raw : `http://${raw}`);
+    const h = u.hostname.toLowerCase();
+    return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]";
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Returns the configured redirect URI for the YouTube OAuth callback.
  * Automatically enforces https:// for any public/production domain.
  */
 export function getRedirectUri(requestOrigin?: string): string {
-  let appUrl = process.env.NEXT_PUBLIC_APP_URL || requestOrigin || "http://localhost:3000";
-  appUrl = appUrl.trim();
+  let appUrl = (process.env.NEXT_PUBLIC_APP_URL || requestOrigin || "http://localhost:3000").trim();
 
-  // If localhost or 127.0.0.1, keep http://
-  if (appUrl.includes("localhost") || appUrl.includes("127.0.0.1")) {
+  if (isLoopbackHostUrl(appUrl)) {
     if (!appUrl.startsWith("http://") && !appUrl.startsWith("https://")) {
       appUrl = `http://${appUrl}`;
     }
   } else {
-    // For all public domains (e.g. social-hub.nilstudio.dpdns.org), ALWAYS enforce https://
     if (appUrl.startsWith("http://")) {
       appUrl = appUrl.replace(/^http:\/\//, "https://");
     } else if (!appUrl.startsWith("https://")) {
@@ -100,6 +107,7 @@ export async function exchangeCodeForTokens(
       redirect_uri: redirectUri,
       grant_type: "authorization_code",
     }),
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!response.ok) {
@@ -122,6 +130,7 @@ export async function fetchChannelProfile(accessToken: string): Promise<YouTubeC
       Authorization: `Bearer ${accessToken}`,
       Accept: "application/json",
     },
+    signal: AbortSignal.timeout(15_000),
   });
 
   if (!response.ok) {

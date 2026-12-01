@@ -8,6 +8,7 @@ import { AppleBadge } from "@/components/ui/apple/badge";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { rescheduleDropAction, cancelScheduledDropAction } from "@/app/actions/calendar";
 import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
+import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import type { CalendarDrop } from "@/types/calendar";
 import {
   X,
@@ -240,9 +241,9 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
               </span>
             </div>
 
-            {drop.platformVideoUrl && (
+            {sanitizeSafeHttpUrl(drop.platformVideoUrl) && (
               <a
-                href={drop.platformVideoUrl}
+                href={sanitizeSafeHttpUrl(drop.platformVideoUrl)!}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-xs text-apple-blue font-medium hover:underline pt-1"

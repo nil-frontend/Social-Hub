@@ -42,12 +42,6 @@ export async function GET(request: NextRequest) {
     return redirectWithClear(channelsUrl);
   }
 
-  if (!verifyOAuthStateCookie(request, STATE_COOKIE, state)) {
-    console.error("YouTube OAuth CSRF state mismatch.");
-    channelsUrl.searchParams.set("error", "csrf_state_mismatch");
-    return redirectWithClear(channelsUrl);
-  }
-
   try {
     const supabase = await createClient();
     const {
@@ -56,6 +50,12 @@ export async function GET(request: NextRequest) {
 
     if (!user) {
       channelsUrl.searchParams.set("error", "unauthenticated");
+      return redirectWithClear(channelsUrl);
+    }
+
+    if (!verifyOAuthStateCookie(request, STATE_COOKIE, state, user.id)) {
+      console.error("YouTube OAuth CSRF state mismatch.");
+      channelsUrl.searchParams.set("error", "csrf_state_mismatch");
       return redirectWithClear(channelsUrl);
     }
 
@@ -106,7 +106,7 @@ export async function GET(request: NextRequest) {
     return redirectWithClear(successUrl);
   } catch (err: any) {
     console.error("Error completing YouTube OAuth connection:", err);
-    channelsUrl.searchParams.set("error", encodeURIComponent(err?.message || "channel_connect_failed"));
+    channelsUrl.searchParams.set("error", err?.message || "channel_connect_failed");
     return redirectWithClear(channelsUrl);
   }
 }

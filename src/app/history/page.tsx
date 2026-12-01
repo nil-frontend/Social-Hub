@@ -6,6 +6,7 @@ import { AppleButton } from "@/components/ui/apple/button";
 import { LocalTime } from "@/components/ui/local-time";
 import { RetryTaskButton } from "@/components/history/retry-task-button";
 import { getPublishHistory } from "@/app/actions/tasks";
+import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import {
   Clock,
   ExternalLink,
@@ -90,11 +91,12 @@ export default async function HistoryPage() {
                 isScheduledRelease &&
                 new Date(task.scheduled_publish_at!) > new Date();
 
-              const watchUrl =
+              const watchUrl = sanitizeSafeHttpUrl(
                 task.platform_video_url ||
-                (task.platform_video_id && task.platform === "youtube"
-                  ? `https://youtu.be/${task.platform_video_id}`
-                  : null);
+                  (task.platform_video_id && task.platform === "youtube"
+                    ? `https://youtu.be/${encodeURIComponent(task.platform_video_id)}`
+                    : null)
+              );
 
               return (
                 <AppleCard key={task.id} variant="canvas" className="p-4 hover:border-neutral-300">

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Image from "next/image";
 import type { VideoAnalyticsItem } from "@/types/analytics";
 import { AppleCard } from "@/components/ui/apple/card";
+import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import {
   Tv,
   Share2,
@@ -54,33 +55,30 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
           <button
             type="button"
             onClick={() => setSortBy("views")}
-            className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-              sortBy === "views"
+            className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${sortBy === "views"
                 ? "bg-apple-canvas text-apple-ink font-semibold shadow-2xs"
                 : "text-apple-ink-muted hover:text-apple-ink"
-            }`}
+              }`}
           >
             Views
           </button>
           <button
             type="button"
             onClick={() => setSortBy("likes")}
-            className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-              sortBy === "likes"
+            className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${sortBy === "likes"
                 ? "bg-apple-canvas text-apple-ink font-semibold shadow-2xs"
                 : "text-apple-ink-muted hover:text-apple-ink"
-            }`}
+              }`}
           >
             Likes
           </button>
           <button
             type="button"
             onClick={() => setSortBy("comments")}
-            className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-              sortBy === "comments"
+            className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${sortBy === "comments"
                 ? "bg-apple-canvas text-apple-ink font-semibold shadow-2xs"
                 : "text-apple-ink-muted hover:text-apple-ink"
-            }`}
+              }`}
           >
             Comments
           </button>
@@ -96,10 +94,10 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
               idx === 0
                 ? "bg-amber-100 text-amber-900 border-amber-300"
                 : idx === 1
-                ? "bg-slate-200 text-slate-800 border-slate-300"
-                : idx === 2
-                ? "bg-amber-50 text-amber-800 border-amber-200"
-                : "bg-apple-parchment text-apple-ink-muted border-apple-hairline";
+                  ? "bg-slate-200 text-slate-800 border-slate-300"
+                  : idx === 2
+                    ? "bg-amber-50 text-amber-800 border-amber-200"
+                    : "bg-apple-parchment text-apple-ink-muted border-apple-hairline";
 
             return (
               <div
@@ -172,9 +170,9 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
                     </span>
                   </div>
 
-                  {item.platformUrl && (
+                  {sanitizeSafeHttpUrl(item.platformUrl) && (
                     <a
-                      href={item.platformUrl}
+                      href={sanitizeSafeHttpUrl(item.platformUrl)!}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="p-1.5 rounded-lg text-apple-ink-muted hover:text-apple-blue hover:bg-apple-parchment transition-colors"

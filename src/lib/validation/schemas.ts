@@ -8,11 +8,23 @@ export const youtubeInitiateSchema = z.object({
   description: z.string().max(5000).optional().default(""),
   privacyStatus: z.enum(["public", "unlisted", "private"]).optional().default("private"),
   madeForKids: z.boolean().optional().default(false),
-  tags: z.array(z.string()).optional().default([]),
-  categoryId: z.string().optional().default("22"),
+  tags: z.array(z.string().max(60)).max(50).optional().default([]),
+  categoryId: z
+    .string()
+    .regex(/^\d{1,4}$/, "Invalid YouTube categoryId.")
+    .optional()
+    .default("22"),
   scheduledPublishAt: z.string().datetime({ offset: true }).nullable().optional().default(null),
-  fileSize: z.number().int().positive("File size must be greater than 0 bytes."),
-  mimeType: z.string().min(1).optional().default("video/mp4"),
+  fileSize: z
+    .number()
+    .int()
+    .positive("File size must be greater than 0 bytes.")
+    .max(256 * 1024 * 1024 * 1024, "File size exceeds maximum YouTube limit."),
+  mimeType: z
+    .string()
+    .regex(/^video\/[a-zA-Z0-9.+_-]{1,64}$/, "Invalid video MIME type.")
+    .optional()
+    .default("video/mp4"),
 });
 
 export const youtubeVerifySchema = z.object({
@@ -44,10 +56,15 @@ export const facebookInitiateSchema = z.object({
   fileSize: z.number().int().positive("File size must be greater than 0 bytes."),
 });
 
+const safeMetaIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9_-]{1,128}$/, "Invalid Meta identifier format.");
+
 export const facebookFinishSchema = z.object({
   socialAccountId: uuidSchema,
-  uploadSessionId: z.string().min(1, "uploadSessionId is required."),
-  videoId: z.string().optional().nullable(),
+  uploadSessionId: safeMetaIdSchema,
+  videoId: safeMetaIdSchema.optional().nullable(),
   title: z.string().max(255).optional().default("Untitled Video"),
   description: z.string().max(5000).optional().default(""),
   scheduledPublishAt: z.string().datetime({ offset: true }).nullable().optional().default(null),

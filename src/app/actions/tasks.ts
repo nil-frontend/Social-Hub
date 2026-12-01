@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { parseBody, uuidSchema } from "@/lib/validation/schemas";
 import { validateSafeStoragePath } from "@/lib/security/url-safety";
+import { normalizeHostedVideoUrl, sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import type { PublishTask, PublishTaskStatus } from "@/types/database";
 
@@ -151,16 +152,25 @@ export async function updatePublishTask(
       safeUpdate.platform_video_id = update.platform_video_id.slice(0, 128);
     }
     if (typeof update.platform_video_url === "string") {
-      safeUpdate.platform_video_url = update.platform_video_url.slice(0, 500);
+      const safeUrl = sanitizeSafeHttpUrl(update.platform_video_url.slice(0, 500));
+      if (safeUrl) {
+        safeUpdate.platform_video_url = safeUrl;
+      }
     }
     if (typeof update.error_message === "string") {
       safeUpdate.error_message = update.error_message.slice(0, 1000);
     }
     if (typeof update.scheduled_publish_at === "string") {
-      safeUpdate.scheduled_publish_at = update.scheduled_publish_at;
+      const parsedDate = new Date(update.scheduled_publish_at);
+      if (!Number.isNaN(parsedDate.getTime())) {
+        safeUpdate.scheduled_publish_at = parsedDate.toISOString();
+      }
     }
     if (typeof update.completed_at === "string") {
-      safeUpdate.completed_at = update.completed_at;
+      const parsedDate = new Date(update.completed_at);
+      if (!Number.isNaN(parsedDate.getTime())) {
+        safeUpdate.completed_at = parsedDate.toISOString();
+      }
     }
 
     if (Object.keys(safeUpdate).length === 0) return;
@@ -181,22 +191,37 @@ export async function updatePublishTask(
 }
 
 /**
- * Marks stale non-scheduled tasks stuck in pending/uploading/processing for > 1 hour as failed.
+ * Marks stale immediate uploads stuck in pending/uploading (> 1h since creation, unscheduled)
+ * or processing (> 1h since start, no container_id) as failed.
  */
 async function cleanupStaleUploadTasks(supabase: any, userId: string) {
   try {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    await supabase
-      .from("publish_tasks")
-      .update({
-        status: "failed",
-        error_message: "Upload interrupted or timed out — please retry.",
-        completed_at: new Date().toISOString(),
-      })
-      .eq("user_id", userId)
-      .in("status", ["pending", "uploading", "processing"])
-      .is("container_id", null)
-      .lt("created_at", oneHourAgo);
+    await Promise.all([
+      supabase
+        .from("publish_tasks")
+        .update({
+          status: "failed",
+          error_message: "Upload interrupted or timed out — please retry.",
+          completed_at: new Date().toISOString(),
+        })
+        .eq("user_id", userId)
+        .in("status", ["pending", "uploading"])
+        .is("scheduled_publish_at", null)
+        .is("container_id", null)
+        .lt("created_at", oneHourAgo),
+      supabase
+        .from("publish_tasks")
+        .update({
+          status: "failed",
+          error_message: "Processing timed out — please retry.",
+          completed_at: new Date().toISOString(),
+        })
+        .eq("user_id", userId)
+        .eq("status", "processing")
+        .is("container_id", null)
+        .lt("started_at", oneHourAgo),
+    ]);
   } catch (err) {
     console.warn("Failed to cleanup stale upload tasks:", err);
   }
@@ -322,7 +347,7 @@ export async function retryScheduledTaskAction(
     const supabase = await createClient();
     const { data: task, error: fetchErr } = await supabase
       .from("publish_tasks")
-      .select("id, status, storage_path, retry_count")
+      .select("id, status, storage_path, hosted_video_url, retry_count, social_accounts(platform, is_active)")
       .eq("id", parsedId.data)
       .eq("user_id", user.id)
       .single();
@@ -339,15 +364,41 @@ export async function retryScheduledTaskAction(
       return { success: false, error: "Maximum retry limit reached for this task." };
     }
 
-    if (!task.storage_path || !validateSafeStoragePath(task.storage_path, user.id)) {
+    const accountRel = task.social_accounts as
+      | { platform?: string; is_active?: boolean }
+      | { platform?: string; is_active?: boolean }[]
+      | null
+      | undefined;
+    const accountInfo = Array.isArray(accountRel) ? accountRel[0] : accountRel;
+    if (!accountInfo || accountInfo.platform !== "instagram" || !accountInfo.is_active) {
       return {
         success: false,
-        error: "No valid backed-up storage file exists for this upload. Please upload again.",
+        error: "Connected Instagram account is inactive or missing. Reconnect in Channels first.",
+      };
+    }
+
+    const hasValidStorage = Boolean(
+      task.storage_path && validateSafeStoragePath(task.storage_path, user.id)
+    );
+    let hasValidHostedUrl = false;
+    if (task.hosted_video_url) {
+      try {
+        normalizeHostedVideoUrl(task.hosted_video_url);
+        hasValidHostedUrl = true;
+      } catch {
+        hasValidHostedUrl = false;
+      }
+    }
+
+    if (!hasValidStorage && !hasValidHostedUrl) {
+      return {
+        success: false,
+        error: "No valid backed-up storage file or Hosted URL exists for this upload. Please upload again.",
       };
     }
 
     const retryAt = new Date(Date.now() + 15_000).toISOString();
-    const { error: updateErr } = await supabase
+    const { data: updatedRows, error: updateErr } = await supabase
       .from("publish_tasks")
       .update({
         status: "scheduled",
@@ -358,10 +409,15 @@ export async function retryScheduledTaskAction(
         error_message: null,
       })
       .eq("id", parsedId.data)
-      .eq("user_id", user.id);
+      .eq("user_id", user.id)
+      .eq("status", "failed")
+      .select("id");
 
     if (updateErr) {
       return { success: false, error: updateErr.message };
+    }
+    if (!updatedRows || updatedRows.length === 0) {
+      return { success: false, error: "Task state changed concurrently." };
     }
 
     revalidatePath("/history");

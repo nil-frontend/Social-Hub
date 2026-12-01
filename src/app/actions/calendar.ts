@@ -183,6 +183,17 @@ export async function rescheduleDropAction(
     const isoString = scheduledDate.toISOString();
     const supabase = await createClient();
 
+    const { data: ownedDraft, error: draftCheckErr } = await supabase
+      .from("video_drafts")
+      .select("id")
+      .eq("id", draftId)
+      .eq("user_id", user.id)
+      .single();
+
+    if (draftCheckErr || !ownedDraft) {
+      return { success: false, error: "Scheduled draft not found." };
+    }
+
     const validTaskId = taskId && !taskId.startsWith("draft-") ? taskId : null;
     const isSingleTask = Boolean(validTaskId);
 
@@ -349,10 +360,11 @@ export async function rescheduleDropAction(
           .update({ scheduled_publish_at: isoString })
           .eq("id", task.id)
           .eq("user_id", user.id);
-      } else if (platform === "instagram" && task.status === "scheduled") {
+      } else if (platform === "instagram" && (task.status === "scheduled" || task.status === "failed")) {
         const { error: igUpdateError } = await supabase
           .from("publish_tasks")
           .update({
+            status: "scheduled",
             scheduled_publish_at: isoString,
             next_retry_at: null,
             error_message: null,
@@ -364,11 +376,15 @@ export async function rescheduleDropAction(
           return { success: false, error: igUpdateError.message };
         }
       } else {
-        await supabase
+        const { error: taskUpdateError } = await supabase
           .from("publish_tasks")
           .update({ scheduled_publish_at: isoString })
           .eq("id", task.id)
           .eq("user_id", user.id);
+
+        if (taskUpdateError) {
+          return { success: false, error: taskUpdateError.message };
+        }
       }
     }
 
@@ -519,7 +535,12 @@ export async function cancelScheduledDropAction(
         }
       }
 
-      if (task.status === "scheduled" || task.status === "pending" || (task.status === "published" && isFutureScheduled)) {
+      if (
+        task.status === "scheduled" ||
+        task.status === "pending" ||
+        task.status === "processing" ||
+        (task.status === "published" && isFutureScheduled)
+      ) {
         await supabase
           .from("publish_tasks")
           .update({
@@ -579,6 +600,15 @@ export async function clearUnqueuedTargetDraftsAction(): Promise<{
     const user = await getCurrentUser();
     if (!user) {
       return { success: false, deletedCount: 0, error: "Unauthorized. Please sign in." };
+    }
+
+    const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:clear_targets`);
+    if (!rl.allowed) {
+      return {
+        success: false,
+        deletedCount: 0,
+        error: `Please wait ${rl.retryAfterSeconds}s before clearing drafts again.`,
+      };
     }
 
     const supabase = await createClient();

@@ -49,12 +49,6 @@ export async function GET(request: NextRequest) {
     return redirectWithClear(channelsUrl);
   }
 
-  if (!verifyOAuthStateCookie(request, STATE_COOKIE, state)) {
-    console.error("Facebook OAuth CSRF state mismatch.");
-    channelsUrl.searchParams.set("error", "csrf_state_mismatch");
-    return redirectWithClear(channelsUrl);
-  }
-
   try {
     const supabase = await createClient();
     const {
@@ -63,6 +57,12 @@ export async function GET(request: NextRequest) {
 
     if (!user) {
       channelsUrl.searchParams.set("error", "unauthenticated");
+      return redirectWithClear(channelsUrl);
+    }
+
+    if (!verifyOAuthStateCookie(request, STATE_COOKIE, state, user.id)) {
+      console.error("Facebook OAuth CSRF state mismatch.");
+      channelsUrl.searchParams.set("error", "csrf_state_mismatch");
       return redirectWithClear(channelsUrl);
     }
 
@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
     if (pages.length === 0) {
       channelsUrl.searchParams.set(
         "error",
-        encodeURIComponent("No Facebook Pages found. Ensure your Facebook account manages at least one Page.")
+        "No Facebook Pages found. Ensure your Facebook account manages at least one Page."
       );
       return redirectWithClear(channelsUrl);
     }
@@ -125,7 +125,7 @@ export async function GET(request: NextRequest) {
     console.error("Error completing Facebook OAuth callback:", err);
     channelsUrl.searchParams.set(
       "error",
-      encodeURIComponent(err?.message || "facebook_oauth_callback_failed")
+      err?.message || "facebook_oauth_callback_failed"
     );
     return redirectWithClear(channelsUrl);
   }

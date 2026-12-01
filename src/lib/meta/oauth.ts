@@ -74,10 +74,23 @@ export const REQUIRED_SCOPES = [
  * When NEXT_PUBLIC_APP_URL is a public https domain, it is always preferred
  * because Meta in Live mode rejects insecure http://localhost redirect URIs.
  */
+function isLoopbackDomain(raw: string): boolean {
+  try {
+    const u = new URL(raw.includes("://") ? raw : `http://${raw}`);
+    const h = u.hostname.toLowerCase();
+    return h === "localhost" || h === "127.0.0.1" || h === "::1" || h === "[::1]";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Helper to normalize and enforce HTTPS on production domains.
+ */
 function normalizeDomain(requestOrigin?: string): string {
   const envUrl = process.env.NEXT_PUBLIC_APP_URL?.trim();
 
-  if (envUrl && !envUrl.includes("localhost") && !envUrl.includes("127.0.0.1")) {
+  if (envUrl && !isLoopbackDomain(envUrl)) {
     let clean = envUrl;
     if (!clean.startsWith("http://") && !clean.startsWith("https://")) {
       clean = `https://${clean}`;
@@ -87,10 +100,9 @@ function normalizeDomain(requestOrigin?: string): string {
     return clean.replace(/\/$/, "");
   }
 
-  let appUrl = envUrl || requestOrigin || "http://localhost:3000";
-  appUrl = appUrl.trim();
+  let appUrl = (envUrl || requestOrigin || "http://localhost:3000").trim();
 
-  if (appUrl.includes("localhost") || appUrl.includes("127.0.0.1")) {
+  if (isLoopbackDomain(appUrl)) {
     if (!appUrl.startsWith("http://") && !appUrl.startsWith("https://")) {
       appUrl = `http://${appUrl}`;
     }
@@ -105,17 +117,33 @@ function normalizeDomain(requestOrigin?: string): string {
   return appUrl.replace(/\/$/, "");
 }
 
+export function getMetaCredentials(): { appId: string; appSecret: string } {
+  const appId = (process.env.META_APP_ID || process.env.FACEBOOK_APP_ID || "").trim();
+  const appSecret = (process.env.META_APP_SECRET || process.env.FACEBOOK_APP_SECRET || "").trim();
+
+  if (!appId || !appSecret || appId === "placeholder-meta-app-id") {
+    throw new Error("Meta App ID or App Secret missing from environment variables.");
+  }
+
+  return { appId, appSecret };
+}
+
 /**
  * Returns credentials for Facebook OAuth.
  * Checks FACEBOOK_APP_ID/SECRET first, falling back to META_APP_ID/SECRET.
  */
 export function getFacebookCredentials(): { appId: string; appSecret: string } {
-  const appId = process.env.FACEBOOK_APP_ID || process.env.META_APP_ID || "";
-  const appSecret = process.env.FACEBOOK_APP_SECRET || process.env.META_APP_SECRET || "";
+  const appId = (process.env.FACEBOOK_APP_ID || process.env.META_APP_ID || "").trim();
+  const appSecret = (process.env.FACEBOOK_APP_SECRET || process.env.META_APP_SECRET || "").trim();
 
-  if (!appId || appId === "placeholder-meta-app-id" || appId === "placeholder-facebook-app-id") {
+  if (
+    !appId ||
+    !appSecret ||
+    appId === "placeholder-meta-app-id" ||
+    appId === "placeholder-facebook-app-id"
+  ) {
     throw new Error(
-      "Facebook App credentials not found. Set FACEBOOK_APP_ID (or META_APP_ID) in .env.local. Follow docs/FACEBOOK_SETUP_GUIDE.md."
+      "Facebook App credentials not found. Set FACEBOOK_APP_ID and FACEBOOK_APP_SECRET (or META_APP_ID/SECRET)."
     );
   }
 
@@ -127,12 +155,17 @@ export function getFacebookCredentials(): { appId: string; appSecret: string } {
  * Checks INSTAGRAM_APP_ID/SECRET first, falling back to META_APP_ID/SECRET.
  */
 export function getInstagramCredentials(): { appId: string; appSecret: string } {
-  const appId = process.env.INSTAGRAM_APP_ID || process.env.META_APP_ID || "";
-  const appSecret = process.env.INSTAGRAM_APP_SECRET || process.env.META_APP_SECRET || "";
+  const appId = (process.env.INSTAGRAM_APP_ID || process.env.META_APP_ID || "").trim();
+  const appSecret = (process.env.INSTAGRAM_APP_SECRET || process.env.META_APP_SECRET || "").trim();
 
-  if (!appId || appId === "placeholder-meta-app-id" || appId === "placeholder-instagram-app-id") {
+  if (
+    !appId ||
+    !appSecret ||
+    appId === "placeholder-meta-app-id" ||
+    appId === "placeholder-instagram-app-id"
+  ) {
     throw new Error(
-      "Instagram App credentials not found. Set INSTAGRAM_APP_ID (or META_APP_ID) in .env.local. Follow docs/INSTAGRAM_SETUP_GUIDE.md."
+      "Instagram App credentials not found. Set INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET (or META_APP_ID/SECRET)."
     );
   }
 
@@ -250,7 +283,10 @@ export async function exchangeCodeForUserToken(
   url.searchParams.set("redirect_uri", redirectUri);
   url.searchParams.set("code", code);
 
-  const res = await fetch(url.toString(), { method: "GET" });
+  const res = await fetch(url.toString(), {
+    method: "GET",
+    signal: AbortSignal.timeout(15_000),
+  });
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -280,7 +316,10 @@ export async function exchangeForLongLivedUserToken(
   url.searchParams.set("client_secret", appSecret);
   url.searchParams.set("fb_exchange_token", shortLivedToken);
 
-  const res = await fetch(url.toString(), { method: "GET" });
+  const res = await fetch(url.toString(), {
+    method: "GET",
+    signal: AbortSignal.timeout(15_000),
+  });
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -306,7 +345,10 @@ export async function fetchFacebookPagesAndInstagram(
   );
   url.searchParams.set("access_token", userAccessToken);
 
-  const res = await fetch(url.toString(), { method: "GET" });
+  const res = await fetch(url.toString(), {
+    method: "GET",
+    signal: AbortSignal.timeout(15_000),
+  });
 
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -388,7 +430,10 @@ export async function fetchInstagramAccountsOnly(
     assignedUrl.searchParams.set("fields", "id,username,profile_picture_url");
     assignedUrl.searchParams.set("access_token", userAccessToken);
 
-    const assignedRes = await fetch(assignedUrl.toString(), { method: "GET" });
+  const assignedRes = await fetch(assignedUrl.toString(), {
+    method: "GET",
+    signal: AbortSignal.timeout(15_000),
+  });
     const assignedText = await assignedRes.text();
     appendDebugLog(`Tier 1 /me/assigned_instagram_accounts (${assignedRes.status}): ${assignedText}`);
 
@@ -422,7 +467,10 @@ export async function fetchInstagramAccountsOnly(
     meClientUrl.searchParams.set("fields", "client_business_id");
     meClientUrl.searchParams.set("access_token", userAccessToken);
 
-    const meClientRes = await fetch(meClientUrl.toString(), { method: "GET" });
+    const meClientRes = await fetch(meClientUrl.toString(), {
+      method: "GET",
+      signal: AbortSignal.timeout(15_000),
+    });
     if (meClientRes.ok) {
       const meClientJson = await meClientRes.json();
       const bizId = meClientJson.client_business_id;
@@ -433,7 +481,10 @@ export async function fetchInstagramAccountsOnly(
         bizIgUrl.searchParams.set("fields", "id,username,profile_picture_url");
         bizIgUrl.searchParams.set("access_token", userAccessToken);
 
-        const bizIgRes = await fetch(bizIgUrl.toString(), { method: "GET" });
+        const bizIgRes = await fetch(bizIgUrl.toString(), {
+          method: "GET",
+          signal: AbortSignal.timeout(15_000),
+        });
         const bizIgText = await bizIgRes.text();
         appendDebugLog(`Tier 2 ${bizId}/instagram_accounts (${bizIgRes.status}): ${bizIgText}`);
 
@@ -468,7 +519,10 @@ export async function fetchInstagramAccountsOnly(
       debugUrl.searchParams.set("input_token", userAccessToken);
       debugUrl.searchParams.set("access_token", `${appId}|${appSecret}`);
 
-      const debugRes = await fetch(debugUrl.toString(), { method: "GET" });
+      const debugRes = await fetch(debugUrl.toString(), {
+        method: "GET",
+        signal: AbortSignal.timeout(15_000),
+      });
       appendDebugLog(`Tier 3 debug_token status: ${debugRes.status}`);
 
       if (debugRes.ok) {
@@ -506,7 +560,10 @@ export async function fetchInstagramAccountsOnly(
             igNodeUrl.searchParams.set("fields", "id,username,profile_picture_url");
             igNodeUrl.searchParams.set("access_token", userAccessToken);
 
-            const nodeRes = await fetch(igNodeUrl.toString(), { method: "GET" });
+            const nodeRes = await fetch(igNodeUrl.toString(), {
+              method: "GET",
+              signal: AbortSignal.timeout(15_000),
+            });
             const nodeText = await nodeRes.text();
             appendDebugLog(`Tier 3 target_id ${tid} response (${nodeRes.status}): ${nodeText}`);
 
@@ -543,7 +600,10 @@ export async function fetchInstagramAccountsOnly(
     igDirectUrl.searchParams.set("fields", "id,username,profile_picture_url");
     igDirectUrl.searchParams.set("access_token", userAccessToken);
 
-    const igDirectRes = await fetch(igDirectUrl.toString(), { method: "GET" });
+    const igDirectRes = await fetch(igDirectUrl.toString(), {
+      method: "GET",
+      signal: AbortSignal.timeout(15_000),
+    });
     const igDirectText = await igDirectRes.text();
     appendDebugLog(`Tier 4 graph.instagram.com/me (${igDirectRes.status}): ${igDirectText}`);
 
@@ -584,7 +644,10 @@ export async function fetchInstagramAccountsOnly(
     );
     meUrl.searchParams.set("access_token", userAccessToken);
 
-    const meRes = await fetch(meUrl.toString(), { method: "GET" });
+    const meRes = await fetch(meUrl.toString(), {
+      method: "GET",
+      signal: AbortSignal.timeout(15_000),
+    });
     if (meRes.ok) {
       const meJson = await meRes.json();
       const accountsList = [
@@ -616,7 +679,10 @@ export async function fetchInstagramAccountsOnly(
     bizUrl.searchParams.set("fields", "id,name,instagram_accounts{id,username,profile_picture_url}");
     bizUrl.searchParams.set("access_token", userAccessToken);
 
-    const bizRes = await fetch(bizUrl.toString(), { method: "GET" });
+    const bizRes = await fetch(bizUrl.toString(), {
+      method: "GET",
+      signal: AbortSignal.timeout(15_000),
+    });
     if (bizRes.ok) {
       const bizJson = await bizRes.json();
       const businesses = bizJson.data || [];
@@ -640,11 +706,8 @@ export async function fetchInstagramAccountsOnly(
     console.warn("Businesses fallback failed:", err);
   }
 
-  // Tier 8: Direct probe of known Instagram Account ID (e.g. tester account from env or dashboard)
-  const candidateIds = [
-    process.env.INSTAGRAM_ACCOUNT_ID?.trim(),
-    "17841450273055582", // Verified Instagram Tester / Developer Account ID
-  ].filter(Boolean) as string[];
+  // Tier 8: Direct probe of optional configured Instagram Account ID
+  const candidateIds = [process.env.INSTAGRAM_ACCOUNT_ID?.trim()].filter(Boolean) as string[];
 
   for (const cid of candidateIds) {
     if (!instagramAccounts.some((a) => a.id === cid)) {
@@ -653,7 +716,10 @@ export async function fetchInstagramAccountsOnly(
         igNodeUrl.searchParams.set("fields", "id,username,profile_picture_url");
         igNodeUrl.searchParams.set("access_token", userAccessToken);
 
-        const nodeRes = await fetch(igNodeUrl.toString(), { method: "GET" });
+        const nodeRes = await fetch(igNodeUrl.toString(), {
+          method: "GET",
+          signal: AbortSignal.timeout(15_000),
+        });
         const nodeText = await nodeRes.text();
         appendDebugLog(`Tier 8 direct probe for ${cid} (${nodeRes.status}): ${nodeText}`);
 

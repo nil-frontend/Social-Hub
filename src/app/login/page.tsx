@@ -9,6 +9,7 @@ import { AppleInput } from "@/components/ui/apple/input";
 import { signIn, signUp } from "@/app/actions/auth";
 import { createClient } from "@/lib/supabase/client";
 import { BrandIcon } from "@/components/ui/brand-logo";
+import { safeDecodeURIComponent } from "@/lib/storage/hosted-url";
 import { Lock, Mail, User, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
 
 function GoogleIcon(props: React.SVGProps<SVGSVGElement>) {
@@ -74,7 +75,7 @@ function LoginForm() {
     (urlError
       ? urlError === "auth_code_exchange_failed"
         ? "Authentication session exchange failed. Please try again."
-        : decodeURIComponent(urlError)
+        : safeDecodeURIComponent(urlError)
       : null);
 
   return (

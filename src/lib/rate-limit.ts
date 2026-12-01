@@ -5,17 +5,24 @@ export interface RateLimitPolicy {
   scope: string;
   maxRequests: number;
   windowSeconds: number;
+  failClosed?: boolean;
 }
 
 export const RATE_LIMITS = {
-  AUTH_SIGN_IN: { scope: "auth:signin", maxRequests: 10, windowSeconds: 60 },
-  AUTH_SIGN_UP: { scope: "auth:signup", maxRequests: 5, windowSeconds: 300 },
-  AUTH_RESET_EMAIL: { scope: "auth:reset", maxRequests: 3, windowSeconds: 900 },
-  PASSWORD_UPDATE: { scope: "auth:password", maxRequests: 5, windowSeconds: 300 },
+  AUTH_SIGN_IN: { scope: "auth:signin", maxRequests: 10, windowSeconds: 60, failClosed: true },
+  AUTH_SIGN_IN_EMAIL: {
+    scope: "auth:signin_email",
+    maxRequests: 15,
+    windowSeconds: 300,
+    failClosed: true,
+  },
+  AUTH_SIGN_UP: { scope: "auth:signup", maxRequests: 5, windowSeconds: 300, failClosed: true },
+  AUTH_RESET_EMAIL: { scope: "auth:reset", maxRequests: 3, windowSeconds: 900, failClosed: true },
+  PASSWORD_UPDATE: { scope: "auth:password", maxRequests: 5, windowSeconds: 300, failClosed: true },
   OAUTH_CONNECT: { scope: "oauth:connect", maxRequests: 15, windowSeconds: 300 },
   OAUTH_CALLBACK: { scope: "oauth:callback", maxRequests: 20, windowSeconds: 300 },
   AI_GENERATE: { scope: "ai:generate", maxRequests: 20, windowSeconds: 60 },
-  AI_KEY_VERIFY: { scope: "ai:key_verify", maxRequests: 5, windowSeconds: 300 },
+  AI_KEY_VERIFY: { scope: "ai:key_verify", maxRequests: 5, windowSeconds: 300, failClosed: true },
   URL_VALIDATE: { scope: "storage:validate_url", maxRequests: 20, windowSeconds: 60 },
   STORAGE_SIGN: { scope: "storage:sign", maxRequests: 25, windowSeconds: 300 },
   UPLOAD_INIT: { scope: "upload:init", maxRequests: 25, windowSeconds: 300 },
@@ -31,19 +38,49 @@ export interface RateLimitResult {
   retryAfterSeconds: number;
 }
 
+/**
+ * Extracts client IP preferring platform-verified proxy headers (`cf-connecting-ip`,
+ * `x-vercel-forwarded-for`, `x-real-ip`), falling back to the rightmost proxy-appended
+ * address in `x-forwarded-for`.
+ */
 export function getClientIpFromHeaders(headerSource: {
   get(name: string): string | null;
 }): string {
-  const realIp = headerSource.get("x-real-ip")?.trim();
-  if (realIp) return realIp.slice(0, 64);
+  const platformIp =
+    headerSource.get("x-vercel-forwarded-for")?.split(",").pop()?.trim() ||
+    headerSource.get("cf-connecting-ip")?.trim() ||
+    headerSource.get("x-real-ip")?.trim();
+
+  if (platformIp) return platformIp.slice(0, 64);
 
   const forwarded = headerSource.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first.slice(0, 64);
+    const parts = forwarded
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const rightmost = parts[parts.length - 1];
+    if (rightmost) return rightmost.slice(0, 64);
   }
 
   return "unknown";
+}
+
+function fallbackDecision(policy: RateLimitPolicy): RateLimitResult {
+  if (policy.failClosed) {
+    return {
+      allowed: false,
+      remaining: 0,
+      resetAt: new Date(Date.now() + 30_000).toISOString(),
+      retryAfterSeconds: 30,
+    };
+  }
+  return {
+    allowed: true,
+    remaining: 1,
+    resetAt: new Date(Date.now() + policy.windowSeconds * 1000).toISOString(),
+    retryAfterSeconds: 0,
+  };
 }
 
 /**
@@ -66,22 +103,12 @@ export async function checkRateLimit(
 
     if (error) {
       console.warn(`[RateLimit] RPC check failed for ${bucketKey}:`, error.message);
-      return {
-        allowed: true,
-        remaining: 1,
-        resetAt: new Date(Date.now() + policy.windowSeconds * 1000).toISOString(),
-        retryAfterSeconds: 0,
-      };
+      return fallbackDecision(policy);
     }
 
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) {
-      return {
-        allowed: true,
-        remaining: policy.maxRequests,
-        resetAt: new Date(Date.now() + policy.windowSeconds * 1000).toISOString(),
-        retryAfterSeconds: 0,
-      };
+      return fallbackDecision(policy);
     }
 
     const resetMs = new Date(row.reset_at).getTime();
@@ -95,12 +122,7 @@ export async function checkRateLimit(
     };
   } catch (err: any) {
     console.warn(`[RateLimit] Exception for ${bucketKey}:`, err?.message);
-    return {
-      allowed: true,
-      remaining: 1,
-      resetAt: new Date(Date.now() + policy.windowSeconds * 1000).toISOString(),
-      retryAfterSeconds: 0,
-    };
+    return fallbackDecision(policy);
   }
 }
 

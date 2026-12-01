@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { parseBody, uuidSchema } from "@/lib/validation/schemas";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import type { VideoDraft } from "@/types/database";
 
 const saveDraftSchema = z.object({
@@ -16,7 +17,13 @@ const saveDraftSchema = z.object({
   privacy_status: z.enum(["public", "unlisted", "private"]).optional().default("private"),
   made_for_kids: z.boolean().optional().default(false),
   scheduled_publish_at: z.string().datetime({ offset: true }).nullable().optional().default(null),
-  thumbnail_url: z.string().max(1000).nullable().optional().default(null),
+  thumbnail_url: z
+    .string()
+    .max(1000)
+    .nullable()
+    .optional()
+    .default(null)
+    .transform((val) => sanitizeSafeHttpUrl(val)),
   original_filename: z.string().max(255).nullable().optional().default(null),
   file_size_bytes: z.number().nonnegative().nullable().optional().default(null),
 });

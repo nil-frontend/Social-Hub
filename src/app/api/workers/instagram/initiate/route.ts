@@ -6,7 +6,11 @@ import {
   deactivateMetaAccountIfRevoked,
 } from "@/lib/meta/token-manager";
 import { verifyCronAuthorization, cleanupStorageIfUnused } from "@/lib/workers/cron-auth";
-import { validateSafeStoragePath } from "@/lib/security/url-safety";
+import { normalizeHostedVideoUrl } from "@/lib/storage/hosted-url";
+import {
+  assertHostnameResolvesPublicly,
+  validateSafeStoragePath,
+} from "@/lib/security/url-safety";
 
 const META_GRAPH_VERSION = "v21.0";
 
@@ -54,10 +58,14 @@ export async function POST(request: NextRequest) {
         );
         const igUserId = account.platform_account_id;
 
-        // 1. Resolve direct video URL: user-provided Hosted URL OR 1-hour Storage signed URL
+        // 1. Resolve direct video URL: re-validated Hosted URL OR 1-hour Storage signed URL
         let videoSourceUrl = task.hosted_video_url?.trim() || "";
 
-        if (!videoSourceUrl) {
+        if (videoSourceUrl) {
+          const normalized = normalizeHostedVideoUrl(videoSourceUrl);
+          await assertHostnameResolvesPublicly(new URL(normalized.normalizedUrl).hostname);
+          videoSourceUrl = normalized.normalizedUrl;
+        } else {
           if (!task.storage_path || !validateSafeStoragePath(task.storage_path, task.user_id)) {
             throw new Error("Missing or invalid storage_path for scheduled Instagram video.");
           }

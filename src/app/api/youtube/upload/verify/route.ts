@@ -51,37 +51,40 @@ export async function POST(request: NextRequest) {
       if (taskId && videoId) {
         const { data: taskRow } = await supabase
           .from("publish_tasks")
-          .select("scheduled_publish_at, video_drafts(scheduled_publish_at)")
+          .select("id, status, scheduled_publish_at, social_accounts(platform), video_drafts(scheduled_publish_at)")
           .eq("id", taskId)
           .eq("user_id", user.id)
           .single();
 
-        const draftRelation = taskRow?.video_drafts as
-          | { scheduled_publish_at?: string | null }
-          | { scheduled_publish_at?: string | null }[]
-          | null
-          | undefined;
-        const draftScheduledAt = Array.isArray(draftRelation)
-          ? draftRelation[0]?.scheduled_publish_at
-          : draftRelation?.scheduled_publish_at;
-        const scheduledAt = taskRow?.scheduled_publish_at || draftScheduledAt || null;
-        const isFutureScheduled =
-          Boolean(scheduledAt) && new Date(scheduledAt!).getTime() > Date.now();
+        const platform = (taskRow?.social_accounts as { platform?: string } | null)?.platform;
+        if (taskRow && taskRow.status !== "published" && (!platform || platform === "youtube")) {
+          const draftRelation = taskRow.video_drafts as
+            | { scheduled_publish_at?: string | null }
+            | { scheduled_publish_at?: string | null }[]
+            | null
+            | undefined;
+          const draftScheduledAt = Array.isArray(draftRelation)
+            ? draftRelation[0]?.scheduled_publish_at
+            : draftRelation?.scheduled_publish_at;
+          const scheduledAt = taskRow.scheduled_publish_at || draftScheduledAt || null;
+          const isFutureScheduled =
+            Boolean(scheduledAt) && new Date(scheduledAt!).getTime() > Date.now();
 
-        await supabase
-          .from("publish_tasks")
-          .update({
-            status: isFutureScheduled ? "scheduled" : "published",
-            progress_percent: 100,
-            platform_video_id: videoId,
-            platform_video_url: videoUrl,
-            error_message: null,
-            ...(isFutureScheduled
-              ? { scheduled_publish_at: scheduledAt }
-              : { completed_at: new Date().toISOString() }),
-          })
-          .eq("id", taskId)
-          .eq("user_id", user.id);
+          await supabase
+            .from("publish_tasks")
+            .update({
+              status: isFutureScheduled ? "scheduled" : "published",
+              progress_percent: 100,
+              platform_video_id: videoId,
+              platform_video_url: videoUrl,
+              error_message: null,
+              ...(isFutureScheduled
+                ? { scheduled_publish_at: scheduledAt }
+                : { completed_at: new Date().toISOString() }),
+            })
+            .eq("id", taskId)
+            .eq("user_id", user.id);
+        }
       }
 
       return NextResponse.json({

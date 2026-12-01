@@ -7,6 +7,36 @@ export interface NormalizedHostedUrl {
   provider: HostedVideoProvider;
 }
 
+/**
+ * Validates that a URL is strictly http:// or https:// (prevents `javascript:` / `data:` XSS in href sinks).
+ */
+export function sanitizeSafeHttpUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Safely decodes URL query message strings without throwing URIError on stray `%` chars.
+ */
+export function safeDecodeURIComponent(raw: string): string {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
 function isPrivateOrLocalHostname(hostname: string): boolean {
   const host = hostname.trim().replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
   if (
@@ -39,16 +69,26 @@ function isPrivateOrLocalHostname(hostname: string): boolean {
     if (a === 198 && (b === 18 || b === 19)) return true;
   }
 
-  // Block private / link-local / mapped IPv6 literals
+  // Block private / link-local / mapped / transition IPv6 literals
   if (host.includes(":")) {
     if (
-      host.startsWith("::ffff:") ||
+      host.startsWith("::") ||
+      host.startsWith("0:") ||
+      host.startsWith("64:ff9b:") ||
+      host.startsWith("100::") ||
+      host.startsWith("2001:0:") ||
+      host.startsWith("2001:db8:") ||
+      host.startsWith("2002:") ||
       host.startsWith("fc") ||
       host.startsWith("fd") ||
       host.startsWith("fe8") ||
       host.startsWith("fe9") ||
       host.startsWith("fea") ||
       host.startsWith("feb") ||
+      host.startsWith("fec") ||
+      host.startsWith("fed") ||
+      host.startsWith("fee") ||
+      host.startsWith("fef") ||
       host.startsWith("ff")
     ) {
       return true;
@@ -89,7 +129,6 @@ export function normalizeHostedVideoUrl(rawInput: string): NormalizedHostedUrl {
 
   const host = parsed.hostname.toLowerCase();
 
-  // Google Drive URL normalization
   if (host === "drive.google.com" || host === "docs.google.com" || host === "drive.usercontent.google.com") {
     const fileMatch = parsed.pathname.match(/\/file\/d\/([a-zA-Z0-9_-]+)/);
     const idParam = parsed.searchParams.get("id");
@@ -109,7 +148,6 @@ export function normalizeHostedVideoUrl(rawInput: string): NormalizedHostedUrl {
     };
   }
 
-  // Dropbox URL normalization (?raw=1 bypasses HTML viewer)
   if (host === "www.dropbox.com" || host === "dropbox.com") {
     parsed.searchParams.delete("dl");
     parsed.searchParams.set("raw", "1");

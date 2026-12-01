@@ -7,6 +7,7 @@ import { formatBytes } from "@/lib/utils";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
+import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import type { ChannelUploadProgress } from "@/lib/youtube/dispatcher";
 import { 
   Tv, 
@@ -153,9 +154,9 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
                       </span>
                     )}
 
-                    {isSuccess && channel.videoUrl && (
+                    {isSuccess && sanitizeSafeHttpUrl(channel.videoUrl) && (
                       <a
-                        href={channel.videoUrl}
+                        href={sanitizeSafeHttpUrl(channel.videoUrl)!}
                         target="_blank"
                         rel="noopener noreferrer"
                         className={`inline-flex items-center gap-1 text-xs border px-2.5 py-1 rounded-[4px] font-medium transition-colors ${

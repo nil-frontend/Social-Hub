@@ -48,10 +48,15 @@ export async function signIn(
   }
 
   const ip = getClientIpFromHeaders(await headers());
-  const rl = await checkRateLimit(RATE_LIMITS.AUTH_SIGN_IN, `ip:${ip}:${email.toLowerCase()}`);
-  if (!rl.allowed) {
+  const normalizedEmail = email.toLowerCase();
+  const [ipLimit, emailLimit] = await Promise.all([
+    checkRateLimit(RATE_LIMITS.AUTH_SIGN_IN, `ip:${ip}:${normalizedEmail}`),
+    checkRateLimit(RATE_LIMITS.AUTH_SIGN_IN_EMAIL, `email:${normalizedEmail}`),
+  ]);
+  if (!ipLimit.allowed || !emailLimit.allowed) {
+    const waitSeconds = Math.max(ipLimit.retryAfterSeconds, emailLimit.retryAfterSeconds);
     return {
-      error: `Too many sign-in attempts. Please wait ${rl.retryAfterSeconds}s and try again.`,
+      error: `Too many sign-in attempts. Please wait ${waitSeconds}s and try again.`,
       success: null,
     };
   }
@@ -132,8 +137,14 @@ export async function signUp(
  */
 export async function signInWithGoogle(redirectTo: string = "/dashboard") {
   const safeRedirectTo = sanitizeInternalRedirectPath(redirectTo, "/dashboard");
-  const supabase = await createClient();
   const headersList = await headers();
+  const ip = getClientIpFromHeaders(headersList);
+  const rl = await checkRateLimit(RATE_LIMITS.OAUTH_CONNECT, `ip:${ip}:google`);
+  if (!rl.allowed) {
+    return { error: `Too many sign-in attempts. Please retry in ${rl.retryAfterSeconds}s.` };
+  }
+
+  const supabase = await createClient();
   const origin = resolveTrustedRequestOrigin(headersList);
 
   const { data, error } = await supabase.auth.signInWithOAuth({

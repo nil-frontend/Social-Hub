@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(channelsUrl);
     }
 
-    const state = generateOAuthState();
+    const state = generateOAuthState(user.id);
     const authUrl = getMetaAuthUrl(state, origin);
     const response = NextResponse.redirect(authUrl);
     attachOAuthStateCookie(response, "meta_oauth_state", state);
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest) {
   } catch (error: any) {
     console.error("Error starting Meta OAuth connect:", error);
     const channelsUrl = new URL("/channels", origin);
-    channelsUrl.searchParams.set("error", encodeURIComponent(error?.message || "meta_oauth_init_failed"));
+    channelsUrl.searchParams.set("error", error?.message || "meta_oauth_init_failed");
     return NextResponse.redirect(channelsUrl);
   }
 }

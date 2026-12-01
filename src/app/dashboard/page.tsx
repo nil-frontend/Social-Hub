@@ -7,6 +7,7 @@ import { AlertBanner } from "@/components/ui/alert-banner";
 import { LocalTime } from "@/components/ui/local-time";
 import { getConnectedChannels } from "@/app/actions/channels";
 import { getPublishStats, getPublishHistory } from "@/app/actions/tasks";
+import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import {
   Tv,
   UploadCloud,
@@ -186,11 +187,12 @@ export default async function DashboardPage() {
                   isScheduledRelease &&
                   new Date(task.scheduled_publish_at!) > new Date();
 
-                const watchUrl =
+                const watchUrl = sanitizeSafeHttpUrl(
                   task.platform_video_url ||
-                  (task.platform_video_id && task.platform === "youtube"
-                    ? `https://youtu.be/${task.platform_video_id}`
-                    : null);
+                    (task.platform_video_id && task.platform === "youtube"
+                      ? `https://youtu.be/${encodeURIComponent(task.platform_video_id)}`
+                      : null)
+                );
 
                 return (
                   <AppleCard key={task.id} variant="canvas" className="p-3.5 hover:border-neutral-300">

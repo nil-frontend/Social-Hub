@@ -53,6 +53,24 @@ const batchMetadataInputSchema = z.object({
     .max(15, "Maximum 15 videos allowed per AI batch."),
 });
 
+const regenerateTitlesSchema = z.object({
+  topicOrSummary: z
+    .string()
+    .trim()
+    .min(1, "Topic or video summary is required to generate titles.")
+    .max(4000, "Topic or summary must be under 4000 characters."),
+  tone: z.enum(["viral", "educational", "storytelling"]).default("viral"),
+});
+
+const regenerateTagsSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .min(1, "Title is required to generate search tags.")
+    .max(200, "Title must be under 200 characters."),
+  description: z.string().max(5000).optional().default(""),
+});
+
 /**
  * Server action to generate full video metadata suite using Gemini.
  */
@@ -132,16 +150,13 @@ export async function regenerateTitlesAction(
       };
     }
 
-    const cleanTopic = (topicOrSummary || "").trim().slice(0, 4000);
-    if (!cleanTopic) {
-      return {
-        success: false,
-        error: "Topic or video summary is required to generate titles.",
-      };
+    const parsed = parseBody(regenerateTitlesSchema, { topicOrSummary, tone });
+    if (!parsed.success) {
+      return { success: false, error: parsed.error };
     }
 
     const apiKey = await resolveUserGeminiApiKey(user.id);
-    const titles = await generateTitleVariants(cleanTopic, tone, apiKey);
+    const titles = await generateTitleVariants(parsed.data.topicOrSummary, parsed.data.tone, apiKey);
     return {
       success: true,
       data: titles,
@@ -184,16 +199,13 @@ export async function regenerateTagsAction(
       };
     }
 
-    const cleanTitle = (title || "").trim().slice(0, 200);
-    if (!cleanTitle) {
-      return {
-        success: false,
-        error: "Title is required to generate search tags.",
-      };
+    const parsed = parseBody(regenerateTagsSchema, { title, description });
+    if (!parsed.success) {
+      return { success: false, error: parsed.error };
     }
 
     const apiKey = await resolveUserGeminiApiKey(user.id);
-    const tags = await generateTags(cleanTitle, (description || "").slice(0, 5000), apiKey);
+    const tags = await generateTags(parsed.data.title, parsed.data.description, apiKey);
     return {
       success: true,
       data: tags,

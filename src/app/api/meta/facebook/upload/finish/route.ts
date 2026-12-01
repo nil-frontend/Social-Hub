@@ -112,8 +112,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: errorMsg }, { status: res.status });
     }
 
-    const finalVideoId = videoId || (typeof data?.id === "string" ? data.id : undefined);
-    const videoUrl = finalVideoId ? `https://www.facebook.com/${pageId}/videos/${finalVideoId}` : undefined;
+    const serverVideoId =
+      typeof data?.id === "string" && /^[a-zA-Z0-9_-]{1,128}$/.test(data.id)
+        ? data.id
+        : undefined;
+    const finalVideoId = serverVideoId || videoId || undefined;
+    const videoUrl = finalVideoId
+      ? `https://www.facebook.com/${encodeURIComponent(pageId)}/videos/${encodeURIComponent(finalVideoId)}`
+      : undefined;
 
     // 4. Update task record in Supabase (scoped to authenticated user)
     if (taskId && finalVideoId) {

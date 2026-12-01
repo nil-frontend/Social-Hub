@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.redirect(channelsUrl);
     }
 
-    const state = generateOAuthState();
+    const state = generateOAuthState(user.id);
     const authUrl = getFacebookAuthUrl(state, origin);
     const response = NextResponse.redirect(authUrl);
     attachOAuthStateCookie(response, "fb_oauth_state", state);
@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
     const channelsUrl = new URL("/channels", origin);
     channelsUrl.searchParams.set(
       "error",
-      encodeURIComponent(error?.message || "facebook_oauth_init_failed")
+      error?.message || "facebook_oauth_init_failed"
     );
     return NextResponse.redirect(channelsUrl);
   }

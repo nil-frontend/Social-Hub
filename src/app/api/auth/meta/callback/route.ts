@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
+  getMetaCredentials,
   getMetaRedirectUri,
   exchangeCodeForUserToken,
   exchangeForLongLivedUserToken,
@@ -48,12 +49,6 @@ export async function GET(request: NextRequest) {
     return redirectWithClear(channelsUrl);
   }
 
-  if (!verifyOAuthStateCookie(request, STATE_COOKIE, state)) {
-    console.error("Meta OAuth CSRF state mismatch.");
-    channelsUrl.searchParams.set("error", "csrf_state_mismatch");
-    return redirectWithClear(channelsUrl);
-  }
-
   try {
     const supabase = await createClient();
     const {
@@ -65,9 +60,16 @@ export async function GET(request: NextRequest) {
       return redirectWithClear(channelsUrl);
     }
 
+    if (!verifyOAuthStateCookie(request, STATE_COOKIE, state, user.id)) {
+      console.error("Meta OAuth CSRF state mismatch.");
+      channelsUrl.searchParams.set("error", "csrf_state_mismatch");
+      return redirectWithClear(channelsUrl);
+    }
+
+    const creds = getMetaCredentials();
     const redirectUri = getMetaRedirectUri(origin);
-    const shortLived = await exchangeCodeForUserToken(code, redirectUri);
-    const longLived = await exchangeForLongLivedUserToken(shortLived.access_token);
+    const shortLived = await exchangeCodeForUserToken(code, redirectUri, creds);
+    const longLived = await exchangeForLongLivedUserToken(shortLived.access_token, creds);
     const { pages, instagramAccounts } = await fetchFacebookPagesAndInstagram(longLived.access_token);
 
     if (pages.length === 0 && instagramAccounts.length === 0) {
@@ -152,7 +154,7 @@ export async function GET(request: NextRequest) {
     return redirectWithClear(channelsUrl);
   } catch (err: any) {
     console.error("Meta OAuth callback exception:", err);
-    channelsUrl.searchParams.set("error", encodeURIComponent(err?.message || "meta_callback_failed"));
+    channelsUrl.searchParams.set("error", err?.message || "meta_callback_failed");
     return redirectWithClear(channelsUrl);
   }
 }

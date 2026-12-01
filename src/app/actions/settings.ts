@@ -72,6 +72,14 @@ export async function updateDisplayNameAction(fullName: string): Promise<{
     return { success: false, error: "Unauthorized. Please sign in." };
   }
 
+  const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:name`);
+  if (!rl.allowed) {
+    return {
+      success: false,
+      error: `Too many profile updates. Please wait ${rl.retryAfterSeconds}s.`,
+    };
+  }
+
   const parsed = parseBody(updateDisplayNameSchema, { fullName });
   if (!parsed.success) {
     return { success: false, error: parsed.error };
@@ -263,6 +271,14 @@ export async function removeGeminiKeyAction(): Promise<{
   const user = await getCurrentUser();
   if (!user) {
     return { success: false, error: "Unauthorized. Please sign in." };
+  }
+
+  const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:key_remove`);
+  if (!rl.allowed) {
+    return {
+      success: false,
+      error: `Too many requests. Please wait ${rl.retryAfterSeconds}s.`,
+    };
   }
 
   const admin = createAdminClient();

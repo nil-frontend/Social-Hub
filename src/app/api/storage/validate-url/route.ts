@@ -1,16 +1,21 @@
+import https from "https";
+import type { IncomingHttpHeaders } from "http";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { parseBody, validateHostedUrlSchema } from "@/lib/validation/schemas";
 import { normalizeHostedVideoUrl } from "@/lib/storage/hosted-url";
-import { assertHostnameResolvesPublicly } from "@/lib/security/url-safety";
+import {
+  assertHostnameResolvesPublicly,
+  type PinnedPublicAddress,
+} from "@/lib/security/url-safety";
 import {
   checkRateLimit,
   RATE_LIMITS,
   rateLimitExceededResponse,
 } from "@/lib/rate-limit";
 
-function parseTotalSizeFromHeaders(headers: Headers): number | null {
-  const contentRange = headers.get("content-range");
+function parseTotalSizeFromHeaders(headers: IncomingHttpHeaders): number | null {
+  const contentRange = typeof headers["content-range"] === "string" ? headers["content-range"] : null;
   if (contentRange) {
     const match = contentRange.match(/\/(\d+)$/);
     if (match?.[1]) {
@@ -18,7 +23,7 @@ function parseTotalSizeFromHeaders(headers: Headers): number | null {
       if (Number.isFinite(total) && total > 0) return total;
     }
   }
-  const len = headers.get("content-length");
+  const len = typeof headers["content-length"] === "string" ? headers["content-length"] : null;
   if (len) {
     const num = Number(len);
     if (Number.isFinite(num) && num > 1024) return num;
@@ -26,10 +31,61 @@ function parseTotalSizeFromHeaders(headers: Headers): number | null {
   return null;
 }
 
+/**
+ * Performs a single HTTPS request pinned strictly to the already-validated public IP
+ * address (prevents DNS rebinding TOCTOU) and immediately closes the socket after
+ * inspecting headers.
+ */
+function pinnedHttpsProbe(
+  targetUrl: URL,
+  pinned: PinnedPublicAddress
+): Promise<{ status: number; headers: IncomingHttpHeaders }> {
+  return new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        protocol: "https:",
+        hostname: targetUrl.hostname,
+        port: 443,
+        path: `${targetUrl.pathname}${targetUrl.search}`,
+        method: "GET",
+        servername: targetUrl.hostname,
+        lookup: (_host, opts, cb) => {
+          if (typeof opts === "object" && opts && "all" in opts && opts.all) {
+            cb(null, [{ address: pinned.address, family: pinned.family }]);
+          } else {
+            cb(null, pinned.address, pinned.family);
+          }
+        },
+        headers: {
+          Host: targetUrl.host,
+          Range: "bytes=0-1023",
+          "User-Agent": "SocialHub-MediaCheck/1.0",
+          "Cache-Control": "no-store",
+        },
+        timeout: 12_000,
+      },
+      (res) => {
+        const status = res.statusCode || 0;
+        const headers = res.headers;
+        res.destroy();
+        resolve({ status, headers });
+      }
+    );
+
+    req.on("timeout", () => {
+      req.destroy(new Error("Could not reach URL within timeout."));
+    });
+    req.on("error", (err) => {
+      reject(err);
+    });
+    req.end();
+  });
+}
+
 async function fetchPublicVideoStreamWithRedirectGuard(
   initialUrl: string,
   maxRedirects = 3
-): Promise<{ response: Response; finalUrl: string }> {
+): Promise<{ status: number; headers: IncomingHttpHeaders; finalUrl: string }> {
   let currentUrl = initialUrl;
 
   for (let hop = 0; hop <= maxRedirects; hop++) {
@@ -41,24 +97,14 @@ async function fetchPublicVideoStreamWithRedirectGuard(
       throw new Error("Redirect target uses disallowed URL credentials or custom port.");
     }
 
-    await assertHostnameResolvesPublicly(parsed.hostname);
+    const pinned = await assertHostnameResolvesPublicly(parsed.hostname);
+    const { status, headers } = await pinnedHttpsProbe(parsed, pinned);
 
-    const res = await fetch(currentUrl, {
-      method: "GET",
-      headers: {
-        Range: "bytes=0-1023",
-        "User-Agent": "SocialHub-MediaCheck/1.0",
-      },
-      redirect: "manual",
-      signal: AbortSignal.timeout(12_000),
-      cache: "no-store",
-    });
-
-    if (res.status >= 300 && res.status < 400) {
-      await res.body?.cancel().catch(() => {});
-      const location = res.headers.get("location");
+    if (status >= 300 && status < 400) {
+      const locationHeader = headers.location;
+      const location = Array.isArray(locationHeader) ? locationHeader[0] : locationHeader;
       if (!location) {
-        throw new Error(`Upstream returned redirect HTTP ${res.status} without Location header.`);
+        throw new Error(`Upstream returned redirect HTTP ${status} without Location header.`);
       }
       if (hop === maxRedirects) {
         throw new Error("URL exceeded maximum allowed redirects.");
@@ -67,7 +113,7 @@ async function fetchPublicVideoStreamWithRedirectGuard(
       continue;
     }
 
-    return { response: res, finalUrl: currentUrl };
+    return { status, headers, finalUrl: currentUrl };
   }
 
   throw new Error("URL validation failed during redirect resolution.");
@@ -105,23 +151,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { response: probeRes, finalUrl } = await fetchPublicVideoStreamWithRedirectGuard(
+    const { status, headers, finalUrl } = await fetchPublicVideoStreamWithRedirectGuard(
       normalized.normalizedUrl
     );
 
-    await probeRes.body?.cancel().catch(() => {});
-
-    if (!probeRes.ok && probeRes.status !== 206) {
+    if (status !== 200 && status !== 206) {
       return NextResponse.json(
         {
           valid: false,
-          error: `URL returned HTTP ${probeRes.status}. Ensure the file is shared publicly ("Anyone with the link → Viewer").`,
+          error: `URL returned HTTP ${status}. Ensure the file is shared publicly ("Anyone with the link → Viewer").`,
         },
         { status: 400 }
       );
     }
 
-    const contentType = (probeRes.headers.get("content-type") || "").toLowerCase();
+    const rawCt = headers["content-type"];
+    const contentType = (Array.isArray(rawCt) ? rawCt[0] : rawCt || "").toLowerCase();
 
     if (
       finalUrl.includes("accounts.google.com") ||
@@ -151,7 +196,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const sizeBytes = parseTotalSizeFromHeaders(probeRes.headers);
+    const sizeBytes = parseTotalSizeFromHeaders(headers);
     if (sizeBytes && sizeBytes > 1024 * 1024 * 1024) {
       return NextResponse.json(
         {

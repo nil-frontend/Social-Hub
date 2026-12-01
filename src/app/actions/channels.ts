@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/app/actions/auth";
 import { revalidatePath } from "next/cache";
 import { uuidSchema } from "@/lib/validation/schemas";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import type { SocialAccount } from "@/types/database";
 
 const PUBLIC_CHANNEL_COLUMNS =
@@ -42,6 +43,11 @@ export async function disconnectChannel(channelId: string) {
     throw new Error("Unauthorized");
   }
 
+  const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:ch_del`);
+  if (!rl.allowed) {
+    throw new Error(`Please wait ${rl.retryAfterSeconds}s before updating channels.`);
+  }
+
   const parsedId = uuidSchema.safeParse(channelId);
   if (!parsedId.success) {
     throw new Error("Invalid channel ID.");
@@ -72,6 +78,11 @@ export async function toggleChannelActive(channelId: string, isActive: boolean) 
   const user = await getCurrentUser();
   if (!user) {
     throw new Error("Unauthorized");
+  }
+
+  const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:ch_toggle`);
+  if (!rl.allowed) {
+    throw new Error(`Please wait ${rl.retryAfterSeconds}s before updating channels.`);
   }
 
   const parsedId = uuidSchema.safeParse(channelId);

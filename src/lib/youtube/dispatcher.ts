@@ -70,10 +70,20 @@ export async function dispatchMultiChannelUpload(
   onProgress({ ...progressMap });
 
   // 1. Create task records in Supabase to track publishing telemetry
-  const { tasks } = await createPublishTasks({
+  const { tasks, error: taskCreateError } = await createPublishTasks({
     draftId: metadata.draftId || null,
     channelIds: targetChannels.map((c) => c.id),
   });
+
+  if (taskCreateError || tasks.length === 0) {
+    const errMsg = taskCreateError || "Could not create publishing tasks.";
+    for (const channel of targetChannels) {
+      progressMap[channel.id].status = "failed";
+      progressMap[channel.id].error = errMsg;
+    }
+    onProgress({ ...progressMap });
+    throw new Error(errMsg);
+  }
 
   const taskIdMap: Record<string, string> = {};
   for (const t of tasks) {

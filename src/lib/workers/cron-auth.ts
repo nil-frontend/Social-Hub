@@ -49,7 +49,12 @@ export async function cleanupStorageIfUnused(
       query = query.neq("id", excludeTaskId);
     }
 
-    const { count } = await query;
+    const { count, error: countError } = await query;
+
+    if (countError) {
+      console.warn(`[Storage Cleanup] Ref count query failed for ${storagePath}; preserving object:`, countError.message);
+      return;
+    }
 
     if ((count ?? 0) === 0) {
       const { error } = await admin.storage

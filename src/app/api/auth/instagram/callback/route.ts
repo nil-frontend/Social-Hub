@@ -49,12 +49,6 @@ export async function GET(request: NextRequest) {
     return redirectWithClear(channelsUrl);
   }
 
-  if (!verifyOAuthStateCookie(request, STATE_COOKIE, state)) {
-    console.error("Instagram OAuth CSRF state mismatch.");
-    channelsUrl.searchParams.set("error", "csrf_state_mismatch");
-    return redirectWithClear(channelsUrl);
-  }
-
   try {
     const supabase = await createClient();
     const {
@@ -63,6 +57,12 @@ export async function GET(request: NextRequest) {
 
     if (!user) {
       channelsUrl.searchParams.set("error", "unauthenticated");
+      return redirectWithClear(channelsUrl);
+    }
+
+    if (!verifyOAuthStateCookie(request, STATE_COOKIE, state, user.id)) {
+      console.error("Instagram OAuth CSRF state mismatch.");
+      channelsUrl.searchParams.set("error", "csrf_state_mismatch");
       return redirectWithClear(channelsUrl);
     }
 

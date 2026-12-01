@@ -209,10 +209,13 @@ export async function verifyGeminiApiKey(rawKey: string): Promise<{
 
   for (const model of GEMINI_MODEL_CHAIN) {
     try {
-      await ai.interactions.create({
-        model,
-        input: "Reply OK.",
-      });
+      await withGeminiTimeout(
+        ai.interactions.create({
+          model,
+          input: "Reply OK.",
+        }),
+        12_000
+      );
       return { valid: true, model };
     } catch (err: any) {
       lastErrorMsg = extractGeminiErrorMessage(err);
@@ -358,20 +361,24 @@ Rules:
     BATCH_METADATA_JSON_SCHEMA
   );
 
+  const validInputIds = new Set(input.items.map((item) => item.id));
+
   return {
     sharedTags: (res.sharedTags || [])
-      .map((t) => t.trim().replace(/^#/, ""))
+      .map((t) => String(t || "").trim().replace(/^#/, ""))
       .filter(Boolean)
       .slice(0, 8),
-    items: (res.items || []).map((item) => ({
-      id: item.id,
-      title: (item.title || "").trim().slice(0, 100),
-      hook: (item.hook || "").trim(),
-      tags: (item.tags || [])
-        .map((t) => t.trim().replace(/^#/, ""))
-        .filter(Boolean)
-        .slice(0, 5),
-    })),
+    items: (res.items || [])
+      .filter((item) => validInputIds.has(String(item.id)))
+      .map((item) => ({
+        id: item.id,
+        title: String(item.title || "").trim().slice(0, 100),
+        hook: String(item.hook || "").trim().slice(0, 300),
+        tags: (item.tags || [])
+          .map((t) => String(t || "").trim().replace(/^#/, ""))
+          .filter(Boolean)
+          .slice(0, 5),
+      })),
   };
 }
 
@@ -390,6 +397,22 @@ function parseJsonResponse<T>(rawText: string): T {
   return JSON.parse(cleaned) as T;
 }
 
+async function withGeminiTimeout<T>(promise: Promise<T>, timeoutMs = 25_000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error("Gemini API request timed out."));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 async function runStructuredInteraction<T>(
   apiKey: string,
   prompt: string,
@@ -400,15 +423,18 @@ async function runStructuredInteraction<T>(
 
   for (const model of GEMINI_MODEL_CHAIN) {
     try {
-      const interaction = await ai.interactions.create({
-        model,
-        input: prompt,
-        response_format: {
-          type: "text",
-          mime_type: "application/json",
-          schema,
-        },
-      });
+      const interaction = await withGeminiTimeout(
+        ai.interactions.create({
+          model,
+          input: prompt,
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema,
+          },
+        }),
+        25_000
+      );
 
       const textOutput = interaction.output_text?.trim();
       if (!textOutput) {

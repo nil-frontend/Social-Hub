@@ -8,6 +8,17 @@ export interface MetaMediaStats {
   shares: number;
 }
 
+async function runInBatches<T>(
+  items: T[],
+  batchSize: number,
+  worker: (item: T) => Promise<void>
+): Promise<void> {
+  for (let i = 0; i < items.length; i += batchSize) {
+    const chunk = items.slice(i, i + batchSize);
+    await Promise.allSettled(chunk.map(worker));
+  }
+}
+
 /**
  * Fetches real-time statistics from Meta Graph API for Facebook Page videos.
  */
@@ -18,7 +29,7 @@ export async function fetchFacebookVideoStats(
   const result: Record<string, MetaMediaStats> = {};
   if (items.length === 0) return result;
 
-  for (const item of items) {
+  await runInBatches(items, 8, async (item) => {
     try {
       const { accessToken } = await getValidMetaToken(
         item.socialAccountId,
@@ -43,7 +54,7 @@ export async function fetchFacebookVideoStats(
           comments: 0,
           shares: 0,
         };
-        continue;
+        return;
       }
 
       const data = await res.json();
@@ -57,7 +68,7 @@ export async function fetchFacebookVideoStats(
     } catch (err) {
       console.warn(`Failed fetching Facebook video stats for ${item.videoId}:`, err);
     }
-  }
+  });
 
   return result;
 }
@@ -72,7 +83,7 @@ export async function fetchInstagramReelStats(
   const result: Record<string, MetaMediaStats> = {};
   if (items.length === 0) return result;
 
-  for (const item of items) {
+  await runInBatches(items, 8, async (item) => {
     try {
       const { accessToken } = await getValidMetaToken(
         item.socialAccountId,
@@ -97,7 +108,7 @@ export async function fetchInstagramReelStats(
           comments: 0,
           shares: 0,
         };
-        continue;
+        return;
       }
 
       const data = await res.json();
@@ -111,7 +122,7 @@ export async function fetchInstagramReelStats(
     } catch (err) {
       console.warn(`Failed fetching Instagram Reel stats for ${item.mediaId}:`, err);
     }
-  }
+  });
 
   return result;
 }
