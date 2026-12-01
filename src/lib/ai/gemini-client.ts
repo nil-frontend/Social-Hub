@@ -1,3 +1,5 @@
+import { GoogleGenAI } from "@google/genai";
+
 export interface GenerateMetadataInput {
   topicOrSummary: string;
   rawTitle?: string;
@@ -42,8 +44,106 @@ export interface BatchMetadataOutput {
   sharedTags: string[];
 }
 
-const PRIMARY_MODEL = "gemini-2.0-flash";
-const FALLBACK_MODEL = "gemini-1.5-flash";
+/**
+ * Verified active Gemini model fallback chain (checked against Google Gemini API SDK types):
+ * 1. gemini-4-hydrogen       (Primary — Nov 2026 flagship, Free Tier eligible)
+ * 2. gemini-3.5-flash-lite   (Fast lightweight Flash-Lite)
+ * 3. gemini-3.6-flash        (Balanced stable Flash fallback, Free Tier eligible)
+ * 4. gemini-3-flash-preview  (Preview Flash fallback)
+ * 5. gemini-3.1-flash-lite   (3.1 Flash-Lite stable fallback)
+ */
+export const GEMINI_MODEL_CHAIN = [
+  "gemini-4-hydrogen",
+  "gemini-3.5-flash-lite",
+  "gemini-3.6-flash",
+  "gemini-3-flash-preview",
+  "gemini-3.1-flash-lite",
+] as const;
+
+const METADATA_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    titles: {
+      type: "object",
+      properties: {
+        viral: { type: "string" },
+        educational: { type: "string" },
+        storytelling: { type: "string" },
+      },
+      required: ["viral", "educational", "storytelling"],
+    },
+    selectedTitle: { type: "string" },
+    description: { type: "string" },
+    chapters: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          time: { type: "string" },
+          title: { type: "string" },
+        },
+        required: ["time", "title"],
+      },
+    },
+    tags: { type: "array", items: { type: "string" } },
+    hashtags: {
+      type: "object",
+      properties: {
+        youtube: { type: "array", items: { type: "string" } },
+        instagram: { type: "array", items: { type: "string" } },
+        facebook: { type: "array", items: { type: "string" } },
+      },
+      required: ["youtube", "instagram", "facebook"],
+    },
+    recommendedCategoryId: { type: "string" },
+  },
+  required: [
+    "titles",
+    "selectedTitle",
+    "description",
+    "chapters",
+    "tags",
+    "hashtags",
+    "recommendedCategoryId",
+  ],
+};
+
+const TITLES_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    titles: { type: "array", items: { type: "string" } },
+  },
+  required: ["titles"],
+};
+
+const TAGS_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    tags: { type: "array", items: { type: "string" } },
+  },
+  required: ["tags"],
+};
+
+const BATCH_METADATA_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    sharedTags: { type: "array", items: { type: "string" } },
+    items: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          id: { type: "string" },
+          title: { type: "string" },
+          hook: { type: "string" },
+          tags: { type: "array", items: { type: "string" } },
+        },
+        required: ["id", "title", "hook", "tags"],
+      },
+    },
+  },
+  required: ["sharedTags", "items"],
+};
 
 function requireGeminiApiKey(apiKeyOverride?: string): string {
   const key = (apiKeyOverride || process.env.GEMINI_API_KEY || "").trim();
@@ -55,8 +155,41 @@ function requireGeminiApiKey(apiKeyOverride?: string): string {
   return key;
 }
 
+function isAuthError(err: any): boolean {
+  const status = Number(err?.status || err?.statusCode || 0);
+  if (status === 401 || status === 403) return true;
+  const msg = String(err?.message || "").toLowerCase();
+  return (
+    msg.includes("api_key_invalid") ||
+    msg.includes("api key not valid") ||
+    msg.includes("invalid api key") ||
+    msg.includes("unauthenticated") ||
+    msg.includes("permission denied") ||
+    msg.includes("leaked")
+  );
+}
+
+function extractGeminiErrorMessage(err: any): string {
+  const raw = String(err?.message || "").trim();
+  if (!raw) return "Gemini API request failed.";
+
+  // @google/genai errors sometimes embed JSON body text
+  const jsonStart = raw.indexOf("{");
+  if (jsonStart >= 0) {
+    try {
+      const parsed = JSON.parse(raw.slice(jsonStart));
+      const nestedMsg = parsed?.error?.message || parsed?.message;
+      if (nestedMsg) return String(nestedMsg);
+    } catch {
+      // Ignore parse failure and fall back to raw message
+    }
+  }
+  return raw;
+}
+
 /**
- * Validates a user-provided Gemini API key live against the Google Generative Language API.
+ * Validates a user-provided Gemini API key live via the Interactions API across
+ * the verified active model chain (`GEMINI_MODEL_CHAIN`).
  */
 export async function verifyGeminiApiKey(rawKey: string): Promise<{
   valid: boolean;
@@ -71,54 +204,36 @@ export async function verifyGeminiApiKey(rawKey: string): Promise<{
     };
   }
 
-  for (const model of [PRIMARY_MODEL, FALLBACK_MODEL]) {
+  const ai = new GoogleGenAI({ apiKey: key });
+  let lastErrorMsg = "Could not verify the Gemini API key.";
+
+  for (const model of GEMINI_MODEL_CHAIN) {
     try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-        key
-      )}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: "OK" }] }],
-          generationConfig: { maxOutputTokens: 4 },
-        }),
-        cache: "no-store",
+      await ai.interactions.create({
+        model,
+        input: "Reply OK.",
       });
-
-      if (res.ok) {
-        return { valid: true, model };
-      }
-
-      const errJson = await res.json().catch(() => ({}));
-      const msg = errJson?.error?.message || `HTTP ${res.status}`;
-
-      // Try fallback model only if this specific model wasn't found
-      if (res.status === 404 && model === PRIMARY_MODEL) {
-        continue;
-      }
-
-      return {
-        valid: false,
-        error: `Google rejected this key: ${msg}`,
-      };
+      return { valid: true, model };
     } catch (err: any) {
-      return {
-        valid: false,
-        error: err?.message || "Network error while verifying Gemini API key.",
-      };
+      lastErrorMsg = extractGeminiErrorMessage(err);
+      if (isAuthError(err)) {
+        return {
+          valid: false,
+          error: `Google rejected this key: ${lastErrorMsg}`,
+        };
+      }
+      // Continue down the fallback chain if model access / transient quota failed
     }
   }
 
   return {
     valid: false,
-    error: "Could not verify the Gemini API key against any supported Flash model.",
+    error: `Google rejected this key: ${lastErrorMsg}`,
   };
 }
 
 /**
- * Invokes Google Gemini API with native structured JSON output to produce
- * a complete, platform-optimized video metadata suite.
+ * Generates a complete, platform-optimized video metadata suite using Gemini Interactions API.
  */
 export async function generateVideoMetadata(
   input: GenerateMetadataInput,
@@ -126,17 +241,20 @@ export async function generateVideoMetadata(
 ): Promise<GeneratedMetadataOutput> {
   const apiKey = requireGeminiApiKey(apiKeyOverride);
   const prompt = buildMetadataPrompt(input);
+  const parsed = await runStructuredInteraction<GeneratedMetadataOutput>(
+    apiKey,
+    prompt,
+    METADATA_JSON_SCHEMA
+  );
 
-  try {
-    return await callGeminiModel(PRIMARY_MODEL, apiKey, prompt);
-  } catch (err: any) {
-    console.warn(`Primary model ${PRIMARY_MODEL} failed, attempting fallback to ${FALLBACK_MODEL}:`, err?.message);
-    return await callGeminiModel(FALLBACK_MODEL, apiKey, prompt);
+  if (Array.isArray(parsed.tags)) {
+    parsed.tags = enforceTagCharacterLimit(parsed.tags);
   }
+  return parsed;
 }
 
 /**
- * Lightweight helper to regenerate 5 title alternatives given a topic and tone.
+ * Regenerates 5 distinct video title alternatives given a topic and tone.
  */
 export async function generateTitleVariants(
   topicOrSummary: string,
@@ -155,12 +273,16 @@ Output strictly JSON matching this schema:
 }
 `;
 
-  const res = await callGeminiModel<{ titles: string[] }>(PRIMARY_MODEL, apiKey, prompt);
+  const res = await runStructuredInteraction<{ titles: string[] }>(
+    apiKey,
+    prompt,
+    TITLES_JSON_SCHEMA
+  );
   return res.titles || [];
 }
 
 /**
- * Lightweight helper to regenerate search tags under 500 combined characters.
+ * Regenerates search tags under 500 combined characters.
  */
 export async function generateTags(
   title: string,
@@ -183,13 +305,17 @@ Output strictly JSON:
 }
 `;
 
-  const res = await callGeminiModel<{ tags: string[] }>(PRIMARY_MODEL, apiKey, prompt);
+  const res = await runStructuredInteraction<{ tags: string[] }>(
+    apiKey,
+    prompt,
+    TAGS_JSON_SCHEMA
+  );
   return enforceTagCharacterLimit(res.tags || []);
 }
 
 /**
  * Generates distinct titles, 1-line hooks, and episode-specific tags for an entire
- * batch upload queue in a single structured Gemini request.
+ * batch upload queue in a single structured Gemini Interactions API request.
  */
 export async function generateBatchMetadata(
   input: {
@@ -202,7 +328,10 @@ export async function generateBatchMetadata(
   const apiKey = requireGeminiApiKey(apiKeyOverride);
 
   const itemSummary = input.items
-    .map((item, idx) => `${idx + 1}. id="${item.id}" | filename="${item.filename}" | draftTitle="${item.currentTitle}"`)
+    .map(
+      (item, idx) =>
+        `${idx + 1}. id="${item.id}" | filename="${item.filename}" | draftTitle="${item.currentTitle}"`
+    )
     .join("\n");
 
   const prompt = `
@@ -221,37 +350,27 @@ Rules:
 3. Each "hook" should be 1 crisp engaging sentence (no hashtags) suitable as line 1 of the video description.
 4. Each item's "tags" array must contain 2-4 concise episode-specific tags (no # prefix).
 5. "sharedTags" must contain 4-6 broad niche tags (no # prefix) applicable to the whole batch.
-
-Output strictly valid JSON matching:
-{
-  "sharedTags": ["tag1", "tag2"],
-  "items": [
-    {
-      "id": "exact-id-from-input",
-      "title": "Clean Engaging Title",
-      "hook": "Compelling 1-line opening hook.",
-      "tags": ["tagA", "tagB"]
-    }
-  ]
-}
 `;
 
-  const callWithFallback = async (): Promise<BatchMetadataOutput> => {
-    try {
-      return await callGeminiModel<BatchMetadataOutput>(PRIMARY_MODEL, apiKey, prompt);
-    } catch {
-      return await callGeminiModel<BatchMetadataOutput>(FALLBACK_MODEL, apiKey, prompt);
-    }
-  };
+  const res = await runStructuredInteraction<BatchMetadataOutput>(
+    apiKey,
+    prompt,
+    BATCH_METADATA_JSON_SCHEMA
+  );
 
-  const res = await callWithFallback();
   return {
-    sharedTags: (res.sharedTags || []).map((t) => t.trim().replace(/^#/, "")).filter(Boolean).slice(0, 8),
+    sharedTags: (res.sharedTags || [])
+      .map((t) => t.trim().replace(/^#/, ""))
+      .filter(Boolean)
+      .slice(0, 8),
     items: (res.items || []).map((item) => ({
       id: item.id,
       title: (item.title || "").trim().slice(0, 100),
       hook: (item.hook || "").trim(),
-      tags: (item.tags || []).map((t) => t.trim().replace(/^#/, "")).filter(Boolean).slice(0, 5),
+      tags: (item.tags || [])
+        .map((t) => t.trim().replace(/^#/, ""))
+        .filter(Boolean)
+        .slice(0, 5),
     })),
   };
 }
@@ -260,51 +379,54 @@ Output strictly valid JSON matching:
 /* Internal Helpers                                                           */
 /* -------------------------------------------------------------------------- */
 
-async function callGeminiModel<T = GeneratedMetadataOutput>(
-  model: string,
+function parseJsonResponse<T>(rawText: string): T {
+  const cleaned = rawText
+    .trim()
+    .replace(/^```json\s*/i, "")
+    .replace(/^```\s*/i, "")
+    .replace(/```\s*$/i, "")
+    .trim();
+
+  return JSON.parse(cleaned) as T;
+}
+
+async function runStructuredInteraction<T>(
   apiKey: string,
-  prompt: string
+  prompt: string,
+  schema: Record<string, any>
 ): Promise<T> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+  const ai = new GoogleGenAI({ apiKey });
+  let lastError: Error | null = null;
 
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [{ text: prompt }],
+  for (const model of GEMINI_MODEL_CHAIN) {
+    try {
+      const interaction = await ai.interactions.create({
+        model,
+        input: prompt,
+        response_format: {
+          type: "text",
+          mime_type: "application/json",
+          schema,
         },
-      ],
-      generationConfig: {
-        response_mime_type: "application/json",
-        temperature: 0.7,
-      },
-    }),
-  });
+      });
 
-  if (!response.ok) {
-    const errorJson = await response.json().catch(() => ({}));
-    throw new Error(
-      errorJson?.error?.message || `Gemini API request failed with HTTP ${response.status}`
-    );
+      const textOutput = interaction.output_text?.trim();
+      if (!textOutput) {
+        throw new Error(`Gemini (${model}) returned an empty response.`);
+      }
+
+      return parseJsonResponse<T>(textOutput);
+    } catch (err: any) {
+      const msg = extractGeminiErrorMessage(err);
+      lastError = new Error(msg);
+      if (isAuthError(err)) {
+        throw lastError;
+      }
+      console.warn(`Gemini model ${model} failed, trying next fallback:`, msg);
+    }
   }
 
-  const json = await response.json();
-  const textOutput = json?.candidates?.[0]?.content?.parts?.[0]?.text;
-
-  if (!textOutput) {
-    throw new Error("Gemini returned an empty response.");
-  }
-
-  const parsed = JSON.parse(textOutput) as T;
-
-  // If this is the full metadata output, enforce YouTube tag limit and sanitize
-  if ((parsed as any).tags) {
-    (parsed as any).tags = enforceTagCharacterLimit((parsed as any).tags);
-  }
-
-  return parsed;
+  throw lastError || new Error("All Gemini models failed to respond.");
 }
 
 function buildMetadataPrompt(input: GenerateMetadataInput): string {
@@ -340,27 +462,6 @@ Requirements:
    - "facebook": 3-5 broad topical hashtags.
 7. "recommendedCategoryId": Choose one valid YouTube category ID from this exact list:
    - "1" (Film & Animation), "2" (Autos & Vehicles), "10" (Music), "15" (Pets & Animals), "17" (Sports), "19" (Travel & Events), "20" (Gaming), "22" (People & Blogs), "23" (Comedy), "24" (Entertainment), "25" (News & Politics), "26" (Howto & Style), "27" (Education), "28" (Science & Technology).
-
-Output strictly valid JSON matching this schema:
-{
-  "titles": {
-    "viral": "string",
-    "educational": "string",
-    "storytelling": "string"
-  },
-  "selectedTitle": "string",
-  "description": "string",
-  "chapters": [
-    { "time": "0:00", "title": "Introduction" }
-  ],
-  "tags": ["tag1", "tag2"],
-  "hashtags": {
-    "youtube": ["#tag1", "#tag2"],
-    "instagram": ["#tag1", "#tag2"],
-    "facebook": ["#tag1", "#tag2"]
-  },
-  "recommendedCategoryId": "22"
-}
 `;
 }
 

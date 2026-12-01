@@ -132,7 +132,7 @@ export const SettingsClient: React.FC<SettingsClientProps> = ({ initialData }) =
       setGeminiKeyInput("");
       setGeminiKeyHint(res.hint || "••••••••");
       setGeminiKeyUpdatedAt(res.updatedAt || new Date().toISOString());
-      setVerifiedModel(res.model || "gemini-2.0-flash");
+      setVerifiedModel(res.model || "gemini-4-hydrogen");
       toast.success(
         `Gemini API key verified${res.model ? ` (${res.model})` : ""} and saved.`
       );
