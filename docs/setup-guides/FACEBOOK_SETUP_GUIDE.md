@@ -62,7 +62,7 @@ If you created an app of type **"Business"** and selected **"Facebook Login for 
 
 1. In the left sidebar, click **App settings** &rarr; **Basic**.
 2. You will see:
-   - **App ID**: e.g., `1400605828639579`
+   - **App ID**: e.g., `1234567890123456`
    - **App Secret**: Click **Show** (enter your password) and copy the secret string.
 
 ---

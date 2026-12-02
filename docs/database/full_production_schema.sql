@@ -1,0 +1,719 @@
+-- ==============================================================================
+-- Social-Hub: Complete Production Database Schema (Verified Replica)
+-- ==============================================================================
+-- Recreates the entire production PostgreSQL schema on a fresh Supabase project:
+--   1. Required extensions (pgcrypto, uuid-ossp, pg_cron, pg_net, supabase_vault)
+--   2. Public tables, defaults, constraints & partial/composite indexes
+--   3. Triggers & helper functions (auth signup sync + tenant integrity trigger)
+--   4. Service-only RPCs (atomic Postgres rate limiter + Instagram cron claim/dispatch)
+--   5. Row Level Security (RLS) policies & strict table/column/function grants
+--   6. Private Supabase Storage bucket (`scheduled-videos`) & object RLS policies
+--   7. pg_cron background job schedules (+ Supabase Vault secret instructions)
+--
+-- Usage on a fresh Supabase database:
+--   Run this entire script as the `postgres` role in Supabase SQL Editor.
+--   After running, add two secrets in Supabase Vault (SQL below Section 7):
+--     - `cron_secret`  (exact match to Vercel/env `CRON_SECRET`)
+--     - `app_base_url` (production URL, e.g. `https://your-app.vercel.app`)
+-- ==============================================================================
+
+-- ------------------------------------------------------------------------------
+-- 1. Extensions
+-- ------------------------------------------------------------------------------
+CREATE EXTENSION IF NOT EXISTS "pgcrypto" WITH SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp" WITH SCHEMA extensions;
+CREATE EXTENSION IF NOT EXISTS pg_cron;
+CREATE EXTENSION IF NOT EXISTS pg_net;
+CREATE EXTENSION IF NOT EXISTS supabase_vault;
+
+-- ------------------------------------------------------------------------------
+-- 2. Tables, Constraints & Indexes
+-- ------------------------------------------------------------------------------
+
+-- 2a. User Profiles (1:1 with auth.users)
+CREATE TABLE IF NOT EXISTS public.profiles (
+    id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    email TEXT NOT NULL,
+    full_name TEXT,
+    avatar_url TEXT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    gemini_api_key_encrypted TEXT,
+    gemini_api_key_hint TEXT,
+    gemini_api_key_updated_at TIMESTAMPTZ
+);
+
+-- 2b. Connected Social Accounts (YouTube, Facebook Pages, Instagram)
+CREATE TABLE IF NOT EXISTS public.social_accounts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    platform TEXT NOT NULL,
+    platform_account_id TEXT NOT NULL,
+    account_name TEXT NOT NULL,
+    account_avatar_url TEXT,
+    encrypted_access_token TEXT NOT NULL,
+    encrypted_refresh_token TEXT,
+    token_expires_at TIMESTAMPTZ,
+    platform_metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    connected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT social_accounts_platform_check
+        CHECK (platform = ANY (ARRAY['youtube'::text, 'facebook'::text, 'instagram'::text])),
+    CONSTRAINT unique_user_platform_account
+        UNIQUE (user_id, platform, platform_account_id)
+);
+
+-- 2c. Video Drafts (Single & Batch Upload Metadata)
+CREATE TABLE IF NOT EXISTS public.video_drafts (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    title TEXT NOT NULL,
+    description TEXT DEFAULT ''::text,
+    tags TEXT[] DEFAULT '{}'::text[],
+    category_id TEXT DEFAULT '22'::text,
+    privacy_status TEXT NOT NULL DEFAULT 'private'::text,
+    made_for_kids BOOLEAN NOT NULL DEFAULT FALSE,
+    scheduled_publish_at TIMESTAMPTZ,
+    thumbnail_url TEXT,
+    original_filename TEXT,
+    file_size_bytes BIGINT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT video_drafts_privacy_status_check
+        CHECK (privacy_status = ANY (ARRAY['public'::text, 'unlisted'::text, 'private'::text]))
+);
+
+-- 2d. Publish Tasks (Per-channel upload telemetry & Instagram cron queue)
+CREATE TABLE IF NOT EXISTS public.publish_tasks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    draft_id UUID REFERENCES public.video_drafts(id) ON DELETE SET NULL,
+    social_account_id UUID NOT NULL REFERENCES public.social_accounts(id) ON DELETE CASCADE,
+    status TEXT NOT NULL DEFAULT 'pending'::text,
+    progress_percent INTEGER DEFAULT 0,
+    platform_video_id TEXT,
+    platform_video_url TEXT,
+    error_message TEXT,
+    started_at TIMESTAMPTZ,
+    completed_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    storage_path TEXT,
+    container_id TEXT,
+    scheduled_publish_at TIMESTAMPTZ,
+    retry_count INTEGER NOT NULL DEFAULT 0,
+    next_retry_at TIMESTAMPTZ,
+    caption TEXT,
+    hosted_video_url TEXT,
+    CONSTRAINT publish_tasks_progress_percent_check
+        CHECK (progress_percent >= 0 AND progress_percent <= 100),
+    CONSTRAINT publish_tasks_status_check
+        CHECK (status = ANY (ARRAY[
+            'pending'::text,
+            'scheduled'::text,
+            'uploading'::text,
+            'processing'::text,
+            'published'::text,
+            'failed'::text,
+            'cancelled'::text
+        ]))
+);
+
+-- 2e. Distributed Postgres Rate-Limit Buckets (service_role only)
+CREATE TABLE IF NOT EXISTS public.rate_limit_buckets (
+    bucket_key TEXT PRIMARY KEY,
+    window_start TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    request_count INTEGER NOT NULL DEFAULT 1
+);
+
+-- 2f. Performance & Scheduler Indexes
+CREATE INDEX IF NOT EXISTS idx_social_accounts_user_platform
+    ON public.social_accounts USING btree (user_id, platform);
+
+CREATE INDEX IF NOT EXISTS idx_video_drafts_user_id
+    ON public.video_drafts USING btree (user_id);
+
+CREATE INDEX IF NOT EXISTS idx_publish_tasks_user_status
+    ON public.publish_tasks USING btree (user_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_publish_tasks_account_id
+    ON public.publish_tasks USING btree (social_account_id);
+
+CREATE INDEX IF NOT EXISTS idx_publish_tasks_scheduled_due
+    ON public.publish_tasks USING btree (status, scheduled_publish_at, next_retry_at)
+    WHERE (status = ANY (ARRAY['scheduled'::text, 'processing'::text]));
+
+-- ------------------------------------------------------------------------------
+-- 3. Trigger Functions & Triggers
+-- ------------------------------------------------------------------------------
+
+-- 3a. Sync auth.users -> public.profiles on signup/profile update
+CREATE OR REPLACE FUNCTION public.handle_new_user()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    INSERT INTO public.profiles (id, email, full_name, avatar_url)
+    VALUES (
+        NEW.id,
+        NEW.email,
+        NEW.raw_user_meta_data->>'full_name',
+        NEW.raw_user_meta_data->>'avatar_url'
+    )
+    ON CONFLICT (id) DO UPDATE
+    SET email = EXCLUDED.email,
+        full_name = COALESCE(EXCLUDED.full_name, public.profiles.full_name),
+        avatar_url = COALESCE(EXCLUDED.avatar_url, public.profiles.avatar_url),
+        updated_at = NOW();
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS on_auth_user_created ON auth.users;
+CREATE TRIGGER on_auth_user_created
+    AFTER INSERT OR UPDATE ON auth.users
+    FOR EACH ROW EXECUTE FUNCTION public.handle_new_user();
+
+-- 3b. Enforce tenant ownership & URL/path safety on publish_tasks writes
+CREATE OR REPLACE FUNCTION public.enforce_publish_task_tenant_integrity()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_host TEXT;
+BEGIN
+    IF NEW.social_account_id IS NOT NULL THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM public.social_accounts sa
+            WHERE sa.id = NEW.social_account_id
+              AND sa.user_id = NEW.user_id
+        ) THEN
+            RAISE EXCEPTION 'social_account_id does not belong to user_id';
+        END IF;
+    END IF;
+
+    IF NEW.draft_id IS NOT NULL THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM public.video_drafts vd
+            WHERE vd.id = NEW.draft_id
+              AND vd.user_id = NEW.user_id
+        ) THEN
+            RAISE EXCEPTION 'draft_id does not belong to user_id';
+        END IF;
+    END IF;
+
+    IF NEW.storage_path IS NOT NULL THEN
+        IF NEW.storage_path LIKE '%..%'
+           OR NEW.storage_path LIKE '%\\%'
+           OR NEW.storage_path NOT LIKE (NEW.user_id::text || '/%')
+           OR NEW.storage_path !~ ('^' || NEW.user_id::text || '/[a-zA-Z0-9_-]+/[a-zA-Z0-9._-]+$') THEN
+            RAISE EXCEPTION 'storage_path must be strictly scoped to user_id';
+        END IF;
+    END IF;
+
+    IF NEW.hosted_video_url IS NOT NULL THEN
+        IF NEW.hosted_video_url !~* '^https://[^/@\s]+' THEN
+            RAISE EXCEPTION 'hosted_video_url must use https:// without embedded credentials';
+        END IF;
+        v_host := lower(split_part(regexp_replace(NEW.hosted_video_url, '^https?://([^/]+).*', '\1'), ':', 1));
+        IF v_host = 'localhost'
+           OR v_host ~ '\.(local|internal|localhost)$'
+           OR NEW.hosted_video_url ~* '^https://(\[?::|127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2[0-9]|3[01])\.|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.)' THEN
+            RAISE EXCEPTION 'hosted_video_url cannot target private or loopback network addresses';
+        END IF;
+    END IF;
+
+    IF NEW.platform_video_url IS NOT NULL AND NEW.platform_video_url <> '' THEN
+        IF NEW.platform_video_url !~* '^https?://' THEN
+            RAISE EXCEPTION 'platform_video_url must use http:// or https://';
+        END IF;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_publish_tasks_tenant_integrity ON public.publish_tasks;
+CREATE TRIGGER trg_publish_tasks_tenant_integrity
+    BEFORE INSERT OR UPDATE ON public.publish_tasks
+    FOR EACH ROW EXECUTE FUNCTION public.enforce_publish_task_tenant_integrity();
+
+-- ------------------------------------------------------------------------------
+-- 4. Service-Role RPC Functions (Rate Limiting & Instagram Worker Queue)
+-- ------------------------------------------------------------------------------
+
+-- 4a. Atomic Fixed-Window Rate Limit Check
+CREATE OR REPLACE FUNCTION public.check_rate_limit(
+    p_bucket_key TEXT,
+    p_max_requests INTEGER,
+    p_window_seconds INTEGER
+)
+RETURNS TABLE (
+    allowed BOOLEAN,
+    remaining INTEGER,
+    reset_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_now TIMESTAMPTZ := NOW();
+    v_window INTERVAL := make_interval(secs => GREATEST(1, p_window_seconds));
+    v_count INTEGER;
+    v_start TIMESTAMPTZ;
+BEGIN
+    INSERT INTO public.rate_limit_buckets AS b (bucket_key, window_start, request_count)
+    VALUES (p_bucket_key, v_now, 1)
+    ON CONFLICT (bucket_key) DO UPDATE
+    SET request_count = CASE
+            WHEN b.window_start + v_window <= v_now THEN 1
+            ELSE b.request_count + 1
+        END,
+        window_start = CASE
+            WHEN b.window_start + v_window <= v_now THEN v_now
+            ELSE b.window_start
+        END
+    RETURNING request_count, window_start INTO v_count, v_start;
+
+    RETURN QUERY SELECT
+        (v_count <= p_max_requests) AS allowed,
+        GREATEST(0, p_max_requests - v_count) AS remaining,
+        (v_start + v_window) AS reset_at;
+END;
+$$;
+
+-- 4b. Atomic Claim for Due Scheduled Instagram Initiations (FOR UPDATE SKIP LOCKED)
+CREATE OR REPLACE FUNCTION public.claim_due_instagram_initiate_tasks(p_limit INTEGER DEFAULT 5)
+RETURNS TABLE (
+    id UUID,
+    user_id UUID,
+    draft_id UUID,
+    social_account_id UUID,
+    storage_path TEXT,
+    hosted_video_url TEXT,
+    caption TEXT,
+    scheduled_publish_at TIMESTAMPTZ
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    RETURN QUERY
+    WITH due AS (
+        SELECT pt.id
+        FROM public.publish_tasks pt
+        INNER JOIN public.social_accounts sa
+            ON sa.id = pt.social_account_id
+           AND sa.user_id = pt.user_id
+        WHERE sa.platform = 'instagram'
+          AND sa.is_active = TRUE
+          AND pt.status = 'scheduled'
+          AND (pt.storage_path IS NOT NULL OR pt.hosted_video_url IS NOT NULL)
+          AND (
+              pt.storage_path IS NULL
+              OR (
+                  pt.storage_path NOT LIKE '%..%'
+                  AND pt.storage_path LIKE pt.user_id::text || '/%'
+              )
+          )
+          AND pt.container_id IS NULL
+          AND pt.scheduled_publish_at IS NOT NULL
+          AND pt.scheduled_publish_at <= NOW()
+        ORDER BY pt.scheduled_publish_at ASC
+        LIMIT p_limit
+        FOR UPDATE OF pt SKIP LOCKED
+    )
+    UPDATE public.publish_tasks pt
+    SET status = 'processing',
+        started_at = COALESCE(pt.started_at, NOW()),
+        next_retry_at = NOW() + INTERVAL '90 seconds'
+    FROM due
+    WHERE pt.id = due.id
+    RETURNING
+        pt.id,
+        pt.user_id,
+        pt.draft_id,
+        pt.social_account_id,
+        pt.storage_path,
+        pt.hosted_video_url,
+        pt.caption,
+        pt.scheduled_publish_at;
+END;
+$$;
+
+-- 4c. Atomic Claim for Instagram Containers Ready for Status Check / Publish
+CREATE OR REPLACE FUNCTION public.claim_due_instagram_publish_tasks(p_limit INTEGER DEFAULT 5)
+RETURNS TABLE (
+    id UUID,
+    user_id UUID,
+    draft_id UUID,
+    social_account_id UUID,
+    storage_path TEXT,
+    container_id TEXT,
+    retry_count INTEGER
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    RETURN QUERY
+    WITH due AS (
+        SELECT pt.id
+        FROM public.publish_tasks pt
+        INNER JOIN public.social_accounts sa
+            ON sa.id = pt.social_account_id
+           AND sa.user_id = pt.user_id
+        WHERE sa.platform = 'instagram'
+          AND pt.status = 'processing'
+          AND pt.container_id IS NOT NULL
+          AND (pt.next_retry_at IS NULL OR pt.next_retry_at <= NOW())
+        ORDER BY pt.next_retry_at ASC NULLS FIRST
+        LIMIT p_limit
+        FOR UPDATE OF pt SKIP LOCKED
+    )
+    UPDATE public.publish_tasks pt
+    SET next_retry_at = NOW() + INTERVAL '60 seconds'
+    FROM due
+    WHERE pt.id = due.id
+    RETURNING
+        pt.id,
+        pt.user_id,
+        pt.draft_id,
+        pt.social_account_id,
+        pt.storage_path,
+        pt.container_id,
+        pt.retry_count;
+END;
+$$;
+
+-- 4d. pg_cron -> pg_net Webhook Dispatcher for Instagram Scheduled Publishing
+CREATE OR REPLACE FUNCTION public.dispatch_due_instagram_jobs()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_secret TEXT;
+    v_base_url TEXT;
+    v_has_initiate BOOLEAN;
+    v_has_publish BOOLEAN;
+BEGIN
+    SELECT decrypted_secret INTO v_secret
+    FROM vault.decrypted_secrets
+    WHERE name = 'cron_secret'
+    LIMIT 1;
+
+    SELECT decrypted_secret INTO v_base_url
+    FROM vault.decrypted_secrets
+    WHERE name = 'app_base_url'
+    LIMIT 1;
+
+    IF v_secret IS NULL OR v_base_url IS NULL THEN
+        RETURN;
+    END IF;
+
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.publish_tasks pt
+        INNER JOIN public.social_accounts sa
+            ON sa.id = pt.social_account_id
+           AND sa.user_id = pt.user_id
+        WHERE sa.platform = 'instagram'
+          AND sa.is_active = TRUE
+          AND pt.status = 'scheduled'
+          AND (pt.storage_path IS NOT NULL OR pt.hosted_video_url IS NOT NULL)
+          AND (
+              pt.storage_path IS NULL
+              OR (
+                  pt.storage_path NOT LIKE '%..%'
+                  AND pt.storage_path LIKE pt.user_id::text || '/%'
+              )
+          )
+          AND pt.container_id IS NULL
+          AND pt.scheduled_publish_at <= NOW()
+    ) INTO v_has_initiate;
+
+    IF v_has_initiate THEN
+        PERFORM net.http_post(
+            url := RTRIM(v_base_url, '/') || '/api/workers/instagram/initiate',
+            headers := jsonb_build_object(
+                'Content-Type', 'application/json',
+                'Authorization', 'Bearer ' || v_secret
+            ),
+            body := '{}'::jsonb
+        );
+    END IF;
+
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.publish_tasks pt
+        INNER JOIN public.social_accounts sa
+            ON sa.id = pt.social_account_id
+           AND sa.user_id = pt.user_id
+        WHERE sa.platform = 'instagram'
+          AND pt.status = 'processing'
+          AND pt.container_id IS NOT NULL
+          AND (pt.next_retry_at IS NULL OR pt.next_retry_at <= NOW())
+    ) INTO v_has_publish;
+
+    IF v_has_publish THEN
+        PERFORM net.http_post(
+            url := RTRIM(v_base_url, '/') || '/api/workers/instagram/publish',
+            headers := jsonb_build_object(
+                'Content-Type', 'application/json',
+                'Authorization', 'Bearer ' || v_secret
+            ),
+            body := '{}'::jsonb
+        );
+    END IF;
+END;
+$$;
+
+-- 4e. pg_cron -> pg_net Webhook Dispatcher for Orphan Storage Cleanup
+CREATE OR REPLACE FUNCTION public.dispatch_storage_cleanup_job()
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    v_secret TEXT;
+    v_base_url TEXT;
+BEGIN
+    SELECT decrypted_secret INTO v_secret
+    FROM vault.decrypted_secrets
+    WHERE name = 'cron_secret'
+    LIMIT 1;
+
+    SELECT decrypted_secret INTO v_base_url
+    FROM vault.decrypted_secrets
+    WHERE name = 'app_base_url'
+    LIMIT 1;
+
+    IF v_secret IS NULL OR v_base_url IS NULL THEN
+        RETURN;
+    END IF;
+
+    PERFORM net.http_post(
+        url := RTRIM(v_base_url, '/') || '/api/workers/storage/cleanup',
+        headers := jsonb_build_object(
+            'Content-Type', 'application/json',
+            'Authorization', 'Bearer ' || v_secret
+        ),
+        body := '{}'::jsonb
+    );
+END;
+$$;
+
+-- ------------------------------------------------------------------------------
+-- 5. Row Level Security, Table/Column Grants & Function Privileges
+-- ------------------------------------------------------------------------------
+
+ALTER TABLE public.profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.social_accounts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.video_drafts ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.publish_tasks ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.rate_limit_buckets ENABLE ROW LEVEL SECURITY;
+
+-- 5a. Table & Column Privileges (Secret columns excluded from anon/authenticated)
+REVOKE ALL ON TABLE public.rate_limit_buckets FROM PUBLIC, anon, authenticated;
+
+REVOKE ALL ON TABLE public.profiles FROM PUBLIC, anon, authenticated;
+GRANT SELECT (
+    id,
+    email,
+    full_name,
+    avatar_url,
+    gemini_api_key_hint,
+    gemini_api_key_updated_at,
+    created_at,
+    updated_at
+) ON TABLE public.profiles TO authenticated;
+GRANT UPDATE (
+    full_name,
+    avatar_url,
+    updated_at
+) ON TABLE public.profiles TO authenticated;
+
+REVOKE ALL ON TABLE public.social_accounts FROM PUBLIC, anon, authenticated;
+GRANT SELECT (
+    id,
+    user_id,
+    platform,
+    platform_account_id,
+    account_name,
+    account_avatar_url,
+    token_expires_at,
+    platform_metadata,
+    is_active,
+    connected_at,
+    updated_at
+) ON TABLE public.social_accounts TO authenticated;
+GRANT UPDATE (
+    is_active,
+    account_name,
+    account_avatar_url,
+    platform_metadata,
+    updated_at
+) ON TABLE public.social_accounts TO authenticated;
+GRANT DELETE ON TABLE public.social_accounts TO authenticated;
+
+REVOKE ALL ON TABLE public.video_drafts FROM PUBLIC, anon;
+REVOKE ALL ON TABLE public.publish_tasks FROM PUBLIC, anon;
+
+-- 5b. RLS Policies (strictly scoped to authenticated owner)
+DROP POLICY IF EXISTS "Users can view their own profile" ON public.profiles;
+DROP POLICY IF EXISTS "Users can update their own profile" ON public.profiles;
+CREATE POLICY "Users can view their own profile"
+    ON public.profiles FOR SELECT TO authenticated
+    USING (auth.uid() = id);
+CREATE POLICY "Users can update their own profile"
+    ON public.profiles FOR UPDATE TO authenticated
+    USING (auth.uid() = id)
+    WITH CHECK (auth.uid() = id);
+
+DROP POLICY IF EXISTS "Users can view their own social accounts" ON public.social_accounts;
+DROP POLICY IF EXISTS "Users can insert their own social accounts" ON public.social_accounts;
+DROP POLICY IF EXISTS "Users can update their own social accounts" ON public.social_accounts;
+DROP POLICY IF EXISTS "Users can delete their own social accounts" ON public.social_accounts;
+CREATE POLICY "Users can view their own social accounts"
+    ON public.social_accounts FOR SELECT TO authenticated
+    USING (auth.uid() = user_id);
+CREATE POLICY "Users can update their own social accounts"
+    ON public.social_accounts FOR UPDATE TO authenticated
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+CREATE POLICY "Users can delete their own social accounts"
+    ON public.social_accounts FOR DELETE TO authenticated
+    USING (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can manage their own video drafts" ON public.video_drafts;
+CREATE POLICY "Users can manage their own video drafts"
+    ON public.video_drafts FOR ALL TO authenticated
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can manage their own publish tasks" ON public.publish_tasks;
+CREATE POLICY "Users can manage their own publish tasks"
+    ON public.publish_tasks FOR ALL TO authenticated
+    USING (auth.uid() = user_id)
+    WITH CHECK (auth.uid() = user_id);
+
+-- 5c. Function Execution Privileges
+REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.enforce_publish_task_tenant_integrity() FROM PUBLIC, anon, authenticated;
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_proc p
+        JOIN pg_namespace n ON n.oid = p.pronamespace
+        WHERE n.nspname = 'public' AND p.proname = 'rls_auto_enable'
+    ) THEN
+        EXECUTE 'REVOKE ALL ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated';
+    END IF;
+END $$;
+
+REVOKE ALL ON FUNCTION public.check_rate_limit(TEXT, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.check_rate_limit(TEXT, INTEGER, INTEGER) TO service_role;
+
+REVOKE ALL ON FUNCTION public.claim_due_instagram_initiate_tasks(INTEGER) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_due_instagram_initiate_tasks(INTEGER) TO service_role;
+
+REVOKE ALL ON FUNCTION public.claim_due_instagram_publish_tasks(INTEGER) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.claim_due_instagram_publish_tasks(INTEGER) TO service_role;
+
+REVOKE ALL ON FUNCTION public.dispatch_due_instagram_jobs() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.dispatch_due_instagram_jobs() TO service_role;
+
+REVOKE ALL ON FUNCTION public.dispatch_storage_cleanup_job() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.dispatch_storage_cleanup_job() TO service_role;
+
+-- ------------------------------------------------------------------------------
+-- 6. Private Storage Bucket (`scheduled-videos`) & Object Policies
+-- ------------------------------------------------------------------------------
+
+INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+VALUES (
+    'scheduled-videos',
+    'scheduled-videos',
+    false,
+    1073741824, -- 1 GB max object ceiling (Supabase Free plan uploads <= 50 MB)
+    ARRAY['video/mp4', 'video/quicktime', 'video/webm']
+)
+ON CONFLICT (id) DO UPDATE SET
+    public = EXCLUDED.public,
+    file_size_limit = EXCLUDED.file_size_limit,
+    allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+DROP POLICY IF EXISTS "Users can upload own scheduled videos" ON storage.objects;
+CREATE POLICY "Users can upload own scheduled videos"
+    ON storage.objects FOR INSERT TO authenticated
+    WITH CHECK (
+        bucket_id = 'scheduled-videos'
+        AND (storage.foldername(name))[1] = auth.uid()::text
+    );
+
+DROP POLICY IF EXISTS "Users can read own scheduled videos" ON storage.objects;
+CREATE POLICY "Users can read own scheduled videos"
+    ON storage.objects FOR SELECT TO authenticated
+    USING (
+        bucket_id = 'scheduled-videos'
+        AND (storage.foldername(name))[1] = auth.uid()::text
+    );
+
+DROP POLICY IF EXISTS "Users can delete own scheduled videos" ON storage.objects;
+CREATE POLICY "Users can delete own scheduled videos"
+    ON storage.objects FOR DELETE TO authenticated
+    USING (
+        bucket_id = 'scheduled-videos'
+        AND (storage.foldername(name))[1] = auth.uid()::text
+    );
+
+-- ------------------------------------------------------------------------------
+-- 7. Background pg_cron Schedules
+-- ------------------------------------------------------------------------------
+
+DO $$
+BEGIN
+    IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'social-hub-instagram-dispatcher') THEN
+        PERFORM cron.unschedule('social-hub-instagram-dispatcher');
+    END IF;
+    IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'social-hub-storage-cleanup') THEN
+        PERFORM cron.unschedule('social-hub-storage-cleanup');
+    END IF;
+    IF EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'social_hub_rate_limit_gc') THEN
+        PERFORM cron.unschedule('social_hub_rate_limit_gc');
+    END IF;
+END $$;
+
+SELECT cron.schedule(
+    'social-hub-instagram-dispatcher',
+    '* * * * *',
+    $$SELECT public.dispatch_due_instagram_jobs();$$
+);
+
+SELECT cron.schedule(
+    'social-hub-storage-cleanup',
+    '30 3 * * *',
+    $$SELECT public.dispatch_storage_cleanup_job();$$
+);
+
+SELECT cron.schedule(
+    'social_hub_rate_limit_gc',
+    '15 * * * *',
+    $$DELETE FROM public.rate_limit_buckets WHERE window_start < NOW() - INTERVAL '1 day';$$
+);
+
+-- ------------------------------------------------------------------------------
+-- 8. Post-Install Manual Vault Secrets (Run once with your real values)
+-- ------------------------------------------------------------------------------
+-- SELECT vault.create_secret('YOUR_CRON_SECRET_MATCHING_ENV', 'cron_secret');
+-- SELECT vault.create_secret('https://your-production-domain.com', 'app_base_url');

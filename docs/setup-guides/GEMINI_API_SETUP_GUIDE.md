@@ -17,6 +17,12 @@ This guide walks you through obtaining a free **Google Gemini API Key** to power
 
 ## 2. Add Key to Social-Hub
 
+**Option A — Per-User Encrypted Key (Recommended for deployed instances):**
+1. Sign in to Social-Hub and go to **Settings** (`/settings`).
+2. Paste your Gemini API key into **AI Content Engine (BYOK)** and click **Verify & Save**.
+3. The app tests the key live against the Gemini API and encrypts it at rest with `AES-256-GCM` in `user_settings`.
+
+**Option B — Server Fallback Key (`.env.local` / Vercel):**
 Open your `.env.local` file in the project root and add:
 
 ```env
@@ -45,5 +51,6 @@ Once configured, the **AI Content Engine** will provide:
 
 ---
 
-## 4. Rate Limits & Pricing
-- Google Gemini 2.0 Flash is **free** up to 15 Requests Per Minute (RPM) and 1,500 Requests Per Day (RPD) in Google AI Studio, which is more than sufficient for high-volume content distribution across dozens of channels.
+## 4. Model Chain & Rate Limits
+- Social-Hub routes requests through `@google/genai` Interactions API using the active fallback chain defined in [`src/lib/ai/gemini-client.ts`](../../src/lib/ai/gemini-client.ts) (`gemini-4-hydrogen`, `gemini-3.5-flash-lite`, `gemini-3.6-flash`, `gemini-3-flash-preview`, `gemini-3.1-flash-lite`).
+- Free-tier quotas apply per Google AI Studio project, and Social-Hub also enforces an application-level Postgres rate limit (`20` AI metadata requests per `60s` window per user) to prevent quota exhaustion.

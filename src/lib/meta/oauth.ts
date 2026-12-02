@@ -245,7 +245,7 @@ export function getMetaAuthUrl(state: string, requestOrigin?: string): string {
   const appId = process.env.META_APP_ID;
   if (!appId || appId === "placeholder-meta-app-id") {
     throw new Error(
-      "META_APP_ID is not configured in .env.local. Follow docs/META_GRAPH_API_SETUP_GUIDE.md to obtain credentials."
+      "META_APP_ID is not configured in .env.local. Follow docs/setup-guides/META_GRAPH_API_SETUP_GUIDE.md to obtain credentials."
     );
   }
 

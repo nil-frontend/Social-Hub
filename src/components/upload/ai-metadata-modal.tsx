@@ -260,7 +260,7 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
                       Google AI Studio
                     </a>{" "}
                     and set <code className="bg-rose-100 px-1 py-0.5 rounded">GEMINI_API_KEY</code> in{" "}
-                    <code className="bg-rose-100 px-1 py-0.5 rounded">.env.local</code>. (See docs/GEMINI_API_SETUP_GUIDE.md)
+                    <code className="bg-rose-100 px-1 py-0.5 rounded">.env.local</code>. (See docs/setup-guides/GEMINI_API_SETUP_GUIDE.md)
                   </p>
                 )}
               </div>

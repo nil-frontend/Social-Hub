@@ -65,7 +65,7 @@ export function getGoogleAuthUrl(state: string, requestOrigin?: string): string 
   const clientId = process.env.GOOGLE_CLIENT_ID;
   if (!clientId || clientId === "placeholder-google-client-id") {
     throw new Error(
-      "GOOGLE_CLIENT_ID is not configured in .env.local. Follow docs/GOOGLE_CLOUD_SETUP_GUIDE.md to obtain credentials."
+      "GOOGLE_CLIENT_ID is not configured in .env.local. Follow docs/setup-guides/GOOGLE_CLOUD_SETUP_GUIDE.md to obtain credentials."
     );
   }
 

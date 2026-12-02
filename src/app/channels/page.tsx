@@ -164,7 +164,7 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
               </div>
               <div className="flex items-center gap-3 shrink-0 text-xs text-apple-blue">
                 <span className="inline-flex items-center gap-1 font-medium">
-                  <span>docs/FACEBOOK_SETUP_GUIDE.md</span>
+                  <span>docs/setup-guides/FACEBOOK_SETUP_GUIDE.md</span>
                   <ArrowUpRight className="w-3 h-3" />
                 </span>
               </div>

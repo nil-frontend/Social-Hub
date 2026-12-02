@@ -1,0 +1,77 @@
+# Security Architecture & Hardening Controls
+
+This document details all trust boundaries, cryptographic controls, SSRF/XSS mitigations, rate limiting policies, and operational security requirements verified in Social-Hub.
+
+---
+
+## 1. Trust Boundaries & Access Control
+- **Fail-Closed Edge Middleware ([middleware.ts](../src/middleware.ts)):** Protects `/dashboard`, `/channels`, `/upload`, `/calendar`, `/analytics`, `/history`, and `/settings` using segment-boundary path matching (`pathname === prefix || pathname.startsWith(prefix + "/")`). Fails closed to `/login` if Supabase env vars are missing or `auth.getUser()` throws, and constructs redirects using `resolveTrustedRequestOrigin` ([origin.ts](../src/lib/security/origin.ts)).
+- **Every API Route & Server Action Authenticated:** Every mutating/private Server Action and Route Handler verifies `supabase.auth.getUser()`, while background workers under `/api/workers/*` authenticate strictly via constant-time `crypto.timingSafeEqual` checks against `CRON_SECRET` ([cron-auth.ts](../src/lib/workers/cron-auth.ts)).
+- **Origin & Open Redirect Hardening ([origin.ts](../src/lib/security/origin.ts)):**
+  - `sanitizeInternalRedirectPath()` rejects `//`, `/\`, `\`, control characters, and external origins.
+  - `resolveTrustedRequestOrigin()` enforces `NEXT_PUBLIC_APP_URL` in production and ignores `X-Forwarded-Host` loopback spoofing (`localhost`, `127.0.0.1`, `[::1]`) in production.
+
+---
+
+## 2. Database Security, RLS & Secret Isolation
+- **Row Level Security + Table/Column Grants:** Enforced in [full_production_schema.sql](./database/full_production_schema.sql).
+- `anon` and `authenticated` roles have **zero direct access** (`REVOKE ALL`) to `gemini_api_key_encrypted`, `encrypted_access_token`, `encrypted_refresh_token`, and `rate_limit_buckets`.
+- Server-only helpers ([user-api-key.ts](../src/lib/ai/user-api-key.ts), [meta/token-manager.ts](../src/lib/meta/token-manager.ts), [youtube/token-manager.ts](../src/lib/youtube/token-manager.ts), [settings.ts](../src/app/actions/settings.ts), and OAuth callbacks) access encrypted columns exclusively via `createAdminClient()` after validating `user.id` and filtering `.eq("user_id", user.id)` + expected platform.
+- Trigger `trg_publish_tasks_tenant_integrity` verifies FK tenant ownership, user-prefixed `storage_path`, HTTPS `hosted_video_url`, and `http(s)` `platform_video_url` directly inside Postgres.
+
+---
+
+## 3. Cryptography & OAuth CSRF State Binding
+- **AES-256-GCM at Rest ([crypto.ts](../src/lib/crypto.ts)):**
+  - Enforces 12-byte random IVs and explicit 16-byte authentication tags (`{ authTagLength: 16 }`), rejecting truncated or malformed tokens.
+  - Derives 256-bit key from `TOKEN_ENCRYPTION_KEY` (primary), with automatic backward-compatible fallback decryption via `SUPABASE_SERVICE_ROLE_KEY` during key rotation. Fails closed in production if neither is configured.
+- **HMAC User-Bound OAuth State ([oauth-state.ts](../src/lib/security/oauth-state.ts)):**
+  - Generates `${nonce}.${HMAC_SHA256(secret, userId:nonce)}` stored in an `HttpOnly`, `SameSite=Lax`, `Secure` (production) cookie with `Cache-Control: no-store`.
+  - Callbacks verify both constant-time cookie equality and `user.id` HMAC match, and clear the state cookie on every error and success path.
+
+---
+
+## 4. SSRF, DNS Rebinding, Path Traversal & Fail-Closed Cleanup
+- **URL Validation ([validate-url/route.ts](../src/app/api/storage/validate-url/route.ts), [url-safety.ts](../src/lib/security/url-safety.ts), [hosted-url.ts](../src/lib/storage/hosted-url.ts)):**
+  - Enforces `https://`, rejects credentials and non-443 ports, and rejects integer/hex/octal IPs and all private, loopback, CGNAT, link-local, multicast, and IPv6 transition ranges (`::127.0.0.1`, `::ffff:0:127.0.0.1`, `64:ff9b::`, `2002::`, `2001::`, `100::/64`, `fec0::/10`, `fc00::/7`, `fe80::/10`).
+  - Resolves DNS via `assertHostnameResolvesPublicly()` and uses Node `https.request` with custom `lookup` **pinned** to the validated IP (eliminating DNS rebinding TOCTOU), manual redirects (max 3 hops, re-checking each hop), `12s` timeout, and immediate stream teardown (`res.destroy()`).
+  - `/api/meta/instagram/schedule` and `/api/workers/instagram/initiate` also re-validate `hostedVideoUrl` via DNS public-IP checks before persistence or Meta dispatch.
+- **Storage Isolation:** `validateSafeStoragePath()` enforces `{userId}/{folder}/{file}` syntax; `/api/storage/scheduled-upload/sign` caps users at 25 active queued storage tasks; and [workers/storage/cleanup/route.ts](../src/app/api/workers/storage/cleanup/route.ts) + [`cleanupStorageIfUnused`](../src/lib/workers/cron-auth.ts) fail closed on DB query errors instead of deleting active files.
+
+---
+
+## 5. Distributed Postgres Rate Limiting ([rate-limit.ts](../src/lib/rate-limit.ts))
+
+Client IP extraction prioritizes platform-verified headers (`x-vercel-forwarded-for`, `cf-connecting-ip`, `x-real-ip`) and takes the rightmost `x-forwarded-for` entry. Auth and key-verification buckets fail closed on RPC unavailability.
+
+| Policy | Scope | Limit | Window | Notes |
+| :--- | :--- | :--- | :--- | :--- |
+| `AUTH_SIGN_IN` | `auth:signin` | 10 | 60s | Fail-closed (`ip:email`) |
+| `AUTH_SIGN_IN_EMAIL` | `auth:signin_email` | 15 | 300s | Fail-closed (`email` only) |
+| `AUTH_SIGN_UP` | `auth:signup` | 5 | 300s | Fail-closed (`ip`) |
+| `AUTH_RESET_EMAIL` | `auth:reset` | 3 | 900s | Fail-closed (`user`) |
+| `PASSWORD_UPDATE` | `auth:password` | 5 | 300s | Fail-closed (`user`) |
+| `AI_KEY_VERIFY` | `ai:key_verify` | 5 | 300s | Fail-closed (`user`) |
+| `OAUTH_CONNECT` | `oauth:connect` | 15 | 300s | Connect endpoints |
+| `OAUTH_CALLBACK` | `oauth:callback` | 20 | 300s | Callback endpoints |
+| `AI_GENERATE` | `ai:generate` | 20 | 60s | All 4 AI actions |
+| `URL_VALIDATE` | `storage:validate_url` | 20 | 60s | Hosted URL probe |
+| `STORAGE_SIGN` | `storage:sign` | 25 | 300s | + max 25 queued tasks |
+| `UPLOAD_INIT` | `upload:init` | 25 | 300s | YT/FB/IG upload init & finish |
+| `UPLOAD_PROXY` | `upload:proxy` | 120 | 60s | Chunks, status, verify, thumbnail |
+| `DRAFT_MUTATION` | `drafts:mutate` | 40 | 60s | Drafts, tasks, calendar, channels |
+| `ANALYTICS_READ` | `analytics:read` | 20 | 60s | Cross-platform analytics |
+
+---
+
+## 6. XSS, CSP & Response Headers ([next.config.ts](../next.config.ts))
+- All user/external URLs rendered into `<a href>` or saved via Server Actions are filtered through `sanitizeSafeHttpUrl()` (`http:`/`https:` only).
+- URL query errors are decoded safely via `safeDecodeURIComponent()`.
+- `next.config.ts` emits `Content-Security-Policy` (`object-src 'none'`, `frame-ancestors 'none'`, explicit `connect-src` allowlist for Supabase/YouTube/Meta), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and production HSTS.
+
+---
+
+## 7. Production Security Checklist (Manual Dashboard Steps)
+1. Enable **Leaked Password Protection** in **Supabase Dashboard → Authentication → Settings**.
+2. Set `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, and `NEXT_PUBLIC_APP_URL` in Vercel Production Environment Variables.
+3. Add matching `cron_secret` and `app_base_url` secrets in **Supabase Vault** for `pg_cron` workers.

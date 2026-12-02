@@ -72,7 +72,7 @@ Because the app is in Development mode, you verify your Instagram account direct
 
 1. In the left sidebar, click **App settings** &rarr; **Basic**.
 2. Copy:
-   - **App ID**: e.g., `1400605828639579`
+   - **App ID**: e.g., `1234567890123456`
    - **App Secret**: Click **Show** and copy.
 
 ---
