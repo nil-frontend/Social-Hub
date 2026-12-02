@@ -45,7 +45,7 @@ export default function DataDeletionPage() {
                 <strong>Remove via Facebook:</strong> Go to your Facebook profile &rarr; <em>Settings & Privacy &rarr; Settings &rarr; Apps and Websites</em>. Locate <strong>Social-Hub</strong> and click <strong>Remove</strong>.
               </li>
               <li>
-                <strong>Manual Purge Request:</strong> Send an email to <code>nilkanthadwibedi@gmail.com</code> with the subject <em>"Data Deletion Request"</em> specifying your account details. All associated database records will be erased within 24 hours.
+                <strong>Manual Purge Request:</strong> Send an email to <code>nilkanthadwibedi66@gmail.com</code> with the subject <em>"Data Deletion Request"</em> specifying your account details. All associated database records will be erased within 24 hours.
               </li>
             </ol>
           </div>
