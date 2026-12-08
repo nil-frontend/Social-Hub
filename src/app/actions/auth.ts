@@ -3,8 +3,9 @@
 import { createClient } from "@/lib/supabase/server";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { cache } from "react";
+import { hasSupabaseAuthCookie } from "@/lib/supabase/auth-cookies";
 import {
   resolveTrustedRequestOrigin,
   sanitizeInternalRedirectPath,
@@ -22,10 +23,19 @@ export interface AuthState {
  */
 export const getCurrentUser = cache(async () => {
   try {
+    const cookieStore = await cookies();
+    if (!hasSupabaseAuthCookie(cookieStore.getAll())) {
+      return null;
+    }
+
     const supabase = await createClient();
     const {
       data: { user },
+      error,
     } = await supabase.auth.getUser();
+    if (error || !user) {
+      return null;
+    }
     return user;
   } catch {
     return null;

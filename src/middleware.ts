@@ -1,6 +1,59 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { resolveTrustedRequestOrigin } from "@/lib/security/origin";
+import {
+  hasSupabaseAuthCookie,
+  isStaleAuthSessionError,
+  isSupabaseAuthTokenCookie,
+} from "@/lib/supabase/auth-cookies";
+
+function redirectWithCookies(targetUrl: URL, sourceResponse: NextResponse): NextResponse {
+  const redirectResponse = NextResponse.redirect(targetUrl);
+  sourceResponse.cookies.getAll().forEach((cookie) => {
+    redirectResponse.cookies.set(cookie);
+  });
+  return redirectResponse;
+}
+
+function applyClearedAuthCookies(
+  request: NextRequest,
+  currentResponse: NextResponse
+): NextResponse {
+  const authCookieNames = request.cookies
+    .getAll()
+    .map((c) => c.name)
+    .filter(isSupabaseAuthTokenCookie);
+
+  if (authCookieNames.length === 0) {
+    return currentResponse;
+  }
+
+  const existingCookies = currentResponse.cookies.getAll();
+
+  for (const name of authCookieNames) {
+    request.cookies.delete(name);
+  }
+
+  const nextResponse = NextResponse.next({
+    request: {
+      headers: request.headers,
+    },
+  });
+
+  for (const cookie of existingCookies) {
+    nextResponse.cookies.set(cookie);
+  }
+
+  for (const name of authCookieNames) {
+    nextResponse.cookies.set(name, "", {
+      path: "/",
+      maxAge: 0,
+      sameSite: "lax",
+    });
+  }
+
+  return nextResponse;
+}
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({
@@ -23,9 +76,13 @@ export async function middleware(request: NextRequest) {
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
   const isLoginPath = pathname === "/login";
+  const isApiOrAuthCallback =
+    pathname.startsWith("/api/") || pathname.startsWith("/auth/");
+  const hasAuthCookies = hasSupabaseAuthCookie(request.cookies.getAll());
 
-  // Fast-path: Skip middleware auth logic on public routes (like /, /api/auth/...)
-  if (!isProtectedPath && !isLoginPath) {
+  // Fast-path: Skip Supabase auth checks for API/auth callbacks and public routes
+  // that carry no Supabase session cookies.
+  if (isApiOrAuthCallback || (!isProtectedPath && !isLoginPath && !hasAuthCookies)) {
     return response;
   }
 
@@ -60,14 +117,20 @@ export async function middleware(request: NextRequest) {
             options?: Parameters<typeof response.cookies.set>[2];
           }>
         ) {
-          cookiesToSet.forEach(({ name, value }) =>
-            request.cookies.set(name, value)
-          );
+          const existingCookies = response.cookies.getAll();
+          cookiesToSet.forEach(({ name, value }) => {
+            if (!value) {
+              request.cookies.delete(name);
+            } else {
+              request.cookies.set(name, value);
+            }
+          });
           response = NextResponse.next({
             request: {
               headers: request.headers,
             },
           });
+          existingCookies.forEach((cookie) => response.cookies.set(cookie));
           cookiesToSet.forEach(({ name, value, options }) =>
             response.cookies.set(name, value, options)
           );
@@ -77,25 +140,33 @@ export async function middleware(request: NextRequest) {
 
     const {
       data: { user },
+      error,
     } = await supabase.auth.getUser();
+
+    if (!user && isStaleAuthSessionError(error)) {
+      response = applyClearedAuthCookies(request, response);
+    }
 
     // Redirect unauthenticated requests away from protected routes to /login
     if (isProtectedPath && !user) {
       const loginUrl = new URL("/login", trustedOrigin);
       loginUrl.searchParams.set("redirectTo", pathname);
-      return NextResponse.redirect(loginUrl);
+      return redirectWithCookies(loginUrl, response);
     }
 
     // Redirect authenticated requests away from /login to /dashboard
     if (isLoginPath && user) {
-      return NextResponse.redirect(new URL("/dashboard", trustedOrigin));
+      return redirectWithCookies(new URL("/dashboard", trustedOrigin), response);
     }
   } catch (err) {
     console.error("Middleware Supabase execution error:", err);
+    if (isStaleAuthSessionError(err)) {
+      response = applyClearedAuthCookies(request, response);
+    }
     if (isProtectedPath) {
       const loginUrl = new URL("/login", trustedOrigin);
       loginUrl.searchParams.set("redirectTo", pathname);
-      return NextResponse.redirect(loginUrl);
+      return redirectWithCookies(loginUrl, response);
     }
   }
 
