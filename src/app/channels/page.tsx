@@ -139,8 +139,22 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
         )}
 
         {error && (
-          <AlertBanner variant="error">
-            Connection failed: {safeDecodeURIComponent(error)}
+          <AlertBanner variant="error" title="Channel connection failed">
+            <div className="space-y-1">
+              <p>{safeDecodeURIComponent(error)}</p>
+              <p className="text-xs opacity-90">
+                Tip: If this happened while connecting Facebook or Instagram, try logging out of your Facebook account on{" "}
+                <a
+                  href="https://www.facebook.com"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline font-medium"
+                >
+                  facebook.com
+                </a>{" "}
+                first, then try again.
+              </p>
+            </div>
           </AlertBanner>
         )}
 

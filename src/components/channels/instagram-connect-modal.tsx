@@ -103,7 +103,7 @@ export const InstagramPreConnectModal: React.FC<InstagramPreConnectModalProps> =
             </ol>
           </div>
 
-          <div className="p-3 rounded-[6px] bg-neutral-50 border border-neutral-200 space-y-1.5 text-xs text-neutral-600">
+          <div className="p-3 rounded-[6px] bg-neutral-50 border border-neutral-200 space-y-2 text-xs text-neutral-600">
             <div className="flex items-start gap-2">
               <Info className="w-3.5 h-3.5 text-neutral-500 shrink-0 mt-0.5" />
               <span>
@@ -113,6 +113,18 @@ export const InstagramPreConnectModal: React.FC<InstagramPreConnectModalProps> =
                 before clicking Continue below.
               </span>
             </div>
+            <p className="text-[11.5px] text-neutral-500 pl-5 leading-relaxed">
+              <strong>Troubleshooting:</strong> If any error appears during Meta login or wrong accounts load, log out of your Facebook account on{" "}
+              <a
+                href="https://www.facebook.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline font-medium text-neutral-800"
+              >
+                facebook.com
+              </a>{" "}
+              first, sign back in with the matching account, and try again.
+            </p>
           </div>
         </div>
 
@@ -259,11 +271,25 @@ export const InstagramTesterGuideModal: React.FC<InstagramTesterGuideModalProps>
             </div>
           </div>
 
-          <div className="p-3 rounded-[6px] bg-neutral-50 border border-neutral-200 text-xs text-neutral-600 flex items-start gap-2">
-            <Info className="w-3.5 h-3.5 text-neutral-500 shrink-0 mt-0.5" />
-            <span>
-              <strong>Step 3:</strong> After tapping Accept, come back to <strong>Channels</strong> and click <strong>Add Instagram</strong> to connect your account. This reminder disappears automatically once connected.
-            </span>
+          <div className="p-3 rounded-[6px] bg-neutral-50 border border-neutral-200 text-xs text-neutral-600 space-y-1.5">
+            <div className="flex items-start gap-2">
+              <Info className="w-3.5 h-3.5 text-neutral-500 shrink-0 mt-0.5" />
+              <span>
+                <strong>Step 3:</strong> After tapping Accept, come back to <strong>Channels</strong> and click <strong>Add Instagram</strong> to connect your account. This reminder disappears automatically once connected.
+              </span>
+            </div>
+            <p className="text-[11.5px] text-neutral-500 pl-5 leading-relaxed">
+              <strong>If any error happens:</strong> Log out of your Facebook account on{" "}
+              <a
+                href="https://www.facebook.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline font-medium text-neutral-800"
+              >
+                facebook.com
+              </a>{" "}
+              first, then try connecting again.
+            </p>
           </div>
         </div>
 
