@@ -45,10 +45,10 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
     currentTab === "youtube"
       ? youtubeChannels
       : currentTab === "facebook"
-      ? facebookChannels
-      : currentTab === "instagram"
-      ? instagramChannels
-      : channels;
+        ? facebookChannels
+        : currentTab === "instagram"
+          ? instagramChannels
+          : channels;
 
   return (
     <WorkspaceShell
@@ -207,41 +207,37 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
           <div className="flex items-center gap-1 p-1 bg-neutral-100 rounded-[6px] border border-neutral-200">
             <Link
               href="/channels?tab=all"
-              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums ${
-                currentTab === "all"
+              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums ${currentTab === "all"
                   ? "bg-white text-neutral-900 shadow-apple-soft"
                   : "text-neutral-500 hover:text-neutral-900"
-              }`}
+                }`}
             >
               All ({channels.length})
             </Link>
             <Link
               href="/channels?tab=youtube"
-              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums ${
-                currentTab === "youtube"
+              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums ${currentTab === "youtube"
                   ? "bg-white text-red-600 shadow-apple-soft"
                   : "text-neutral-500 hover:text-neutral-900"
-              }`}
+                }`}
             >
               YouTube ({youtubeChannels.length})
             </Link>
             <Link
               href="/channels?tab=facebook"
-              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums ${
-                currentTab === "facebook"
+              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums ${currentTab === "facebook"
                   ? "bg-white text-blue-600 shadow-apple-soft"
                   : "text-neutral-500 hover:text-neutral-900"
-              }`}
+                }`}
             >
               Facebook ({facebookChannels.length})
             </Link>
             <Link
               href="/channels?tab=instagram"
-              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums ${
-                currentTab === "instagram"
+              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums ${currentTab === "instagram"
                   ? "bg-white text-fuchsia-600 shadow-apple-soft"
                   : "text-neutral-500 hover:text-neutral-900"
-              }`}
+                }`}
             >
               Instagram ({instagramChannels.length})
             </Link>
