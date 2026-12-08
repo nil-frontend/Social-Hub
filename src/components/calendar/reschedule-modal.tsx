@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import Image from "next/image";
 import toast from "react-hot-toast";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { rescheduleDropAction, cancelScheduledDropAction } from "@/app/actions/calendar";
 import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
@@ -209,16 +209,14 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
             </div>
 
             <div className="flex items-center gap-2 text-xs text-apple-ink-muted">
-              {drop.channelAvatarUrl && (
-                <Image
-                  src={drop.channelAvatarUrl}
-                  alt={drop.channelName}
-                  width={18}
-                  height={18}
-                  className="rounded-full object-cover"
-                  unoptimized
-                />
-              )}
+              <ChannelAvatar
+                src={drop.channelAvatarUrl}
+                alt={drop.channelName}
+                platform={drop.platform}
+                channelId={drop.channelId}
+                className="w-[18px] h-[18px] rounded-full"
+                iconClassName="w-3 h-3"
+              />
               <span>{drop.channelName}</span>
               <span>•</span>
               <span

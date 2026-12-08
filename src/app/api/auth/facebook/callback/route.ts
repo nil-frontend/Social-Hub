@@ -13,6 +13,7 @@ import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
 import { clearOAuthStateCookie, verifyOAuthStateCookie } from "@/lib/security/oauth-state";
 import { checkRateLimit, getClientIpFromHeaders, RATE_LIMITS } from "@/lib/rate-limit";
 import { requireApprovedUser } from "@/lib/security/access-control";
+import { sanitizeSafeHttpsUrl } from "@/lib/storage/hosted-url";
 
 const STATE_COOKIE = "fb_oauth_state";
 
@@ -93,7 +94,7 @@ export async function GET(request: NextRequest) {
             platform: "facebook",
             platform_account_id: page.id,
             account_name: page.name,
-            account_avatar_url: page.avatarUrl,
+            account_avatar_url: sanitizeSafeHttpsUrl(page.avatarUrl),
             encrypted_access_token: encryptedPageToken,
             encrypted_refresh_token: encryptedUserToken,
             token_expires_at: null,

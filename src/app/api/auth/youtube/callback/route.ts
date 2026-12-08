@@ -7,6 +7,7 @@ import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
 import { clearOAuthStateCookie, verifyOAuthStateCookie } from "@/lib/security/oauth-state";
 import { checkRateLimit, getClientIpFromHeaders, RATE_LIMITS } from "@/lib/rate-limit";
 import { requireApprovedUser } from "@/lib/security/access-control";
+import { sanitizeSafeHttpsUrl } from "@/lib/storage/hosted-url";
 
 const STATE_COOKIE = "youtube_oauth_state";
 
@@ -72,7 +73,7 @@ export async function GET(request: NextRequest) {
       platform: "youtube",
       platform_account_id: profile.id,
       account_name: profile.title,
-      account_avatar_url: profile.avatarUrl || null,
+      account_avatar_url: sanitizeSafeHttpsUrl(profile.avatarUrl),
       encrypted_access_token: encryptedAccessToken,
       token_expires_at: expiresAt,
       is_active: true,

@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useTransition } from "react";
-import Image from "next/image";
 import toast from "react-hot-toast";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleBadge } from "@/components/ui/apple/badge";
+import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { disconnectChannel, toggleChannelActive } from "@/app/actions/channels";
 import type { SocialAccount } from "@/types/database";
-import { Tv, Users, Trash2, Power, ExternalLink, Instagram, Share2 } from "lucide-react";
+import { Users, Trash2, Power, ExternalLink } from "lucide-react";
 
 interface ChannelCardProps {
   channel: SocialAccount;
@@ -72,12 +72,6 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
     </AppleBadge>
   );
 
-  const fallbackBg = isYouTube
-    ? "bg-red-50 text-red-600"
-    : isFacebook
-    ? "bg-blue-50 text-blue-600"
-    : "bg-pink-50 text-pink-600";
-
   return (
     <AppleCard
       variant="canvas"
@@ -88,26 +82,14 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
       <div className="flex items-start justify-between gap-4">
         {/* Left: Avatar + Details */}
         <div className="flex items-start gap-3.5 min-w-0">
-          <div
-            className={`relative w-12 h-12 rounded-[6px] overflow-hidden ${fallbackBg} border border-neutral-200 shrink-0 flex items-center justify-center`}
-          >
-            {channel.account_avatar_url ? (
-              <Image
-                src={channel.account_avatar_url}
-                alt={channel.account_name}
-                width={56}
-                height={56}
-                className="object-cover w-full h-full"
-                unoptimized
-              />
-            ) : isYouTube ? (
-              <Tv className="w-6 h-6" />
-            ) : isFacebook ? (
-              <Share2 className="w-6 h-6" />
-            ) : (
-              <Instagram className="w-6 h-6" />
-            )}
-          </div>
+          <ChannelAvatar
+            src={channel.account_avatar_url}
+            alt={channel.account_name}
+            platform={channel.platform}
+            channelId={channel.id}
+            className="w-12 h-12 rounded-[6px] border border-neutral-200"
+            iconClassName="w-6 h-6"
+          />
 
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">

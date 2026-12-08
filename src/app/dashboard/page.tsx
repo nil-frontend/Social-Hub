@@ -6,6 +6,7 @@ import { AppleBadge } from "@/components/ui/apple/badge";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { InstagramTesterBanner } from "@/components/dashboard/instagram-tester-banner";
 import { LocalTime } from "@/components/ui/local-time";
+import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { getConnectedChannels } from "@/app/actions/channels";
 import { getMyInstagramTesterRequestsAction } from "@/app/actions/instagram-requests";
 import { getPublishStats, getPublishHistory } from "@/app/actions/tasks";
@@ -23,8 +24,6 @@ import {
   AlertCircle,
   Loader2,
   Calendar,
-  Share2,
-  Instagram,
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -226,25 +225,14 @@ export default async function DashboardPage() {
                   <AppleCard key={task.id} variant="canvas" className="p-3.5 hover:border-neutral-300">
                     <div className="flex items-center justify-between gap-4">
                       <div className="flex items-center gap-3 min-w-0">
-                        {task.channel_avatar_url ? (
-                          <img
-                            src={task.channel_avatar_url}
-                            alt={task.channel_name}
-                            className="w-8 h-8 rounded-[6px] border border-neutral-200 object-cover shrink-0"
-                          />
-                        ) : task.platform === "facebook" ? (
-                          <div className="w-8 h-8 rounded-[6px] bg-blue-50 text-blue-600 border border-blue-200 flex items-center justify-center shrink-0">
-                            <Share2 className="w-4 h-4" />
-                          </div>
-                        ) : task.platform === "instagram" ? (
-                          <div className="w-8 h-8 rounded-[6px] bg-fuchsia-50 text-fuchsia-600 border border-fuchsia-200 flex items-center justify-center shrink-0">
-                            <Instagram className="w-4 h-4" />
-                          </div>
-                        ) : (
-                          <div className="w-8 h-8 rounded-[6px] bg-red-50 text-red-600 border border-red-200 flex items-center justify-center shrink-0">
-                            <Tv className="w-4 h-4" />
-                          </div>
-                        )}
+                        <ChannelAvatar
+                          src={task.channel_avatar_url}
+                          alt={task.channel_name}
+                          platform={task.platform || "youtube"}
+                          channelId={task.social_account_id}
+                          className="w-8 h-8 rounded-[6px] border border-neutral-200"
+                          iconClassName="w-4 h-4"
+                        />
 
                         <div className="min-w-0">
                           <h4 className="text-[13.5px] font-medium text-neutral-900 truncate">

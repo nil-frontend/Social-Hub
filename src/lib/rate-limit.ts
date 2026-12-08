@@ -29,6 +29,7 @@ export const RATE_LIMITS = {
   UPLOAD_PROXY: { scope: "upload:proxy", maxRequests: 120, windowSeconds: 60 },
   DRAFT_MUTATION: { scope: "drafts:mutate", maxRequests: 40, windowSeconds: 60 },
   ANALYTICS_READ: { scope: "analytics:read", maxRequests: 20, windowSeconds: 60 },
+  AVATAR_REFRESH: { scope: "channels:avatar_refresh", maxRequests: 30, windowSeconds: 60 },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export interface RateLimitResult {

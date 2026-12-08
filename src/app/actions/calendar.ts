@@ -103,6 +103,7 @@ export async function getScheduledDrops(): Promise<CalendarDrop[]> {
             description: draft.description || "",
             scheduledAt: effectiveScheduledAt,
             platform,
+            channelId: channel?.id || task.social_account_id || null,
             channelName: channel?.account_name || "Connected Channel",
             channelAvatarUrl: channel?.account_avatar_url || null,
             thumbnailUrl: draft.thumbnail_url || null,

@@ -15,6 +15,7 @@ import {
   Settings 
 } from "lucide-react";
 import { signOut } from "@/app/actions/auth";
+import { sanitizeSafeHttpsUrl } from "@/lib/storage/hosted-url";
 
 interface UserNavDropdownProps {
   email: string;
@@ -29,7 +30,13 @@ export const UserNavDropdown: React.FC<UserNavDropdownProps> = ({
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [avatarError, setAvatarError] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const safeAvatarUrl = sanitizeSafeHttpsUrl(avatarUrl);
+
+  useEffect(() => {
+    setAvatarError(false);
+  }, [safeAvatarUrl]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -69,10 +76,12 @@ export const UserNavDropdown: React.FC<UserNavDropdownProps> = ({
         aria-expanded={isOpen}
         title="View account details"
       >
-        {avatarUrl ? (
+        {safeAvatarUrl && !avatarError ? (
           <img
-            src={avatarUrl}
+            src={safeAvatarUrl}
             alt={displayName}
+            referrerPolicy="no-referrer"
+            onError={() => setAvatarError(true)}
             className="w-5 h-5 rounded-full object-cover border border-white/20"
           />
         ) : (
@@ -93,10 +102,12 @@ export const UserNavDropdown: React.FC<UserNavDropdownProps> = ({
         <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-[#161618]/95 backdrop-blur-2xl border border-white/15 shadow-apple-card z-50 p-3.5 text-white animate-in fade-in zoom-in-95 duration-150">
           {/* User Identity Section */}
           <div className="flex items-start gap-3 p-1 mb-2">
-            {avatarUrl ? (
+            {safeAvatarUrl && !avatarError ? (
               <img
-                src={avatarUrl}
+                src={safeAvatarUrl}
                 alt={displayName}
+                referrerPolicy="no-referrer"
+                onError={() => setAvatarError(true)}
                 className="w-10 h-10 rounded-full object-cover border border-white/20 shrink-0"
               />
             ) : (

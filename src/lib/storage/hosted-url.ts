@@ -27,6 +27,29 @@ export function sanitizeSafeHttpUrl(rawUrl: string | null | undefined): string |
 }
 
 /**
+ * Validates that an external media/avatar URL uses HTTPS, carries no embedded credentials,
+ * and does not point to a local/private host literal.
+ */
+export function sanitizeSafeHttpsUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:") return null;
+    if (parsed.username || parsed.password) return null;
+    const host = parsed.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+    if (!host || isPrivateOrLocalHostname(host)) {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Safely decodes URL query message strings without throwing URIError on stray `%` chars.
  */
 export function safeDecodeURIComponent(raw: string): string {

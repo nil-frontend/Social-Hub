@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Image from "next/image";
 import { LocalTime } from "@/components/ui/local-time";
+import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import type { CalendarDrop } from "@/types/calendar";
 import { Tv, Share2, Instagram, Clock, CheckCircle2, AlertCircle } from "lucide-react";
 
@@ -59,18 +59,15 @@ export const DropCard: React.FC<DropCardProps> = ({ drop, onClick }) => {
     >
       <div className="flex items-center justify-between gap-1.5 mb-1">
         <div className="flex items-center gap-1.5 min-w-0">
-          {drop.channelAvatarUrl ? (
-            <Image
-              src={drop.channelAvatarUrl}
-              alt={drop.channelName}
-              width={14}
-              height={14}
-              className="rounded-full shrink-0 object-cover"
-              unoptimized
-            />
-          ) : (
-            platformStyles.icon
-          )}
+          <ChannelAvatar
+            src={drop.channelAvatarUrl}
+            alt={drop.channelName}
+            platform={drop.platform}
+            channelId={drop.channelId}
+            className="w-3.5 h-3.5 rounded-full"
+            iconClassName="w-3 h-3"
+            fallbackClassName="bg-transparent"
+          />
           <LocalTime
             date={drop.scheduledAt}
             format="time"

@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import Image from "next/image";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
+import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { YOUTUBE_CATEGORIES } from "@/lib/youtube/categories";
 import type { SocialAccount } from "@/types/database";
 import type { VideoMetadata } from "@/components/upload/video-dropzone";
@@ -247,12 +247,6 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
                   const isFacebook = channel.platform === "facebook";
                   const isInstagram = channel.platform === "instagram";
 
-                  const fallbackBg = isYouTube
-                    ? "bg-red-50 text-red-600"
-                    : isFacebook
-                    ? "bg-blue-50 text-blue-600"
-                    : "bg-pink-50 text-pink-600";
-
                   return (
                     <div
                       key={channel.id}
@@ -264,24 +258,14 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className={`w-8 h-8 rounded-lg overflow-hidden ${fallbackBg} shrink-0 flex items-center justify-center`}>
-                          {channel.account_avatar_url ? (
-                            <Image
-                              src={channel.account_avatar_url}
-                              alt={channel.account_name}
-                              width={32}
-                              height={32}
-                              className="object-cover w-full h-full"
-                              unoptimized
-                            />
-                          ) : isYouTube ? (
-                            <Tv className="w-4 h-4" />
-                          ) : isFacebook ? (
-                            <Share2 className="w-4 h-4" />
-                          ) : (
-                            <Instagram className="w-4 h-4" />
-                          )}
-                        </div>
+                        <ChannelAvatar
+                          src={channel.account_avatar_url}
+                          alt={channel.account_name}
+                          platform={channel.platform}
+                          channelId={channel.id}
+                          className="w-8 h-8 rounded-lg"
+                          iconClassName="w-4 h-4"
+                        />
                         <div className="min-w-0">
                           <p className="text-[13px] font-medium text-apple-ink truncate">
                             {channel.account_name}

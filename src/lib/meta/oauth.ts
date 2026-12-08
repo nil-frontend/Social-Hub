@@ -781,3 +781,72 @@ export async function fetchInstagramAccountsOnly(
 
   return instagramAccounts;
 }
+
+export interface FreshMetaAvatarResult {
+  avatarUrl: string | null;
+  metaErrorResponse?: unknown;
+}
+
+/**
+ * Fetches a fresh CDN profile picture URL for a connected Facebook Page or Instagram account.
+ * Passes the access token in the Authorization header so credentials stay out of query strings.
+ */
+export async function fetchFreshMetaAvatarUrl(
+  platform: "facebook" | "instagram",
+  platformAccountId: string,
+  accessToken: string
+): Promise<FreshMetaAvatarResult> {
+  const cleanId = platformAccountId.trim();
+  if (!cleanId || !/^[a-zA-Z0-9._-]+$/.test(cleanId)) {
+    return { avatarUrl: null };
+  }
+
+  const headers = {
+    Authorization: `Bearer ${accessToken}`,
+    Accept: "application/json",
+  };
+
+  if (platform === "facebook") {
+    const pageUrl = `${META_GRAPH_BASE_URL}/${encodeURIComponent(cleanId)}?fields=${encodeURIComponent("id,picture{url}")}`;
+    const res = await fetch(pageUrl, {
+      method: "GET",
+      headers,
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      return { avatarUrl: null, metaErrorResponse: json };
+    }
+    const url = typeof json?.picture?.data?.url === "string" ? json.picture.data.url : null;
+    return { avatarUrl: url };
+  }
+
+  // Instagram: try Facebook Graph node first, then fall back to graph.instagram.com/me for IG Direct tokens
+  const fbIgUrl = `${META_GRAPH_BASE_URL}/${encodeURIComponent(cleanId)}?fields=${encodeURIComponent("id,profile_picture_url")}`;
+  const fbIgRes = await fetch(fbIgUrl, {
+    method: "GET",
+    headers,
+    signal: AbortSignal.timeout(10_000),
+  });
+  const fbIgJson = await fbIgRes.json().catch(() => null);
+  if (fbIgRes.ok && typeof fbIgJson?.profile_picture_url === "string" && fbIgJson.profile_picture_url) {
+    return { avatarUrl: fbIgJson.profile_picture_url };
+  }
+
+  const igDirectUrl = `https://graph.instagram.com/${META_GRAPH_VERSION}/me?fields=id,profile_picture_url`;
+  const igDirectRes = await fetch(igDirectUrl, {
+    method: "GET",
+    headers,
+    signal: AbortSignal.timeout(10_000),
+  });
+  const igDirectJson = await igDirectRes.json().catch(() => null);
+  if (igDirectRes.ok && typeof igDirectJson?.profile_picture_url === "string" && igDirectJson.profile_picture_url) {
+    return { avatarUrl: igDirectJson.profile_picture_url };
+  }
+
+  return {
+    avatarUrl: null,
+    metaErrorResponse: igDirectJson || fbIgJson,
+  };
+}

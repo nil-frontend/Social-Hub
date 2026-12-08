@@ -4,6 +4,7 @@ import { AppleCard } from "@/components/ui/apple/card";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { AppleButton } from "@/components/ui/apple/button";
 import { LocalTime } from "@/components/ui/local-time";
+import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { RetryTaskButton } from "@/components/history/retry-task-button";
 import { getPublishHistory } from "@/app/actions/tasks";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
@@ -15,11 +16,8 @@ import {
   AlertCircle,
   Loader2,
   UploadCloud,
-  Tv,
   Layers,
   Calendar,
-  Share2,
-  Instagram,
   XCircle,
 } from "lucide-react";
 
@@ -104,25 +102,14 @@ export default async function HistoryPage() {
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     {/* Left: Video & Channel Details */}
                     <div className="flex items-start gap-3 min-w-0">
-                      {task.channel_avatar_url ? (
-                        <img
-                          src={task.channel_avatar_url}
-                          alt={task.channel_name}
-                          className="w-9 h-9 rounded-[6px] border border-neutral-200 object-cover shrink-0 mt-0.5"
-                        />
-                      ) : task.platform === "facebook" ? (
-                        <div className="w-9 h-9 rounded-[6px] bg-blue-50 text-blue-600 border border-blue-200 flex items-center justify-center shrink-0 mt-0.5">
-                          <Share2 className="w-4 h-4" />
-                        </div>
-                      ) : task.platform === "instagram" ? (
-                        <div className="w-9 h-9 rounded-[6px] bg-fuchsia-50 text-fuchsia-600 border border-fuchsia-200 flex items-center justify-center shrink-0 mt-0.5">
-                          <Instagram className="w-4 h-4" />
-                        </div>
-                      ) : (
-                        <div className="w-9 h-9 rounded-[6px] bg-red-50 text-red-600 border border-red-200 flex items-center justify-center shrink-0 mt-0.5">
-                          <Tv className="w-4 h-4" />
-                        </div>
-                      )}
+                      <ChannelAvatar
+                        src={task.channel_avatar_url}
+                        alt={task.channel_name}
+                        platform={task.platform || "youtube"}
+                        channelId={task.social_account_id}
+                        className="w-9 h-9 rounded-[6px] border border-neutral-200 mt-0.5"
+                        iconClassName="w-4 h-4"
+                      />
 
                       <div className="min-w-0 space-y-1">
                         <h4 className="text-[14px] font-semibold text-neutral-900 truncate">

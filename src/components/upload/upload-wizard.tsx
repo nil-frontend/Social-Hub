@@ -1,12 +1,12 @@
 "use client";
 
 import React, { useState, useTransition, useRef, useEffect } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import toast from "react-hot-toast";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
+import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { AppleInput, AppleTextarea } from "@/components/ui/apple/input";
 import { VideoDropzone, type VideoMetadata } from "@/components/upload/video-dropzone";
 import { ThumbnailPicker } from "@/components/upload/thumbnail-picker";
@@ -753,12 +753,6 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                   const isFacebook = channel.platform === "facebook";
                   const isInstagram = channel.platform === "instagram";
 
-                  const fallbackBg = isYouTube
-                    ? "bg-red-50 text-red-600"
-                    : isFacebook
-                    ? "bg-blue-50 text-blue-600"
-                    : "bg-pink-50 text-pink-600";
-
                   return (
                     <div
                       key={channel.id}
@@ -770,24 +764,14 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                       } ${isDispatching ? "opacity-75 cursor-not-allowed" : ""}`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <div className={`w-8 h-8 rounded-[4px] overflow-hidden ${fallbackBg} border border-neutral-200 shrink-0 flex items-center justify-center`}>
-                          {channel.account_avatar_url ? (
-                            <Image
-                              src={channel.account_avatar_url}
-                              alt={channel.account_name}
-                              width={32}
-                              height={32}
-                              className="object-cover w-full h-full"
-                              unoptimized
-                            />
-                          ) : isYouTube ? (
-                            <Tv className="w-4 h-4" />
-                          ) : isFacebook ? (
-                            <Share2 className="w-4 h-4" />
-                          ) : (
-                            <Instagram className="w-4 h-4" />
-                          )}
-                        </div>
+                        <ChannelAvatar
+                          src={channel.account_avatar_url}
+                          alt={channel.account_name}
+                          platform={channel.platform}
+                          channelId={channel.id}
+                          className="w-8 h-8 rounded-[4px] border border-neutral-200"
+                          iconClassName="w-4 h-4"
+                        />
                         <div className="min-w-0">
                           <p className="text-[13px] font-medium text-apple-ink truncate">
                             {channel.account_name}

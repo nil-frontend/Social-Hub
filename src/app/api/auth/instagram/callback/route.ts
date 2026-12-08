@@ -14,6 +14,7 @@ import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
 import { clearOAuthStateCookie, verifyOAuthStateCookie } from "@/lib/security/oauth-state";
 import { checkRateLimit, getClientIpFromHeaders, RATE_LIMITS } from "@/lib/rate-limit";
 import { requireApprovedUser } from "@/lib/security/access-control";
+import { sanitizeSafeHttpsUrl } from "@/lib/storage/hosted-url";
 
 const STATE_COOKIE = "ig_oauth_state";
 
@@ -105,7 +106,7 @@ export async function GET(request: NextRequest) {
             platform: "instagram",
             platform_account_id: ig.id,
             account_name: `@${ig.username}`,
-            account_avatar_url: ig.avatarUrl,
+            account_avatar_url: sanitizeSafeHttpsUrl(ig.avatarUrl),
             encrypted_access_token: encryptedIgToken,
             encrypted_refresh_token: encryptedUserToken,
             token_expires_at: null,

@@ -9,6 +9,7 @@ export interface CalendarDrop {
   description: string;
   scheduledAt: string; // ISO 8601 string
   platform: Platform;
+  channelId?: string | null;
   channelName: string;
   channelAvatarUrl: string | null;
   thumbnailUrl: string | null;
