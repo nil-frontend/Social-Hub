@@ -152,11 +152,10 @@ export const VideoDropzone: React.FC<VideoDropzoneProps> = ({
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           onClick={() => !disabled && fileInputRef.current?.click()}
-          className={`border-2 border-dashed rounded-2xl p-6 sm:p-10 text-center transition-all cursor-pointer select-none ${
-            isDragging
+          className={`border-2 border-dashed rounded-2xl p-6 sm:p-10 text-center transition-all cursor-pointer select-none ${isDragging
               ? "border-apple-blue bg-apple-blue/5 scale-[0.99]"
               : "border-apple-hairline hover:border-apple-blue/60 bg-apple-canvas hover:bg-apple-pearl/40"
-          } ${disabled ? "opacity-50 cursor-not-allowed pointer-events-none" : ""}`}
+            } ${disabled ? "opacity-50 cursor-not-allowed pointer-events-none" : ""}`}
         >
           <div className="w-16 h-16 rounded-2xl bg-apple-pearl mx-auto flex items-center justify-center text-apple-ink-muted mb-4 shadow-apple-soft group-hover:scale-105 transition-transform">
             <UploadCloud className="w-8 h-8 text-apple-blue" />

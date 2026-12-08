@@ -8,20 +8,59 @@
       :root {
         color-scheme: light;
       }
+      * {
+        box-sizing: border-box;
+      }
       body {
         margin: 0;
         min-height: 100dvh;
         display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 24px;
+        flex-direction: column;
         background: #fafafa;
         color: #111827;
         font-family: -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
       }
+      header {
+        height: 48px;
+        background: #0a0a0a;
+        color: #ffffff;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        padding: 0 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 13.5px;
+        font-weight: 600;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .brand img {
+        width: 22px;
+        height: 22px;
+        border-radius: 5px;
+      }
+      .status-pill {
+        font-size: 11.5px;
+        font-weight: 500;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(245, 158, 11, 0.16);
+        color: #fcd34d;
+        border: 1px solid rgba(245, 158, 11, 0.35);
+      }
+      main {
+        flex: 1;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+      }
       .card {
         width: 100%;
-        max-width: 400px;
+        max-width: 410px;
         background: #ffffff;
         border: 1px solid #e5e7eb;
         border-radius: 10px;
@@ -33,7 +72,7 @@
         width: 56px;
         height: 56px;
         border-radius: 12px;
-        margin-bottom: 16px;
+        margin-bottom: 14px;
       }
       h1 {
         margin: 0 0 8px;
@@ -42,10 +81,25 @@
         letter-spacing: -0.01em;
       }
       p {
-        margin: 0 0 20px;
+        margin: 0 0 18px;
         font-size: 13.5px;
         line-height: 1.5;
         color: #6b7280;
+      }
+      .notice {
+        margin: 0 0 18px;
+        padding: 10px 12px;
+        border-radius: 6px;
+        background: #fffbeb;
+        border: 1px solid #fde68a;
+        color: #92400e;
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      .notice.online {
+        background: #ecfdf5;
+        border-color: #a7f3d0;
+        color: #065f46;
       }
       button {
         display: inline-flex;
@@ -67,13 +121,49 @@
     </style>
   </head>
   <body>
-    <main class="card">
-      <img class="icon" src="/icons/icon-192x192.png" alt="Social-Hub" />
-      <h1>You are currently offline</h1>
-      <p>
-        Social-Hub needs an active internet connection to sync your channels, upload videos, and manage scheduled drops.
-      </p>
-      <button type="button" onclick="window.location.reload()">Try Again</button>
+    <header>
+      <div class="brand">
+        <img src="/icons/icon-192x192.png" alt="Social-Hub" />
+        <span>Social-Hub</span>
+      </div>
+      <span id="header-badge" class="status-pill">Offline</span>
+    </header>
+    <main>
+      <div class="card">
+        <img class="icon" src="/icons/icon-192x192.png" alt="Social-Hub" />
+        <h1>Network connection lost</h1>
+        <p>
+          Social-Hub needs an active internet connection to load live channels, upload videos, and sync scheduled drops.
+        </p>
+        <div id="status-box" class="notice">
+          Waiting for internet connection to return…
+        </div>
+        <button id="retry-btn" type="button">Try Again</button>
+      </div>
     </main>
+    <script>
+      (function () {
+        var btn = document.getElementById("retry-btn");
+        var box = document.getElementById("status-box");
+        var badge = document.getElementById("header-badge");
+
+        function tryReload() {
+          if (navigator.onLine) {
+            if (box) {
+              box.className = "notice online";
+              box.textContent = "Back online! Reconnecting to Social-Hub…";
+            }
+            if (badge) badge.textContent = "Reconnecting…";
+            window.location.reload();
+          } else if (box) {
+            box.className = "notice";
+            box.textContent = "Still offline — please check Wi-Fi or mobile data and try again.";
+          }
+        }
+
+        if (btn) btn.addEventListener("click", tryReload);
+        window.addEventListener("online", tryReload);
+      })();
+    </script>
   </body>
 </html>

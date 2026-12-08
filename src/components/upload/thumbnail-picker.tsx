@@ -74,9 +74,8 @@ export const ThumbnailPicker: React.FC<ThumbnailPickerProps> = ({
       {!selectedThumbnail || !previewUrl ? (
         <div
           onClick={() => !disabled && inputRef.current?.click()}
-          className={`border border-dashed border-apple-hairline rounded-xl p-4 text-center cursor-pointer hover:border-apple-blue/60 hover:bg-apple-pearl/40 transition-all ${
-            disabled ? "opacity-50 cursor-not-allowed pointer-events-none" : ""
-          }`}
+          className={`border border-dashed border-apple-hairline rounded-xl p-4 text-center cursor-pointer hover:border-apple-blue/60 hover:bg-apple-pearl/40 transition-all ${disabled ? "opacity-50 cursor-not-allowed pointer-events-none" : ""
+            }`}
         >
           <div className="w-8 h-8 rounded-lg bg-apple-pearl mx-auto flex items-center justify-center text-apple-ink-muted mb-2">
             <ImageIcon className="w-4 h-4 text-apple-blue" />

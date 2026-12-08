@@ -22,9 +22,9 @@ import { YOUTUBE_CATEGORIES } from "@/lib/youtube/categories";
 import { saveVideoDraft } from "@/app/actions/drafts";
 import { cancelScheduledDropAction } from "@/app/actions/calendar";
 import { regenerateTagsAction } from "@/app/actions/ai";
-import { 
-  dispatchMultiChannelUpload, 
-  type ChannelUploadProgress 
+import {
+  dispatchMultiChannelUpload,
+  type ChannelUploadProgress
 } from "@/lib/youtube/dispatcher";
 import { validatePreflightSync, type SocialPlatform } from "@/lib/validation/video-preflight";
 import type { SocialAccount } from "@/types/database";
@@ -95,12 +95,12 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
   const preflight =
     videoFile && selectedPlatforms.length > 0
       ? validatePreflightSync({
-          file: videoFile,
-          metadata: videoMetadata,
-          platforms: selectedPlatforms,
-          isScheduled,
-          scheduledDateTime,
-        })
+        file: videoFile,
+        metadata: videoMetadata,
+        platforms: selectedPlatforms,
+        isScheduled,
+        scheduledDateTime,
+      })
       : null;
 
   const hasBlockingPreflightError = Boolean(preflight && !preflight.valid);
@@ -248,9 +248,8 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
       if (scheduledTarget && draftId) {
         showScheduledUndoToast({
           title: "Scheduled release queued!",
-          description: `Scheduled for ${selectedChannelIds.length} ${
-            selectedChannelIds.length === 1 ? "channel" : "channels"
-          }. Undo within 10s to cancel.`,
+          description: `Scheduled for ${selectedChannelIds.length} ${selectedChannelIds.length === 1 ? "channel" : "channels"
+            }. Undo within 10s to cancel.`,
           onUndo: async () => {
             const res = await cancelScheduledDropAction(draftId);
             if (res.success) {
@@ -576,14 +575,12 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                       setIsScheduled(!isScheduled);
                       if (!isScheduled) setPrivacyStatus("private");
                     }}
-                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
-                      isScheduled ? "bg-apple-blue" : "bg-apple-hairline"
-                    }`}
+                    className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${isScheduled ? "bg-apple-blue" : "bg-apple-hairline"
+                      }`}
                   >
                     <span
-                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
-                        isScheduled ? "translate-x-4" : "translate-x-0"
-                      }`}
+                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${isScheduled ? "translate-x-4" : "translate-x-0"
+                        }`}
                     />
                   </button>
                 </div>
@@ -626,12 +623,11 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                   {!videoFile
                     ? "Drop a video file above to start."
                     : !title
-                    ? "Enter a video title to proceed."
-                    : selectedChannelIds.length === 0
-                    ? "Select target channels."
-                    : `Ready to distribute to ${selectedChannelIds.length} channel${
-                        selectedChannelIds.length !== 1 ? "s" : ""
-                      }.`}
+                      ? "Enter a video title to proceed."
+                      : selectedChannelIds.length === 0
+                        ? "Select target channels."
+                        : `Ready to distribute to ${selectedChannelIds.length} channel${selectedChannelIds.length !== 1 ? "s" : ""
+                        }.`}
                 </p>
               </div>
             </div>
@@ -702,44 +698,40 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               <button
                 type="button"
                 onClick={() => setPlatformFilter("all")}
-                className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 ${
-                  platformFilter === "all"
+                className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 ${platformFilter === "all"
                     ? "bg-neutral-900 border-neutral-900 text-white font-medium"
                     : "bg-neutral-50 border-neutral-200 text-neutral-600 hover:text-neutral-900"
-                }`}
+                  }`}
               >
                 All ({channels.length})
               </button>
               <button
                 type="button"
                 onClick={() => setPlatformFilter("youtube")}
-                className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 ${
-                  platformFilter === "youtube"
+                className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 ${platformFilter === "youtube"
                     ? "bg-red-600 border-red-600 text-white font-medium"
                     : "bg-neutral-50 border-neutral-200 text-neutral-600 hover:text-neutral-900"
-                }`}
+                  }`}
               >
                 YouTube ({channels.filter((c) => c.platform === "youtube").length})
               </button>
               <button
                 type="button"
                 onClick={() => setPlatformFilter("facebook")}
-                className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 ${
-                  platformFilter === "facebook"
+                className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 ${platformFilter === "facebook"
                     ? "bg-blue-600 border-blue-600 text-white font-medium"
                     : "bg-neutral-50 border-neutral-200 text-neutral-600 hover:text-neutral-900"
-                }`}
+                  }`}
               >
                 Facebook ({channels.filter((c) => c.platform === "facebook").length})
               </button>
               <button
                 type="button"
                 onClick={() => setPlatformFilter("instagram")}
-                className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 ${
-                  platformFilter === "instagram"
+                className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 ${platformFilter === "instagram"
                     ? "bg-fuchsia-600 border-fuchsia-600 text-white font-medium"
                     : "bg-neutral-50 border-neutral-200 text-neutral-600 hover:text-neutral-900"
-                }`}
+                  }`}
               >
                 Instagram ({channels.filter((c) => c.platform === "instagram").length})
               </button>
@@ -757,11 +749,10 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                     <div
                       key={channel.id}
                       onClick={() => toggleChannel(channel.id)}
-                      className={`p-2.5 rounded-[6px] border flex items-center justify-between cursor-pointer transition-colors select-none ${
-                        isSelected
+                      className={`p-2.5 rounded-[6px] border flex items-center justify-between cursor-pointer transition-colors select-none ${isSelected
                           ? "border-neutral-900 bg-neutral-50"
                           : "border-neutral-200 hover:bg-neutral-50/70"
-                      } ${isDispatching ? "opacity-75 cursor-not-allowed" : ""}`}
+                        } ${isDispatching ? "opacity-75 cursor-not-allowed" : ""}`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
                         <ChannelAvatar
@@ -780,18 +771,17 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                             {isYouTube
                               ? "YouTube Channel"
                               : isFacebook
-                              ? "Facebook Page"
-                              : "Instagram Reel"}
+                                ? "Facebook Page"
+                                : "Instagram Reel"}
                           </p>
                         </div>
                       </div>
 
                       <div
-                        className={`w-4 h-4 rounded-[2px] flex items-center justify-center shrink-0 transition-colors ${
-                          isSelected
+                        className={`w-4 h-4 rounded-[2px] flex items-center justify-center shrink-0 transition-colors ${isSelected
                             ? "bg-neutral-900 text-white"
                             : "border border-neutral-300 bg-white"
-                        }`}
+                          }`}
                       >
                         {isSelected && <Check className="w-3 h-3" />}
                       </div>
@@ -891,9 +881,8 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                 {isDispatching
                   ? "Distributing..."
                   : isGracePending
-                  ? "Starting soon..."
-                  : `Distribute to ${selectedChannelIds.length} Channel${
-                      selectedChannelIds.length !== 1 ? "s" : ""
+                    ? "Starting soon..."
+                    : `Distribute to ${selectedChannelIds.length} Channel${selectedChannelIds.length !== 1 ? "s" : ""
                     }`}
               </span>
             </AppleButton>

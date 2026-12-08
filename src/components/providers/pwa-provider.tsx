@@ -2,7 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import toast from "react-hot-toast";
-import { Download, Smartphone, Share, PlusSquare, CheckCircle2, X, Monitor } from "lucide-react";
+import { Download, Smartphone, Share, PlusSquare, CheckCircle2, X, Monitor, WifiOff } from "lucide-react";
 import { AppleButton } from "@/components/ui/apple/button";
 import { BrandIcon } from "@/components/ui/brand-logo";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,7 @@ interface BeforeInstallPromptEvent extends Event {
 
 interface PwaContextValue {
   isInstalled: boolean;
+  isOffline: boolean;
   canPromptNatively: boolean;
   isIos: boolean;
   triggerInstall: () => Promise<void>;
@@ -25,6 +26,7 @@ interface PwaContextValue {
 
 const PwaContext = createContext<PwaContextValue>({
   isInstalled: false,
+  isOffline: false,
   canPromptNatively: false,
   isIos: false,
   triggerInstall: async () => {},
@@ -39,12 +41,42 @@ export function usePwaInstall() {
 export function PwaProvider({ children }: { children: React.ReactNode }) {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [isOffline, setIsOffline] = useState(false);
+  const [offlineBannerDismissed, setOfflineBannerDismissed] = useState(false);
   const [isIos, setIsIos] = useState(false);
   const [showFloatingPrompt, setShowFloatingPrompt] = useState(false);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+
+    const initialOffline = !window.navigator.onLine;
+    setIsOffline(initialOffline);
+
+    const handleOffline = () => {
+      setIsOffline(true);
+      setOfflineBannerDismissed(false);
+      toast.error("Network connection lost. You are offline.", {
+        id: "social-hub-network-status",
+        duration: 4500,
+      });
+    };
+
+    const handleOnline = () => {
+      setIsOffline((wasOffline) => {
+        if (wasOffline) {
+          toast.success("Back online! Network connection restored.", {
+            id: "social-hub-network-status",
+            duration: 3500,
+          });
+        }
+        return false;
+      });
+      setOfflineBannerDismissed(false);
+    };
+
+    window.addEventListener("offline", handleOffline);
+    window.addEventListener("online", handleOnline);
 
     // Register service worker safely at root scope
     if ("serviceWorker" in navigator) {
@@ -104,6 +136,8 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     mediaQuery.addEventListener?.("change", handleDisplayModeChange);
 
     return () => {
+      window.removeEventListener("offline", handleOffline);
+      window.removeEventListener("online", handleOnline);
       window.removeEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
       window.removeEventListener("appinstalled", handleAppInstalled);
       mediaQuery.removeEventListener?.("change", handleDisplayModeChange);
@@ -144,11 +178,43 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     <PwaContext.Provider
       value={{
         isInstalled,
+        isOffline,
         canPromptNatively: Boolean(deferredPrompt),
         isIos,
         triggerInstall,
       }}
     >
+      {/* Non-blocking live Offline Status Notification */}
+      {isOffline && !offlineBannerDismissed && (
+        <div
+          className="pointer-events-none fixed top-[calc(3.25rem+env(safe-area-inset-top))] inset-x-3 sm:inset-x-auto sm:left-1/2 sm:-translate-x-1/2 z-[140] flex justify-center animate-in fade-in slide-in-from-top-2 duration-150"
+          role="status"
+          aria-live="polite"
+        >
+          <div className="pointer-events-auto max-w-md w-full sm:w-auto flex items-center gap-2.5 rounded-[8px] bg-[#111827]/95 backdrop-blur-md text-white border border-white/15 shadow-[0_12px_32px_rgba(17,24,39,0.28)] px-3.5 py-2.5">
+            <div className="w-7 h-7 rounded-[6px] bg-amber-500/20 border border-amber-400/30 flex items-center justify-center shrink-0">
+              <WifiOff className="w-3.5 h-3.5 text-amber-300" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-[12.5px] font-semibold leading-tight text-white">
+                You&apos;re offline — network connection lost
+              </p>
+              <p className="text-[11px] text-white/70 leading-snug mt-0.5">
+                Uploads, scheduling, and live sync require internet. Waiting to reconnect…
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOfflineBannerDismissed(true)}
+              aria-label="Dismiss offline notice"
+              className="p-1.5 rounded-[4px] text-white/60 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {children}
 
       {/* Non-intrusive mobile/desktop floating install banner */}
