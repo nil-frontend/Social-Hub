@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { assertApprovedApiUser } from "@/lib/security/access-control";
 import { parseBody, instagramScheduleSchema } from "@/lib/validation/schemas";
 import { normalizeHostedVideoUrl } from "@/lib/storage/hosted-url";
 import {
@@ -14,14 +15,10 @@ import {
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await assertApprovedApiUser();
+    if (!auth.ok) return auth.response;
+    const { user } = auth;
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
 
     const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:ig_schedule`);
     if (!rl.allowed) {

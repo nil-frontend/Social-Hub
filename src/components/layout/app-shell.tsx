@@ -18,6 +18,7 @@ import {
   X,
   LogOut,
   Settings,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrandIcon } from "@/components/ui/brand-logo";
@@ -27,6 +28,7 @@ export interface AppShellProps {
   title: string;
   subtitle?: string;
   action?: React.ReactNode;
+  isAdmin?: boolean;
   user?: {
     email?: string;
     displayName?: string;
@@ -35,7 +37,7 @@ export interface AppShellProps {
   children: React.ReactNode;
 }
 
-const NAV_ITEMS = [
+const BASE_NAV_ITEMS = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
   { label: "Distribute", href: "/upload", icon: UploadCloud },
   { label: "Calendar", href: "/calendar", icon: Calendar },
@@ -45,15 +47,19 @@ const NAV_ITEMS = [
   { label: "Settings", href: "/settings", icon: Settings },
 ];
 
+const ADMIN_NAV_ITEM = { label: "Admin", href: "/admin", icon: ShieldCheck };
+
 const SIDEBAR_STORAGE_KEY = "social_hub_sidebar_collapsed";
 
 export const AppShell: React.FC<AppShellProps> = ({
   title,
   subtitle,
   action,
+  isAdmin = false,
   user,
   children,
 }) => {
+  const navItems = isAdmin ? [...BASE_NAV_ITEMS, ADMIN_NAV_ITEM] : BASE_NAV_ITEMS;
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -103,7 +109,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   const renderNavLinks = (isCollapsed: boolean, closeMobile?: () => void) => (
     <nav className="flex-1 px-2 py-3 space-y-0.5 overflow-y-auto">
-      {NAV_ITEMS.map((item) => {
+      {navItems.map((item) => {
         const isActive = pathname === item.href || pathname.startsWith(`${item.href}/`);
         const Icon = item.icon;
         return (

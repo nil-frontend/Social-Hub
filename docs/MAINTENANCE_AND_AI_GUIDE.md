@@ -40,6 +40,7 @@ See [.env.example](../.env.example) for template values.
 | `META_APP_ID` / `META_APP_SECRET` | Optional / Fallback | `lib/meta/oauth.ts` | Unified/fallback Meta Graph API credentials |
 | `GEMINI_API_KEY` | Optional | `lib/ai/user-api-key.ts` | Server fallback key when user has no personal Gemini key |
 | `CRON_SECRET` | Yes (Scheduled IG) | `lib/workers/cron-auth.ts` | Shared Bearer secret matching Vault `cron_secret` |
+| `ADMIN_EMAILS` | Yes (Admin Panel) | `lib/security/access-policy.ts`, `access-control.ts` | Comma-separated Super Admin emails for `/admin` & DB role bootstrap |
 
 ---
 
@@ -50,7 +51,7 @@ Any developer or AI assistant modifying Social-Hub **must** preserve these invar
 1. **Never `select("*")` on `public.social_accounts` or select `gemini_api_key_encrypted` via cookie `createClient()`:**
    Postgres column privileges revoke secret columns (`gemini_api_key_encrypted`, `encrypted_access_token`, `encrypted_refresh_token`) from `anon` and `authenticated`. Client-scoped queries MUST specify explicit safe columns (e.g., `PUBLIC_CHANNEL_COLUMNS` in [channels.ts](../src/app/actions/channels.ts)), while secret reads/writes MUST verify user ownership first and run via `createAdminClient()` scoped with `.eq("user_id", user.id)` / `.eq("id", user.id)`.
 2. **Keep runtime boundaries clean across imports:**
-   - [src/lib/security/origin.ts](../src/lib/security/origin.ts) is imported by Edge [middleware.ts](../src/middleware.ts) — **never import Node built-ins** (`fs`, `net`, `dns`, `https`) into `origin.ts`.
+   - [src/lib/security/origin.ts](../src/lib/security/origin.ts), [src/lib/security/access-policy.ts](../src/lib/security/access-policy.ts), and [src/lib/supabase/auth-cookies.ts](../src/lib/supabase/auth-cookies.ts) are imported by Edge [middleware.ts](../src/middleware.ts) — **never import Node built-ins** (`fs`, `net`, `dns`, `https`) into them.
    - [src/lib/storage/hosted-url.ts](../src/lib/storage/hosted-url.ts) is imported by `"use client"` upload components — **keep it pure JS / browser-safe** (Node DNS/IP pinning lives strictly in [url-safety.ts](../src/lib/security/url-safety.ts)).
 3. **Never change `TOKEN_ENCRYPTION_KEY` casually once users connect accounts in production:**
    Changing it without keeping the old key means saved personal Gemini keys and OAuth tokens encrypted with the old key will fail decryption until users reconnect/re-save.

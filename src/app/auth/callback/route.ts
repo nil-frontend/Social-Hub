@@ -5,6 +5,7 @@ import {
   sanitizeInternalRedirectPath,
 } from "@/lib/security/url-safety";
 import { checkRateLimit, getClientIpFromHeaders, RATE_LIMITS } from "@/lib/rate-limit";
+import { getUserAccessState } from "@/lib/security/access-control";
 
 export async function GET(request: NextRequest) {
   const { searchParams, origin: requestOrigin } = new URL(request.url);
@@ -32,8 +33,18 @@ export async function GET(request: NextRequest) {
 
   if (code) {
     const supabase = await createClient();
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
+      const { accessState } = await getUserAccessState({
+        supabase,
+        user: data.user,
+      });
+      if (!accessState?.allowed) {
+        return NextResponse.redirect(`${trustedOrigin}/account-status`);
+      }
+      if (next.startsWith("/admin") && !accessState.isAdmin) {
+        return NextResponse.redirect(`${trustedOrigin}/dashboard`);
+      }
       return NextResponse.redirect(`${trustedOrigin}${next}`);
     } else {
       console.error("Auth callback exchangeCodeForSession error:", error);

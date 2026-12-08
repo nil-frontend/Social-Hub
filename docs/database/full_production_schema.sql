@@ -40,7 +40,30 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     gemini_api_key_encrypted TEXT,
     gemini_api_key_hint TEXT,
-    gemini_api_key_updated_at TIMESTAMPTZ
+    gemini_api_key_updated_at TIMESTAMPTZ,
+    role TEXT NOT NULL DEFAULT 'user'::text,
+    approval_status TEXT NOT NULL DEFAULT 'pending'::text,
+    email_confirmed_at TIMESTAMPTZ,
+    access_starts_at TIMESTAMPTZ,
+    access_expires_at TIMESTAMPTZ,
+    restriction_reason TEXT,
+    approved_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    approved_at TIMESTAMPTZ,
+    CONSTRAINT profiles_role_check
+        CHECK (role = ANY (ARRAY['user'::text, 'admin'::text])),
+    CONSTRAINT profiles_approval_status_check
+        CHECK (approval_status = ANY (ARRAY[
+            'pending'::text,
+            'approved'::text,
+            'rejected'::text,
+            'suspended'::text
+        ])),
+    CONSTRAINT profiles_access_window_check
+        CHECK (
+            access_starts_at IS NULL
+            OR access_expires_at IS NULL
+            OR access_expires_at > access_starts_at
+        )
 );
 
 -- 2b. Connected Social Accounts (YouTube, Facebook Pages, Instagram)
@@ -126,7 +149,57 @@ CREATE TABLE IF NOT EXISTS public.rate_limit_buckets (
     request_count INTEGER NOT NULL DEFAULT 1
 );
 
--- 2f. Performance & Scheduler Indexes
+-- 2f. Instagram Tester Onboarding Requests Queue
+CREATE TABLE IF NOT EXISTS public.instagram_tester_requests (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    instagram_username TEXT NOT NULL,
+    submitted_input TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending_admin'::text,
+    admin_note TEXT,
+    invited_at TIMESTAMPTZ,
+    connected_at TIMESTAMPTZ,
+    reviewed_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT instagram_tester_requests_username_check
+        CHECK (instagram_username ~ '^[a-z0-9._]{1,30}$'),
+    CONSTRAINT instagram_tester_requests_status_check
+        CHECK (status = ANY (ARRAY[
+            'pending_admin'::text,
+            'invite_sent'::text,
+            'connected'::text,
+            'rejected'::text
+        ]))
+);
+
+-- 2g. Immutable Admin Audit Logs (service_role only)
+CREATE TABLE IF NOT EXISTS public.admin_audit_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    admin_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    action TEXT NOT NULL,
+    target_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    target_request_id UUID REFERENCES public.instagram_tester_requests(id) ON DELETE SET NULL,
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- 2h. Performance, Approval Queue & Scheduler Indexes
+CREATE INDEX IF NOT EXISTS idx_profiles_approval_queue
+    ON public.profiles USING btree (approval_status, email_confirmed_at, created_at DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ig_tester_requests_active_unique
+    ON public.instagram_tester_requests USING btree (user_id, instagram_username)
+    WHERE (status = ANY (ARRAY['pending_admin'::text, 'invite_sent'::text]));
+
+CREATE INDEX IF NOT EXISTS idx_ig_tester_requests_admin_queue
+    ON public.instagram_tester_requests USING btree (status, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_ig_tester_requests_user_id
+    ON public.instagram_tester_requests USING btree (user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created_at
+    ON public.admin_audit_logs USING btree (created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_social_accounts_user_platform
     ON public.social_accounts USING btree (user_id, platform);
 
@@ -155,17 +228,19 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 BEGIN
-    INSERT INTO public.profiles (id, email, full_name, avatar_url)
+    INSERT INTO public.profiles (id, email, full_name, avatar_url, email_confirmed_at)
     VALUES (
         NEW.id,
         NEW.email,
         NEW.raw_user_meta_data->>'full_name',
-        NEW.raw_user_meta_data->>'avatar_url'
+        NEW.raw_user_meta_data->>'avatar_url',
+        NEW.email_confirmed_at
     )
     ON CONFLICT (id) DO UPDATE
     SET email = EXCLUDED.email,
         full_name = COALESCE(EXCLUDED.full_name, public.profiles.full_name),
         avatar_url = COALESCE(EXCLUDED.avatar_url, public.profiles.avatar_url),
+        email_confirmed_at = COALESCE(EXCLUDED.email_confirmed_at, public.profiles.email_confirmed_at),
         updated_at = NOW();
     RETURN NEW;
 END;
@@ -245,6 +320,44 @@ CREATE TRIGGER trg_publish_tasks_tenant_integrity
 -- 4. Service-Role RPC Functions (Rate Limiting & Instagram Worker Queue)
 -- ------------------------------------------------------------------------------
 
+-- 4a-pre. User Approval & Date-Window Access Helpers
+CREATE OR REPLACE FUNCTION public.is_user_access_allowed(p_user_id UUID)
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+        FROM public.profiles p
+        WHERE p.id = p_user_id
+          AND p.email_confirmed_at IS NOT NULL
+          AND p.approval_status = 'approved'::text
+          AND (p.access_starts_at IS NULL OR NOW() >= p.access_starts_at)
+          AND (p.access_expires_at IS NULL OR NOW() <= p.access_expires_at)
+    );
+$$;
+
+CREATE OR REPLACE FUNCTION public.current_user_access_allowed()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = public, pg_temp
+AS $$
+    SELECT auth.uid() IS NOT NULL
+       AND EXISTS (
+           SELECT 1
+           FROM public.profiles p
+           WHERE p.id = auth.uid()
+             AND p.email_confirmed_at IS NOT NULL
+             AND p.approval_status = 'approved'::text
+             AND (p.access_starts_at IS NULL OR NOW() >= p.access_starts_at)
+             AND (p.access_expires_at IS NULL OR NOW() <= p.access_expires_at)
+       );
+$$;
+
 -- 4a. Atomic Fixed-Window Rate Limit Check
 CREATE OR REPLACE FUNCTION public.check_rate_limit(
     p_bucket_key TEXT,
@@ -312,6 +425,7 @@ BEGIN
            AND sa.user_id = pt.user_id
         WHERE sa.platform = 'instagram'
           AND sa.is_active = TRUE
+          AND public.is_user_access_allowed(pt.user_id)
           AND pt.status = 'scheduled'
           AND (pt.storage_path IS NOT NULL OR pt.hosted_video_url IS NOT NULL)
           AND (
@@ -370,6 +484,7 @@ BEGIN
             ON sa.id = pt.social_account_id
            AND sa.user_id = pt.user_id
         WHERE sa.platform = 'instagram'
+          AND public.is_user_access_allowed(pt.user_id)
           AND pt.status = 'processing'
           AND pt.container_id IS NOT NULL
           AND (pt.next_retry_at IS NULL OR pt.next_retry_at <= NOW())
@@ -427,6 +542,7 @@ BEGIN
            AND sa.user_id = pt.user_id
         WHERE sa.platform = 'instagram'
           AND sa.is_active = TRUE
+          AND public.is_user_access_allowed(pt.user_id)
           AND pt.status = 'scheduled'
           AND (pt.storage_path IS NOT NULL OR pt.hosted_video_url IS NOT NULL)
           AND (
@@ -458,6 +574,7 @@ BEGIN
             ON sa.id = pt.social_account_id
            AND sa.user_id = pt.user_id
         WHERE sa.platform = 'instagram'
+          AND public.is_user_access_allowed(pt.user_id)
           AND pt.status = 'processing'
           AND pt.container_id IS NOT NULL
           AND (pt.next_retry_at IS NULL OR pt.next_retry_at <= NOW())
@@ -521,9 +638,12 @@ ALTER TABLE public.social_accounts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.video_drafts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.publish_tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rate_limit_buckets ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.instagram_tester_requests ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_audit_logs ENABLE ROW LEVEL SECURITY;
 
--- 5a. Table & Column Privileges (Secret columns excluded from anon/authenticated)
+-- 5a. Table & Column Privileges (Secret & admin/approval columns excluded from anon/authenticated)
 REVOKE ALL ON TABLE public.rate_limit_buckets FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON TABLE public.admin_audit_logs FROM PUBLIC, anon, authenticated;
 
 REVOKE ALL ON TABLE public.profiles FROM PUBLIC, anon, authenticated;
 GRANT SELECT (
@@ -533,6 +653,13 @@ GRANT SELECT (
     avatar_url,
     gemini_api_key_hint,
     gemini_api_key_updated_at,
+    role,
+    approval_status,
+    email_confirmed_at,
+    access_starts_at,
+    access_expires_at,
+    restriction_reason,
+    approved_at,
     created_at,
     updated_at
 ) ON TABLE public.profiles TO authenticated;
@@ -541,6 +668,26 @@ GRANT UPDATE (
     avatar_url,
     updated_at
 ) ON TABLE public.profiles TO authenticated;
+
+REVOKE ALL ON TABLE public.instagram_tester_requests FROM PUBLIC, anon, authenticated;
+GRANT SELECT (
+    id,
+    user_id,
+    instagram_username,
+    submitted_input,
+    status,
+    admin_note,
+    invited_at,
+    connected_at,
+    created_at,
+    updated_at
+) ON TABLE public.instagram_tester_requests TO authenticated;
+GRANT INSERT (
+    user_id,
+    instagram_username,
+    submitted_input
+) ON TABLE public.instagram_tester_requests TO authenticated;
+GRANT DELETE ON TABLE public.instagram_tester_requests TO authenticated;
 
 REVOKE ALL ON TABLE public.social_accounts FROM PUBLIC, anon, authenticated;
 GRANT SELECT (
@@ -585,26 +732,49 @@ DROP POLICY IF EXISTS "Users can update their own social accounts" ON public.soc
 DROP POLICY IF EXISTS "Users can delete their own social accounts" ON public.social_accounts;
 CREATE POLICY "Users can view their own social accounts"
     ON public.social_accounts FOR SELECT TO authenticated
-    USING (auth.uid() = user_id);
+    USING (auth.uid() = user_id AND public.current_user_access_allowed());
 CREATE POLICY "Users can update their own social accounts"
     ON public.social_accounts FOR UPDATE TO authenticated
-    USING (auth.uid() = user_id)
-    WITH CHECK (auth.uid() = user_id);
+    USING (auth.uid() = user_id AND public.current_user_access_allowed())
+    WITH CHECK (auth.uid() = user_id AND public.current_user_access_allowed());
 CREATE POLICY "Users can delete their own social accounts"
     ON public.social_accounts FOR DELETE TO authenticated
-    USING (auth.uid() = user_id);
+    USING (auth.uid() = user_id AND public.current_user_access_allowed());
 
 DROP POLICY IF EXISTS "Users can manage their own video drafts" ON public.video_drafts;
 CREATE POLICY "Users can manage their own video drafts"
     ON public.video_drafts FOR ALL TO authenticated
-    USING (auth.uid() = user_id)
-    WITH CHECK (auth.uid() = user_id);
+    USING (auth.uid() = user_id AND public.current_user_access_allowed())
+    WITH CHECK (auth.uid() = user_id AND public.current_user_access_allowed());
 
 DROP POLICY IF EXISTS "Users can manage their own publish tasks" ON public.publish_tasks;
 CREATE POLICY "Users can manage their own publish tasks"
     ON public.publish_tasks FOR ALL TO authenticated
-    USING (auth.uid() = user_id)
-    WITH CHECK (auth.uid() = user_id);
+    USING (auth.uid() = user_id AND public.current_user_access_allowed())
+    WITH CHECK (auth.uid() = user_id AND public.current_user_access_allowed());
+
+DROP POLICY IF EXISTS "Users can view own instagram tester requests" ON public.instagram_tester_requests;
+CREATE POLICY "Users can view own instagram tester requests"
+    ON public.instagram_tester_requests FOR SELECT TO authenticated
+    USING (auth.uid() = user_id AND public.current_user_access_allowed());
+
+DROP POLICY IF EXISTS "Users can submit own instagram tester requests" ON public.instagram_tester_requests;
+CREATE POLICY "Users can submit own instagram tester requests"
+    ON public.instagram_tester_requests FOR INSERT TO authenticated
+    WITH CHECK (
+        auth.uid() = user_id
+        AND status = 'pending_admin'::text
+        AND public.current_user_access_allowed()
+    );
+
+DROP POLICY IF EXISTS "Users can cancel pending instagram tester requests" ON public.instagram_tester_requests;
+CREATE POLICY "Users can cancel pending instagram tester requests"
+    ON public.instagram_tester_requests FOR DELETE TO authenticated
+    USING (
+        auth.uid() = user_id
+        AND status = 'pending_admin'::text
+        AND public.current_user_access_allowed()
+    );
 
 -- 5c. Function Execution Privileges
 REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
@@ -620,6 +790,12 @@ BEGIN
         EXECUTE 'REVOKE ALL ON FUNCTION public.rls_auto_enable() FROM PUBLIC, anon, authenticated';
     END IF;
 END $$;
+
+REVOKE ALL ON FUNCTION public.is_user_access_allowed(UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.is_user_access_allowed(UUID) TO service_role;
+
+REVOKE ALL ON FUNCTION public.current_user_access_allowed() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.current_user_access_allowed() TO authenticated, service_role;
 
 REVOKE ALL ON FUNCTION public.check_rate_limit(TEXT, INTEGER, INTEGER) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.check_rate_limit(TEXT, INTEGER, INTEGER) TO service_role;
@@ -659,6 +835,7 @@ CREATE POLICY "Users can upload own scheduled videos"
     WITH CHECK (
         bucket_id = 'scheduled-videos'
         AND (storage.foldername(name))[1] = auth.uid()::text
+        AND public.current_user_access_allowed()
     );
 
 DROP POLICY IF EXISTS "Users can read own scheduled videos" ON storage.objects;
@@ -667,6 +844,7 @@ CREATE POLICY "Users can read own scheduled videos"
     USING (
         bucket_id = 'scheduled-videos'
         AND (storage.foldername(name))[1] = auth.uid()::text
+        AND public.current_user_access_allowed()
     );
 
 DROP POLICY IF EXISTS "Users can delete own scheduled videos" ON storage.objects;
@@ -675,6 +853,7 @@ CREATE POLICY "Users can delete own scheduled videos"
     USING (
         bucket_id = 'scheduled-videos'
         AND (storage.foldername(name))[1] = auth.uid()::text
+        AND public.current_user_access_allowed()
     );
 
 -- ------------------------------------------------------------------------------

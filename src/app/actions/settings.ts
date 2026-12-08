@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentUser } from "@/app/actions/auth";
+import { requireApprovedUser } from "@/lib/security/access-control";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { verifyGeminiApiKey } from "@/lib/ai/gemini-client";
@@ -27,8 +27,9 @@ export interface UserSettingsData {
 }
 
 export async function getUserSettingsData(): Promise<UserSettingsData | null> {
-  const user = await getCurrentUser();
-  if (!user) return null;
+  const auth = await requireApprovedUser();
+  if (!auth.ok) return null;
+  const { user } = auth;
 
   const supabase = await createClient();
   const { data: profile } = await supabase
@@ -67,10 +68,11 @@ export async function updateDisplayNameAction(fullName: string): Promise<{
   displayName?: string;
   error?: string;
 }> {
-  const user = await getCurrentUser();
-  if (!user) {
-    return { success: false, error: "Unauthorized. Please sign in." };
+  const auth = await requireApprovedUser();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
   }
+  const { user } = auth;
 
   const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:name`);
   if (!rl.allowed) {
@@ -118,8 +120,13 @@ export async function updatePasswordAction(input: {
   newPassword: string;
   confirmPassword: string;
 }): Promise<{ success: boolean; error?: string }> {
-  const user = await getCurrentUser();
-  if (!user || !user.email) {
+  const auth = await requireApprovedUser();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+  const { user } = auth;
+  const userEmail = user.email;
+  if (!userEmail) {
     return { success: false, error: "Unauthorized. Please sign in." };
   }
 
@@ -149,7 +156,7 @@ export async function updatePasswordAction(input: {
     }
 
     const { error: verifyErr } = await supabase.auth.signInWithPassword({
-      email: user.email,
+      email: userEmail,
       password: parsed.data.currentPassword,
     });
 
@@ -173,9 +180,17 @@ export async function sendPasswordResetEmailAction(): Promise<{
   success: boolean;
   error?: string;
 }> {
-  const user = await getCurrentUser();
-  if (!user || !user.email) {
-    return { success: false, error: "No email address associated with this account." };
+  const auth = await requireApprovedUser();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+  const { user } = auth;
+  const userEmail = user.email;
+  if (!userEmail) {
+    return {
+      success: false,
+      error: "No email address associated with this account.",
+    };
   }
 
   const rl = await checkRateLimit(RATE_LIMITS.AUTH_RESET_EMAIL, `user:${user.id}`);
@@ -190,7 +205,7 @@ export async function sendPasswordResetEmailAction(): Promise<{
   const origin = resolveTrustedRequestOrigin(headersList);
 
   const supabase = await createClient();
-  const { error } = await supabase.auth.resetPasswordForEmail(user.email, {
+  const { error } = await supabase.auth.resetPasswordForEmail(userEmail, {
     redirectTo: `${origin}/auth/callback?next=/settings`,
   });
 
@@ -208,10 +223,11 @@ export async function saveAndVerifyGeminiKeyAction(rawKey: string): Promise<{
   updatedAt?: string;
   error?: string;
 }> {
-  const user = await getCurrentUser();
-  if (!user) {
-    return { success: false, error: "Unauthorized. Please sign in." };
+  const auth = await requireApprovedUser();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
   }
+  const { user } = auth;
 
   const rl = await checkRateLimit(RATE_LIMITS.AI_KEY_VERIFY, `user:${user.id}`);
   if (!rl.allowed) {
@@ -268,10 +284,11 @@ export async function removeGeminiKeyAction(): Promise<{
   success: boolean;
   error?: string;
 }> {
-  const user = await getCurrentUser();
-  if (!user) {
-    return { success: false, error: "Unauthorized. Please sign in." };
+  const auth = await requireApprovedUser();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
   }
+  const { user } = auth;
 
   const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:key_remove`);
   if (!rl.allowed) {

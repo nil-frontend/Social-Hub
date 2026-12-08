@@ -5,7 +5,9 @@ import { AppleButton } from "@/components/ui/apple/button";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { ChannelCard } from "@/components/channels/channel-card";
 import { InstagramConnectTrigger } from "@/components/channels/instagram-connect-modal";
+import { InstagramTesterCard } from "@/components/channels/instagram-tester-card";
 import { getConnectedChannels } from "@/app/actions/channels";
+import { getMyInstagramTesterRequestsAction } from "@/app/actions/instagram-requests";
 import { safeDecodeURIComponent } from "@/lib/storage/hosted-url";
 import { Tv, Plus, AlertCircle, ArrowUpRight, Share2, Instagram, BookOpen } from "lucide-react";
 
@@ -22,7 +24,10 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
   const connectedInstagram = resolvedParams.connected_instagram as string | undefined;
   const currentTab = (resolvedParams.tab as string) || "all";
 
-  const channels = await getConnectedChannels();
+  const [channels, testerRequests] = await Promise.all([
+    getConnectedChannels(),
+    getMyInstagramTesterRequestsAction(),
+  ]);
   const inactiveChannels = channels.filter((c) => !c.is_active);
 
   const isFacebookConfigured =
@@ -171,6 +176,8 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
             </div>
           </AppleCard>
         )}
+
+        <InstagramTesterCard initialRequests={testerRequests} />
 
         {/* Header Info & Filter Tabs */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">

@@ -5,6 +5,7 @@ import { resolveUserGeminiApiKey } from "@/lib/ai/user-api-key";
 import { z } from "zod";
 import { parseBody } from "@/lib/validation/schemas";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { requireApprovedUser } from "@/lib/security/access-control";
 import {
   generateVideoMetadata,
   generateTitleVariants,
@@ -78,18 +79,16 @@ export async function generateVideoMetadataAction(
   input: GenerateMetadataInput
 ): Promise<AIActionResponse<GeneratedMetadataOutput>> {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
       return {
         success: false,
-        error: "Authentication required. Please sign in to use the AI Content Engine.",
+        error: auth.status === 401
+          ? "Authentication required. Please sign in to use the AI Content Engine."
+          : auth.error,
       };
     }
+    const { user } = auth;
 
     const rl = await checkRateLimit(RATE_LIMITS.AI_GENERATE, `user:${user.id}:ai`);
     if (!rl.allowed) {
@@ -129,18 +128,14 @@ export async function regenerateTitlesAction(
   tone: "viral" | "educational" | "storytelling" = "viral"
 ): Promise<AIActionResponse<string[]>> {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
       return {
         success: false,
-        error: "Authentication required.",
+        error: auth.status === 401 ? "Authentication required." : auth.error,
       };
     }
+    const { user } = auth;
 
     const rl = await checkRateLimit(RATE_LIMITS.AI_GENERATE, `user:${user.id}:ai`);
     if (!rl.allowed) {
@@ -178,18 +173,14 @@ export async function regenerateTagsAction(
   description: string
 ): Promise<AIActionResponse<string[]>> {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
       return {
         success: false,
-        error: "Authentication required.",
+        error: auth.status === 401 ? "Authentication required." : auth.error,
       };
     }
+    const { user } = auth;
 
     const rl = await checkRateLimit(RATE_LIMITS.AI_GENERATE, `user:${user.id}:ai`);
     if (!rl.allowed) {
@@ -228,18 +219,16 @@ export async function generateBatchMetadataAction(input: {
   items: BatchMetadataRequestItem[];
 }): Promise<AIActionResponse<BatchMetadataOutput>> {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
       return {
         success: false,
-        error: "Authentication required. Please sign in to use the AI Content Engine.",
+        error: auth.status === 401
+          ? "Authentication required. Please sign in to use the AI Content Engine."
+          : auth.error,
       };
     }
+    const { user } = auth;
 
     const rl = await checkRateLimit(RATE_LIMITS.AI_GENERATE, `user:${user.id}:ai`);
     if (!rl.allowed) {

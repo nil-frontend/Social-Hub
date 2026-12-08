@@ -152,6 +152,51 @@ export const saveGeminiKeySchema = z.object({
     .refine((val) => !/\s/.test(val), "Gemini API key cannot contain spaces."),
 });
 
+export const adminUserDecisionSchema = z.object({
+  targetUserId: uuidSchema,
+  action: z.enum(["approve", "reject", "suspend"]),
+  reason: z.string().trim().max(400).optional().nullable(),
+});
+
+export const adminAccessWindowSchema = z
+  .object({
+    targetUserId: uuidSchema,
+    mode: z.enum(["unlimited", "until_date", "custom_range"]),
+    startsAt: z.string().datetime({ offset: true }).optional().nullable(),
+    expiresAt: z.string().datetime({ offset: true }).optional().nullable(),
+    reason: z.string().trim().max(400).optional().nullable(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.mode === "until_date" && !val.expiresAt) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "An expiration date and time is required.",
+        path: ["expiresAt"],
+      });
+    }
+    if (val.mode === "custom_range") {
+      if (!val.startsAt || !val.expiresAt) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Both start and end dates are required for a custom range.",
+          path: ["expiresAt"],
+        });
+      } else if (Date.parse(val.expiresAt) <= Date.parse(val.startsAt)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "End date must be strictly after start date.",
+          path: ["expiresAt"],
+        });
+      }
+    }
+  });
+
+export const adminIgRequestActionSchema = z.object({
+  requestId: uuidSchema,
+  status: z.enum(["invite_sent", "rejected"]),
+  note: z.string().trim().max(300).optional().nullable(),
+});
+
 /**
  * Validates Facebook native scheduling window (10 minutes to 30 days in the future).
  */

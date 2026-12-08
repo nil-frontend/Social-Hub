@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/app/actions/auth";
+import { requireApprovedUser } from "@/lib/security/access-control";
 import { fetchYouTubeVideoStats } from "@/lib/analytics/youtube-stats";
 import { fetchFacebookVideoStats, fetchInstagramReelStats } from "@/lib/analytics/meta-stats";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
@@ -47,8 +47,9 @@ export async function getCrossPlatformAnalyticsAction(
   };
 
   try {
-    const user = await getCurrentUser();
-    if (!user) return defaultSummary;
+    const auth = await requireApprovedUser();
+    if (!auth.ok) return defaultSummary;
+    const { user } = auth;
 
     const rl = await checkRateLimit(RATE_LIMITS.ANALYTICS_READ, `user:${user.id}:analytics`);
     if (!rl.allowed) {

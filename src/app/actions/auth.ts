@@ -11,6 +11,7 @@ import {
   sanitizeInternalRedirectPath,
 } from "@/lib/security/url-safety";
 import { checkRateLimit, getClientIpFromHeaders, RATE_LIMITS } from "@/lib/rate-limit";
+import { getUserAccessState } from "@/lib/security/access-control";
 
 export interface AuthState {
   error: string | null;
@@ -73,7 +74,7 @@ export async function signIn(
 
   const supabase = await createClient();
 
-  const { error } = await supabase.auth.signInWithPassword({
+  const { data: signInData, error } = await supabase.auth.signInWithPassword({
     email,
     password,
   });
@@ -82,7 +83,19 @@ export async function signIn(
     return { error: error.message, success: null };
   }
 
+  const { accessState } = await getUserAccessState({
+    supabase,
+    user: signInData.user,
+  });
+
   revalidatePath("/", "layout");
+  if (!accessState?.allowed) {
+    redirect("/account-status");
+  }
+
+  if (redirectTo.startsWith("/admin") && !accessState.isAdmin) {
+    redirect("/dashboard");
+  }
   redirect(redirectTo);
 }
 
@@ -134,11 +147,19 @@ export async function signUp(
   if (data?.user && !data.session) {
     return {
       error: null,
-      success: "Account created! Please check your email inbox to confirm your account.",
+      success: "Account created! Please confirm your email via the link sent to your inbox, then sign in for admin approval.",
     };
   }
 
+  const { accessState } = await getUserAccessState({
+    supabase,
+    user: data.user,
+  });
+
   revalidatePath("/", "layout");
+  if (!accessState?.allowed) {
+    redirect("/account-status");
+  }
   redirect("/dashboard");
 }
 

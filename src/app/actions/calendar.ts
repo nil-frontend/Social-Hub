@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { getCurrentUser } from "@/app/actions/auth";
+import { requireApprovedUser } from "@/lib/security/access-control";
 import { revalidatePath } from "next/cache";
 import { getValidAccessToken } from "@/lib/youtube/token-manager";
 import { getValidMetaToken } from "@/lib/meta/token-manager";
@@ -17,8 +17,9 @@ import type { Platform } from "@/types/database";
  */
 export async function getScheduledDrops(): Promise<CalendarDrop[]> {
   try {
-    const user = await getCurrentUser();
-    if (!user) return [];
+    const auth = await requireApprovedUser();
+    if (!auth.ok) return [];
+    const { user } = auth;
 
     const supabase = await createClient();
 
@@ -154,10 +155,11 @@ export async function rescheduleDropAction(
   taskId?: string
 ): Promise<{ success: boolean; error?: string; warning?: string }> {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return { success: false, error: "Unauthorized. Please sign in." };
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
     }
+    const { user } = auth;
 
     if (!uuidSchema.safeParse(draftId).success) {
       return { success: false, error: "Invalid draft ID." };
@@ -430,10 +432,11 @@ export async function cancelScheduledDropAction(
   taskId?: string
 ): Promise<{ success: boolean; error?: string; warning?: string }> {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return { success: false, error: "Unauthorized. Please sign in." };
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
     }
+    const { user } = auth;
 
     if (!uuidSchema.safeParse(draftId).success) {
       return { success: false, error: "Invalid draft ID." };
@@ -597,10 +600,11 @@ export async function clearUnqueuedTargetDraftsAction(): Promise<{
   error?: string;
 }> {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return { success: false, deletedCount: 0, error: "Unauthorized. Please sign in." };
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
+      return { success: false, deletedCount: 0, error: auth.error };
     }
+    const { user } = auth;
 
     const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:clear_targets`);
     if (!rl.allowed) {

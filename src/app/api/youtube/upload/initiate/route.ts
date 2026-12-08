@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { assertApprovedApiUser } from "@/lib/security/access-control";
 import { getValidAccessToken } from "@/lib/youtube/token-manager";
 import { parseBody, youtubeInitiateSchema } from "@/lib/validation/schemas";
 import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
@@ -14,14 +15,10 @@ const YOUTUBE_RESUMABLE_UPLOAD_INIT_URL =
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await assertApprovedApiUser();
+    if (!auth.ok) return auth.response;
+    const { user } = auth;
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
 
     const rl = await checkRateLimit(RATE_LIMITS.UPLOAD_INIT, `user:${user.id}:yt_init`);
     if (!rl.allowed) {

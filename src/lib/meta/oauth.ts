@@ -231,11 +231,47 @@ export function getInstagramAuthUrl(state: string, requestOrigin?: string): stri
 
   if (configId) {
     params.set("config_id", configId);
+    params.set("override_default_response_type", "true");
   } else {
     params.set("scope", INSTAGRAM_SCOPES);
   }
 
   return `${META_AUTH_ENDPOINT}?${params.toString()}`;
+}
+
+/**
+ * Marks pending/invited Instagram tester requests as connected once OAuth completes
+ * with a matching Instagram handle.
+ */
+export async function syncConnectedInstagramTesterRequests(
+  admin: { from: (table: string) => any },
+  userId: string,
+  usernames: (string | null | undefined)[]
+): Promise<void> {
+  const handles = Array.from(
+    new Set(
+      usernames
+        .map((u) => (u || "").trim().toLowerCase().replace(/^@+/, ""))
+        .filter(Boolean)
+    )
+  );
+  if (handles.length === 0) return;
+
+  const now = new Date().toISOString();
+  const { error } = await admin
+    .from("instagram_tester_requests")
+    .update({
+      status: "connected",
+      connected_at: now,
+      updated_at: now,
+    })
+    .eq("user_id", userId)
+    .in("instagram_username", handles)
+    .in("status", ["pending_admin", "invite_sent"]);
+
+  if (error) {
+    console.warn("[Instagram OAuth] Failed to auto-resolve tester request:", error);
+  }
 }
 
 /**

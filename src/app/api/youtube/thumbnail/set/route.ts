@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { assertApprovedApiUser } from "@/lib/security/access-control";
 import { getValidAccessToken } from "@/lib/youtube/token-manager";
 import { uuidSchema } from "@/lib/validation/schemas";
 import {
@@ -15,14 +16,10 @@ const ALLOWED_THUMBNAIL_MIMES = new Set(["image/jpeg", "image/jpg", "image/png",
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await assertApprovedApiUser();
+    if (!auth.ok) return auth.response;
+    const { user } = auth;
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
 
     const rl = await checkRateLimit(RATE_LIMITS.UPLOAD_PROXY, `user:${user.id}:yt_thumb`);
     if (!rl.allowed) {

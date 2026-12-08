@@ -1,0 +1,480 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { requireAdminUser } from "@/lib/security/access-control";
+import { isAllowlistedAdminEmail } from "@/lib/security/access-policy";
+import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import {
+  parseBody,
+  adminUserDecisionSchema,
+  adminAccessWindowSchema,
+  adminIgRequestActionSchema,
+} from "@/lib/validation/schemas";
+import type {
+  Profile,
+  InstagramTesterRequest,
+  UserApprovalStatus,
+} from "@/types/database";
+
+export interface AdminUserRow extends Profile {
+  providers: string[];
+  isAllowlistedAdmin: boolean;
+}
+
+export interface AdminIgRequestRow extends InstagramTesterRequest {
+  user_email: string;
+  user_name: string | null;
+}
+
+export interface AdminAuditLogRow {
+  id: string;
+  admin_id: string | null;
+  admin_email: string | null;
+  action: string;
+  target_user_id: string | null;
+  target_email: string | null;
+  target_request_id: string | null;
+  details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AdminDashboardData {
+  currentAdminId: string;
+  users: AdminUserRow[];
+  igRequests: AdminIgRequestRow[];
+  auditLogs: AdminAuditLogRow[];
+  metaAppRolesUrl: string;
+}
+
+function getMetaAppRolesUrl(): string {
+  const appId =
+    process.env.META_APP_ID?.trim() ||
+    process.env.INSTAGRAM_APP_ID?.trim() ||
+    process.env.FACEBOOK_APP_ID?.trim();
+  if (
+    appId &&
+    appId !== "placeholder-meta-app-id" &&
+    appId !== "placeholder-instagram-app-id" &&
+    appId !== "placeholder-facebook-app-id" &&
+    /^\d+$/.test(appId)
+  ) {
+    return `https://developers.facebook.com/apps/${appId}/roles/roles/`;
+  }
+  return "https://developers.facebook.com/apps/";
+}
+
+async function writeAdminAuditLog(params: {
+  adminId: string;
+  action: string;
+  targetUserId?: string | null;
+  targetRequestId?: string | null;
+  details?: Record<string, unknown>;
+}) {
+  try {
+    const admin = createAdminClient();
+    await admin.from("admin_audit_logs").insert({
+      admin_id: params.adminId,
+      action: params.action,
+      target_user_id: params.targetUserId ?? null,
+      target_request_id: params.targetRequestId ?? null,
+      details: params.details ?? {},
+    });
+  } catch (err) {
+    console.error("[Admin Audit] Failed to write audit log:", err);
+  }
+}
+
+export async function getAdminDashboardDataAction(): Promise<{
+  success: boolean;
+  data?: AdminDashboardData;
+  error?: string;
+}> {
+  const auth = await requireAdminUser();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+
+  try {
+    const admin = createAdminClient();
+
+    const [profilesRes, requestsRes, logsRes, authUsersRes] = await Promise.all([
+      admin
+        .from("profiles")
+        .select(
+          "id, email, full_name, avatar_url, role, approval_status, email_confirmed_at, access_starts_at, access_expires_at, restriction_reason, approved_by, approved_at, created_at, updated_at"
+        )
+        .order("created_at", { ascending: false })
+        .limit(1000),
+      admin
+        .from("instagram_tester_requests")
+        .select(
+          "id, user_id, instagram_username, submitted_input, status, admin_note, invited_at, connected_at, reviewed_by, created_at, updated_at"
+        )
+        .order("created_at", { ascending: false })
+        .limit(500),
+      admin
+        .from("admin_audit_logs")
+        .select("id, admin_id, action, target_user_id, target_request_id, details, created_at")
+        .order("created_at", { ascending: false })
+        .limit(100),
+      admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+    ]);
+
+    if (profilesRes.error) throw profilesRes.error;
+    if (requestsRes.error) throw requestsRes.error;
+    if (logsRes.error) throw logsRes.error;
+
+    const providerMap = new Map<string, string[]>();
+    for (const authUser of authUsersRes.data?.users || []) {
+      const providers = Array.isArray(authUser.app_metadata?.providers)
+        ? (authUser.app_metadata.providers as string[])
+        : authUser.identities?.map((i) => i.provider).filter(Boolean) || [];
+      providerMap.set(authUser.id, Array.from(new Set(providers)));
+    }
+
+    const profileMap = new Map<string, Profile>();
+    const users: AdminUserRow[] = ((profilesRes.data as Profile[]) || []).map((p) => {
+      profileMap.set(p.id, p);
+      return {
+        ...p,
+        providers: providerMap.get(p.id) || [],
+        isAllowlistedAdmin: isAllowlistedAdminEmail(p.email),
+      };
+    });
+
+    const igRequests: AdminIgRequestRow[] = (
+      (requestsRes.data as InstagramTesterRequest[]) || []
+    ).map((req) => {
+      const owner = profileMap.get(req.user_id);
+      return {
+        ...req,
+        user_email: owner?.email || "Unknown user",
+        user_name: owner?.full_name || null,
+      };
+    });
+
+    const auditLogs: AdminAuditLogRow[] = ((logsRes.data as any[]) || []).map((log) => ({
+      id: log.id,
+      admin_id: log.admin_id,
+      admin_email: log.admin_id ? profileMap.get(log.admin_id)?.email || null : null,
+      action: log.action,
+      target_user_id: log.target_user_id,
+      target_email: log.target_user_id
+        ? profileMap.get(log.target_user_id)?.email || null
+        : null,
+      target_request_id: log.target_request_id,
+      details: (log.details as Record<string, unknown>) || {},
+      created_at: log.created_at,
+    }));
+
+    return {
+      success: true,
+      data: {
+        currentAdminId: auth.user.id,
+        users,
+        igRequests,
+        auditLogs,
+        metaAppRolesUrl: getMetaAppRolesUrl(),
+      },
+    };
+  } catch (err: any) {
+    console.error("[Admin] Error loading dashboard data:", err);
+    return {
+      success: false,
+      error: err?.message || "Failed to load admin console data.",
+    };
+  }
+}
+
+export async function updateUserApprovalAction(input: {
+  targetUserId: string;
+  action: "approve" | "reject" | "suspend";
+  reason?: string | null;
+}): Promise<{ success: boolean; error?: string }> {
+  const auth = await requireAdminUser();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+
+  const rl = await checkRateLimit(
+    RATE_LIMITS.DRAFT_MUTATION,
+    `admin:${auth.user.id}:user_decision`
+  );
+  if (!rl.allowed) {
+    return {
+      success: false,
+      error: `Please wait ${rl.retryAfterSeconds}s before making more changes.`,
+    };
+  }
+
+  const parsed = parseBody(adminUserDecisionSchema, input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error };
+  }
+
+  const { targetUserId, action, reason } = parsed.data;
+  if (targetUserId === auth.user.id && action !== "approve") {
+    return {
+      success: false,
+      error: "You cannot suspend or reject your own administrator account.",
+    };
+  }
+
+  const admin = createAdminClient();
+  const { data: target, error: targetErr } = await admin
+    .from("profiles")
+    .select("id, email, role, approval_status, email_confirmed_at, access_expires_at")
+    .eq("id", targetUserId)
+    .single();
+
+  if (targetErr || !target) {
+    return { success: false, error: "User profile not found." };
+  }
+
+  if (action !== "approve" && isAllowlistedAdminEmail(target.email)) {
+    return {
+      success: false,
+      error: "Allowlisted Super Admin accounts cannot be suspended or rejected.",
+    };
+  }
+
+  if (action === "approve" && !target.email_confirmed_at) {
+    return {
+      success: false,
+      error: "This user has not confirmed their email address yet.",
+    };
+  }
+
+  const statusMap: Record<"approve" | "reject" | "suspend", UserApprovalStatus> = {
+    approve: "approved",
+    reject: "rejected",
+    suspend: "suspended",
+  };
+
+  const now = new Date().toISOString();
+  const nextStatus = statusMap[action];
+  const updatePayload: Record<string, unknown> = {
+    approval_status: nextStatus,
+    restriction_reason: action === "approve" ? null : reason?.trim() || null,
+    updated_at: now,
+  };
+
+  let clearedExpiredWindow = false;
+  if (action === "approve") {
+    updatePayload.approved_by = auth.user.id;
+    updatePayload.approved_at = now;
+    if (target.access_expires_at && Date.parse(target.access_expires_at) <= Date.now()) {
+      updatePayload.access_starts_at = null;
+      updatePayload.access_expires_at = null;
+      clearedExpiredWindow = true;
+    }
+  }
+
+  const { error: updateErr } = await admin
+    .from("profiles")
+    .update(updatePayload)
+    .eq("id", targetUserId);
+
+  if (updateErr) {
+    return { success: false, error: updateErr.message };
+  }
+
+  await writeAdminAuditLog({
+    adminId: auth.user.id,
+    action: `user_${action}`,
+    targetUserId,
+    details: {
+      previous_status: target.approval_status,
+      new_status: nextStatus,
+      cleared_expired_window: clearedExpiredWindow,
+      reason: reason?.trim() || null,
+    },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/dashboard");
+  revalidatePath("/account-status");
+  return { success: true };
+}
+
+export async function updateUserAccessWindowAction(input: {
+  targetUserId: string;
+  mode: "unlimited" | "until_date" | "custom_range";
+  startsAt?: string | null;
+  expiresAt?: string | null;
+  reason?: string | null;
+}): Promise<{ success: boolean; error?: string }> {
+  const auth = await requireAdminUser();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+
+  const rl = await checkRateLimit(
+    RATE_LIMITS.DRAFT_MUTATION,
+    `admin:${auth.user.id}:access_window`
+  );
+  if (!rl.allowed) {
+    return {
+      success: false,
+      error: `Please wait ${rl.retryAfterSeconds}s before updating access windows.`,
+    };
+  }
+
+  const parsed = parseBody(adminAccessWindowSchema, input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error };
+  }
+
+  const { targetUserId, mode, startsAt, expiresAt, reason } = parsed.data;
+  if (targetUserId === auth.user.id && mode !== "unlimited") {
+    return {
+      success: false,
+      error: "You cannot place a date restriction on your own administrator account.",
+    };
+  }
+
+  const admin = createAdminClient();
+  const { data: target, error: targetErr } = await admin
+    .from("profiles")
+    .select("id, email, approval_status, email_confirmed_at")
+    .eq("id", targetUserId)
+    .single();
+
+  if (targetErr || !target) {
+    return { success: false, error: "User profile not found." };
+  }
+
+  if (!target.email_confirmed_at) {
+    return {
+      success: false,
+      error: "User must confirm their email address before granting an access window.",
+    };
+  }
+
+  if (mode !== "unlimited" && isAllowlistedAdminEmail(target.email)) {
+    return {
+      success: false,
+      error: "Allowlisted Super Admin accounts cannot be date-restricted.",
+    };
+  }
+
+  const nextStartsAt = mode === "custom_range" ? startsAt || null : null;
+  const nextExpiresAt = mode === "unlimited" ? null : expiresAt || null;
+  const now = new Date().toISOString();
+
+  const { error: updateErr } = await admin
+    .from("profiles")
+    .update({
+      approval_status: "approved",
+      approved_by: auth.user.id,
+      approved_at: now,
+      access_starts_at: nextStartsAt,
+      access_expires_at: nextExpiresAt,
+      restriction_reason: reason?.trim() || null,
+      updated_at: now,
+    })
+    .eq("id", targetUserId);
+
+  if (updateErr) {
+    return { success: false, error: updateErr.message };
+  }
+
+  await writeAdminAuditLog({
+    adminId: auth.user.id,
+    action: "user_access_window_updated",
+    targetUserId,
+    details: {
+      mode,
+      access_starts_at: nextStartsAt,
+      access_expires_at: nextExpiresAt,
+      reason: reason?.trim() || null,
+    },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/dashboard");
+  revalidatePath("/account-status");
+  return { success: true };
+}
+
+export async function updateInstagramTesterRequestAction(input: {
+  requestId: string;
+  status: "invite_sent" | "rejected";
+  note?: string | null;
+}): Promise<{ success: boolean; error?: string }> {
+  const auth = await requireAdminUser();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+
+  const rl = await checkRateLimit(
+    RATE_LIMITS.DRAFT_MUTATION,
+    `admin:${auth.user.id}:ig_req_update`
+  );
+  if (!rl.allowed) {
+    return {
+      success: false,
+      error: `Please wait ${rl.retryAfterSeconds}s before updating requests.`,
+    };
+  }
+
+  const parsed = parseBody(adminIgRequestActionSchema, input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error };
+  }
+
+  const { requestId, status, note } = parsed.data;
+  const admin = createAdminClient();
+
+  const { data: reqRow, error: reqErr } = await admin
+    .from("instagram_tester_requests")
+    .select("id, user_id, instagram_username, status")
+    .eq("id", requestId)
+    .single();
+
+  if (reqErr || !reqRow) {
+    return { success: false, error: "Instagram tester request not found." };
+  }
+
+  if (reqRow.status === "connected") {
+    return {
+      success: false,
+      error: `@${reqRow.instagram_username} is already connected.`,
+    };
+  }
+
+  const now = new Date().toISOString();
+  const { error: updateErr } = await admin
+    .from("instagram_tester_requests")
+    .update({
+      status,
+      invited_at: status === "invite_sent" ? now : null,
+      reviewed_by: auth.user.id,
+      admin_note: note?.trim() || null,
+      updated_at: now,
+    })
+    .eq("id", requestId);
+
+  if (updateErr) {
+    return { success: false, error: updateErr.message };
+  }
+
+  await writeAdminAuditLog({
+    adminId: auth.user.id,
+    action: `ig_tester_${status}`,
+    targetUserId: reqRow.user_id,
+    targetRequestId: reqRow.id,
+    details: {
+      instagram_username: reqRow.instagram_username,
+      previous_status: reqRow.status,
+      new_status: status,
+      note: note?.trim() || null,
+    },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/channels");
+  revalidatePath("/dashboard");
+  return { success: true };
+}

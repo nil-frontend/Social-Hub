@@ -1,5 +1,6 @@
 import React from "react";
-import { getCurrentUser } from "@/app/actions/auth";
+import { redirect } from "next/navigation";
+import { getUserAccessState } from "@/lib/security/access-control";
 import { AppShell } from "@/components/layout/app-shell";
 
 interface WorkspaceShellProps {
@@ -15,7 +16,11 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = async ({
   action,
   children,
 }) => {
-  const user = await getCurrentUser();
+  const { user, accessState } = await getUserAccessState();
+
+  if (user && accessState && !accessState.allowed) {
+    redirect("/account-status");
+  }
 
   const userInfo = user
     ? {
@@ -31,7 +36,13 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = async ({
     : null;
 
   return (
-    <AppShell title={title} subtitle={subtitle} action={action} user={userInfo}>
+    <AppShell
+      title={title}
+      subtitle={subtitle}
+      action={action}
+      isAdmin={Boolean(accessState?.isAdmin)}
+      user={userInfo}
+    >
       {children}
     </AppShell>
   );

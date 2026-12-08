@@ -9,11 +9,41 @@ export type PublishTaskStatus =
   | "failed"
   | "cancelled";
 
+export type UserRole = "user" | "admin";
+export type UserApprovalStatus = "pending" | "approved" | "rejected" | "suspended";
+export type InstagramTesterRequestStatus =
+  | "pending_admin"
+  | "invite_sent"
+  | "connected"
+  | "rejected";
+
 export interface Profile {
   id: string;
   email: string;
   full_name: string | null;
   avatar_url: string | null;
+  role: UserRole;
+  approval_status: UserApprovalStatus;
+  email_confirmed_at: string | null;
+  access_starts_at: string | null;
+  access_expires_at: string | null;
+  restriction_reason: string | null;
+  approved_by?: string | null;
+  approved_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InstagramTesterRequest {
+  id: string;
+  user_id: string;
+  instagram_username: string;
+  submitted_input: string;
+  status: InstagramTesterRequestStatus;
+  admin_note: string | null;
+  invited_at: string | null;
+  connected_at: string | null;
+  reviewed_by?: string | null;
   created_at: string;
   updated_at: string;
 }

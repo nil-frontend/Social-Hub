@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { assertApprovedApiUser } from "@/lib/security/access-control";
 import {
   getValidMetaToken,
   formatMetaApiError,
@@ -16,14 +17,10 @@ const META_GRAPH_VERSION = "v21.0";
 
 export async function POST(request: NextRequest) {
   try {
+    const auth = await assertApprovedApiUser();
+    if (!auth.ok) return auth.response;
+    const { user } = auth;
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
 
     const rl = await checkRateLimit(RATE_LIMITS.UPLOAD_INIT, `user:${user.id}:ig_publish`);
     if (!rl.allowed) {

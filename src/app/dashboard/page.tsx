@@ -4,8 +4,10 @@ import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { AlertBanner } from "@/components/ui/alert-banner";
+import { InstagramTesterBanner } from "@/components/dashboard/instagram-tester-banner";
 import { LocalTime } from "@/components/ui/local-time";
 import { getConnectedChannels } from "@/app/actions/channels";
+import { getMyInstagramTesterRequestsAction } from "@/app/actions/instagram-requests";
 import { getPublishStats, getPublishHistory } from "@/app/actions/tasks";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import {
@@ -27,11 +29,34 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [channels, stats, history] = await Promise.all([
+  const [channels, stats, history, igRequests] = await Promise.all([
     getConnectedChannels(),
     getPublishStats(),
     getPublishHistory(),
+    getMyInstagramTesterRequestsAction(),
   ]);
+
+  const connectedIgHandles = new Set(
+    channels
+      .filter((c) => c.platform === "instagram" && c.is_active)
+      .map((c) =>
+        (
+          (typeof c.platform_metadata?.username === "string"
+            ? c.platform_metadata.username
+            : c.account_name) || ""
+        )
+          .replace(/^@+/, "")
+          .trim()
+          .toLowerCase()
+      )
+      .filter(Boolean)
+  );
+
+  const activeIgRequests = igRequests.filter(
+    (req) =>
+      (req.status === "pending_admin" || req.status === "invite_sent") &&
+      !connectedIgHandles.has(req.instagram_username.toLowerCase())
+  );
 
   const activeChannels = channels.filter((c) => c.is_active);
   const inactiveChannels = channels.filter((c) => !c.is_active);
@@ -51,6 +76,8 @@ export default async function DashboardPage() {
       }
     >
       <div className="space-y-6">
+        <InstagramTesterBanner requests={activeIgRequests} />
+
         {inactiveChannels.length > 0 && (
           <AlertBanner
             variant="warning"

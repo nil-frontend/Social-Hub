@@ -7,11 +7,13 @@ import {
   exchangeCodeForUserToken,
   exchangeForLongLivedUserToken,
   fetchFacebookPagesAndInstagram,
+  syncConnectedInstagramTesterRequests,
 } from "@/lib/meta/oauth";
 import { encryptToken } from "@/lib/crypto";
 import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
 import { clearOAuthStateCookie, verifyOAuthStateCookie } from "@/lib/security/oauth-state";
 import { checkRateLimit, getClientIpFromHeaders, RATE_LIMITS } from "@/lib/rate-limit";
+import { requireApprovedUser } from "@/lib/security/access-control";
 
 const STATE_COOKIE = "meta_oauth_state";
 
@@ -50,15 +52,12 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      channelsUrl.searchParams.set("error", "unauthenticated");
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
+      channelsUrl.searchParams.set("error", auth.status === 401 ? "unauthenticated" : "account_restricted");
       return redirectWithClear(channelsUrl);
     }
+    const { user } = auth;
 
     if (!verifyOAuthStateCookie(request, STATE_COOKIE, state, user.id)) {
       console.error("Meta OAuth CSRF state mismatch.");
@@ -146,6 +145,14 @@ export async function GET(request: NextRequest) {
         console.error("Error upserting Instagram account:", upsertErr);
         throw upsertErr;
       }
+    }
+
+    if (instagramAccounts.length > 0) {
+      await syncConnectedInstagramTesterRequests(
+        admin,
+        user.id,
+        instagramAccounts.map((ig) => ig.username)
+      );
     }
 
     channelsUrl.searchParams.set("status", "meta_connected");

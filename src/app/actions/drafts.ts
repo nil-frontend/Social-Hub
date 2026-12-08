@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { parseBody, uuidSchema } from "@/lib/validation/schemas";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { requireApprovedUser } from "@/lib/security/access-control";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import type { VideoDraft } from "@/types/database";
 
@@ -35,14 +36,12 @@ export async function saveVideoDraft(
   draft: Partial<VideoDraft> & { title: string }
 ): Promise<{ draftId: string | null; error: string | null }> {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return { draftId: null, error: "Unauthorized" };
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
+      return { draftId: null, error: auth.error };
     }
+    const { user } = auth;
+    const supabase = await createClient();
 
     const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:draft`);
     if (!rl.allowed) {
@@ -107,12 +106,10 @@ export async function saveVideoDraft(
  */
 export async function getVideoDrafts(): Promise<VideoDraft[]> {
   try {
+    const auth = await requireApprovedUser();
+    if (!auth.ok) return [];
+    const { user } = auth;
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) return [];
 
     const { data, error } = await supabase
       .from("video_drafts")
@@ -136,12 +133,10 @@ export async function deleteVideoDraft(draftId: string): Promise<boolean> {
     const parsedId = uuidSchema.safeParse(draftId);
     if (!parsedId.success) return false;
 
+    const auth = await requireApprovedUser();
+    if (!auth.ok) return false;
+    const { user } = auth;
     const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) return false;
 
     const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:draft_del`);
     if (!rl.allowed) return false;

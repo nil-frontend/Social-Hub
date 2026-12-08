@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/app/actions/auth";
+import { requireApprovedUser } from "@/lib/security/access-control";
 import { cancelScheduledDropAction } from "@/app/actions/calendar";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -52,10 +52,11 @@ export async function saveBatchVideoDrafts(items: BatchDraftItem[]): Promise<{
   error?: string;
 }> {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return { success: false, count: 0, draftIds: [], error: "Unauthorized. Please sign in." };
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
+      return { success: false, count: 0, draftIds: [], error: auth.error };
     }
+    const { user } = auth;
 
     const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:batch`);
     if (!rl.allowed) {
@@ -128,10 +129,11 @@ export async function cancelBatchDraftsAction(draftIds: string[]): Promise<{
   error?: string;
 }> {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return { success: false, deletedCount: 0, error: "Unauthorized. Please sign in." };
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
+      return { success: false, deletedCount: 0, error: auth.error };
     }
+    const { user } = auth;
 
     const uniqueIds = Array.from(new Set((draftIds || []).filter(Boolean)));
     const parsed = parseBody(cancelBatchIdsSchema, uniqueIds);

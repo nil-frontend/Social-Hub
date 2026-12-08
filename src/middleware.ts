@@ -6,6 +6,11 @@ import {
   isStaleAuthSessionError,
   isSupabaseAuthTokenCookie,
 } from "@/lib/supabase/auth-cookies";
+import {
+  evaluateProfileAccess,
+  PROFILE_ACCESS_SELECT,
+  type ProfileAccessRow,
+} from "@/lib/security/access-policy";
 
 function redirectWithCookies(targetUrl: URL, sourceResponse: NextResponse): NextResponse {
   const redirectResponse = NextResponse.redirect(targetUrl);
@@ -70,11 +75,14 @@ export async function middleware(request: NextRequest) {
     "/analytics",
     "/history",
     "/settings",
+    "/admin",
   ];
   const pathname = request.nextUrl.pathname;
   const isProtectedPath = protectedPrefixes.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
   );
+  const isAdminPath = pathname === "/admin" || pathname.startsWith("/admin/");
+  const isStatusPath = pathname === "/account-status";
   const isLoginPath = pathname === "/login";
   const isApiOrAuthCallback =
     pathname.startsWith("/api/") || pathname.startsWith("/auth/");
@@ -82,7 +90,10 @@ export async function middleware(request: NextRequest) {
 
   // Fast-path: Skip Supabase auth checks for API/auth callbacks and public routes
   // that carry no Supabase session cookies.
-  if (isApiOrAuthCallback || (!isProtectedPath && !isLoginPath && !hasAuthCookies)) {
+  if (
+    isApiOrAuthCallback ||
+    (!isProtectedPath && !isStatusPath && !isLoginPath && !hasAuthCookies)
+  ) {
     return response;
   }
 
@@ -91,12 +102,12 @@ export async function middleware(request: NextRequest) {
 
   const trustedOrigin = resolveTrustedRequestOrigin(request.headers, request.nextUrl.origin);
 
-  // Fail-closed on protected routes when Supabase configuration is absent
+  // Fail-closed on protected or account-status routes when Supabase configuration is absent
   if (!supabaseUrl || !supabaseKey) {
     console.error(
       "Middleware error: NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_ANON_KEY is not defined."
     );
-    if (isProtectedPath) {
+    if (isProtectedPath || isStatusPath) {
       const loginUrl = new URL("/login", trustedOrigin);
       loginUrl.searchParams.set("redirectTo", pathname);
       return NextResponse.redirect(loginUrl);
@@ -147,23 +158,52 @@ export async function middleware(request: NextRequest) {
       response = applyClearedAuthCookies(request, response);
     }
 
-    // Redirect unauthenticated requests away from protected routes to /login
-    if (isProtectedPath && !user) {
+    // Redirect unauthenticated requests away from protected/status routes to /login
+    if ((isProtectedPath || isStatusPath) && !user) {
       const loginUrl = new URL("/login", trustedOrigin);
       loginUrl.searchParams.set("redirectTo", pathname);
       return redirectWithCookies(loginUrl, response);
     }
 
-    // Redirect authenticated requests away from /login to /dashboard
-    if (isLoginPath && user) {
-      return redirectWithCookies(new URL("/dashboard", trustedOrigin), response);
+    if (user && (isProtectedPath || isStatusPath || isLoginPath)) {
+      const { data: profileRow, error: profileErr } = await supabase
+        .from("profiles")
+        .select(PROFILE_ACCESS_SELECT)
+        .eq("id", user.id)
+        .maybeSingle();
+
+      if (profileErr) {
+        console.error("Middleware profile access check failed:", profileErr);
+        if (isProtectedPath) {
+          return redirectWithCookies(new URL("/account-status", trustedOrigin), response);
+        }
+      } else {
+        const accessState = evaluateProfileAccess({
+          userEmail: user.email,
+          userEmailConfirmedAt: user.email_confirmed_at,
+          profile: (profileRow as ProfileAccessRow | null) ?? null,
+        });
+
+        if (!accessState.allowed) {
+          if (isProtectedPath || isLoginPath) {
+            return redirectWithCookies(new URL("/account-status", trustedOrigin), response);
+          }
+        } else {
+          if (isStatusPath || isLoginPath) {
+            return redirectWithCookies(new URL("/dashboard", trustedOrigin), response);
+          }
+          if (isAdminPath && !accessState.isAdmin) {
+            return redirectWithCookies(new URL("/dashboard", trustedOrigin), response);
+          }
+        }
+      }
     }
   } catch (err) {
     console.error("Middleware Supabase execution error:", err);
     if (isStaleAuthSessionError(err)) {
       response = applyClearedAuthCookies(request, response);
     }
-    if (isProtectedPath) {
+    if (isProtectedPath || isStatusPath) {
       const loginUrl = new URL("/login", trustedOrigin);
       loginUrl.searchParams.set("redirectTo", pathname);
       return redirectWithCookies(loginUrl, response);

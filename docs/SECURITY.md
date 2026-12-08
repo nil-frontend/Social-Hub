@@ -5,8 +5,8 @@ This document details all trust boundaries, cryptographic controls, SSRF/XSS mit
 ---
 
 ## 1. Trust Boundaries & Access Control
-- **Fail-Closed Edge Middleware ([middleware.ts](../src/middleware.ts)):** Protects `/dashboard`, `/channels`, `/upload`, `/calendar`, `/analytics`, `/history`, and `/settings` using segment-boundary path matching (`pathname === prefix || pathname.startsWith(prefix + "/")`). Fails closed to `/login` if Supabase env vars are missing or `auth.getUser()` throws, and constructs redirects using `resolveTrustedRequestOrigin` ([origin.ts](../src/lib/security/origin.ts)).
-- **Every API Route & Server Action Authenticated:** Every mutating/private Server Action and Route Handler verifies `supabase.auth.getUser()`, while background workers under `/api/workers/*` authenticate strictly via constant-time `crypto.timingSafeEqual` checks against `CRON_SECRET` ([cron-auth.ts](../src/lib/workers/cron-auth.ts)).
+- **Fail-Closed Edge Middleware ([middleware.ts](../src/middleware.ts)):** Protects `/dashboard`, `/channels`, `/upload`, `/calendar`, `/analytics`, `/history`, `/settings`, `/admin`, and `/account-status` using segment-boundary path matching (`pathname === prefix || pathname.startsWith(prefix + "/")`). Fails closed to `/login` if Supabase env vars are missing or `auth.getUser()` throws, bounces unverified/pending/suspended/expired accounts to `/account-status`, blocks non-admins from `/admin`, and constructs redirects using `resolveTrustedRequestOrigin` ([origin.ts](../src/lib/security/origin.ts)) while preserving cleared stale auth cookies ([auth-cookies.ts](../src/lib/supabase/auth-cookies.ts)).
+- **Every API Route & Server Action Authenticated + Approval/Date Gated:** Every user-facing Route Handler (`assertApprovedApiUser()`) and Server Action (`requireApprovedUser()` / `requireAdminUser()` via [access-control.ts](../src/lib/security/access-control.ts)) enforces verified email, `approval_status = 'approved'`, and `[access_starts_at, access_expires_at]` UTC date bounds, while background workers under `/api/workers/*` authenticate strictly via constant-time `crypto.timingSafeEqual` checks against `CRON_SECRET` ([cron-auth.ts](../src/lib/workers/cron-auth.ts)) and skip suspended/expired users in SQL (`is_user_access_allowed()`).
 - **Origin & Open Redirect Hardening ([origin.ts](../src/lib/security/origin.ts)):**
   - `sanitizeInternalRedirectPath()` rejects `//`, `/\`, `\`, control characters, and external origins.
   - `resolveTrustedRequestOrigin()` enforces `NEXT_PUBLIC_APP_URL` in production and ignores `X-Forwarded-Host` loopback spoofing (`localhost`, `127.0.0.1`, `[::1]`) in production.
@@ -15,7 +15,8 @@ This document details all trust boundaries, cryptographic controls, SSRF/XSS mit
 
 ## 2. Database Security, RLS & Secret Isolation
 - **Row Level Security + Table/Column Grants:** Enforced in [full_production_schema.sql](./database/full_production_schema.sql).
-- `anon` and `authenticated` roles have **zero direct access** (`REVOKE ALL`) to `gemini_api_key_encrypted`, `encrypted_access_token`, `encrypted_refresh_token`, and `rate_limit_buckets`.
+- `anon` and `authenticated` roles have **zero direct access** (`REVOKE ALL`) to `gemini_api_key_encrypted`, `encrypted_access_token`, `encrypted_refresh_token`, `rate_limit_buckets`, `admin_audit_logs`, and admin/approval/date-window columns (`role`, `approval_status`, `email_confirmed_at`, `access_starts_at`, `access_expires_at`, `restriction_reason`, `approved_by`, `approved_at`) for `UPDATE` operations.
+- Workspace RLS policies (`social_accounts`, `video_drafts`, `publish_tasks`, `instagram_tester_requests`, and `scheduled-videos` storage objects) call `SECURITY INVOKER` `public.current_user_access_allowed()` so direct Supabase REST queries fail closed whenever an account is unverified, pending, suspended, rejected, or outside its active date window.
 - Server-only helpers ([user-api-key.ts](../src/lib/ai/user-api-key.ts), [meta/token-manager.ts](../src/lib/meta/token-manager.ts), [youtube/token-manager.ts](../src/lib/youtube/token-manager.ts), [settings.ts](../src/app/actions/settings.ts), and OAuth callbacks) access encrypted columns exclusively via `createAdminClient()` after validating `user.id` and filtering `.eq("user_id", user.id)` + expected platform.
 - Trigger `trg_publish_tasks_tenant_integrity` verifies FK tenant ownership, user-prefixed `storage_path`, HTTPS `hosted_video_url`, and `http(s)` `platform_video_url` directly inside Postgres.
 
@@ -73,5 +74,5 @@ Client IP extraction prioritizes platform-verified headers (`x-vercel-forwarded-
 
 ## 7. Production Security Checklist (Manual Dashboard Steps)
 1. Enable **Leaked Password Protection** in **Supabase Dashboard → Authentication → Settings**.
-2. Set `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, and `NEXT_PUBLIC_APP_URL` in Vercel Production Environment Variables.
+2. Set `TOKEN_ENCRYPTION_KEY`, `CRON_SECRET`, `ADMIN_EMAILS`, and `NEXT_PUBLIC_APP_URL` in Vercel Production Environment Variables.
 3. Add matching `cron_secret` and `app_base_url` secrets in **Supabase Vault** for `pg_cron` workers.

@@ -4,21 +4,22 @@ import { getInstagramAuthUrl } from "@/lib/meta/oauth";
 import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
 import { attachOAuthStateCookie, generateOAuthState } from "@/lib/security/oauth-state";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { requireApprovedUser } from "@/lib/security/access-control";
 
 export async function GET(request: NextRequest) {
   const origin = resolveTrustedRequestOrigin(request.headers, request.nextUrl.origin);
 
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
+      if (auth.status === 403) {
+        return NextResponse.redirect(new URL("/account-status", origin));
+      }
       const loginUrl = new URL("/login", origin);
       loginUrl.searchParams.set("redirectTo", "/channels");
       return NextResponse.redirect(loginUrl);
     }
+    const { user } = auth;
 
     const rl = await checkRateLimit(RATE_LIMITS.OAUTH_CONNECT, `user:${user.id}:instagram`);
     if (!rl.allowed) {

@@ -1,7 +1,7 @@
 import https from "https";
 import type { IncomingHttpHeaders } from "http";
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { assertApprovedApiUser } from "@/lib/security/access-control";
 import { parseBody, validateHostedUrlSchema } from "@/lib/validation/schemas";
 import { normalizeHostedVideoUrl } from "@/lib/storage/hosted-url";
 import {
@@ -121,14 +121,9 @@ async function fetchPublicVideoStreamWithRedirectGuard(
 
 export async function POST(request: NextRequest) {
   try {
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await assertApprovedApiUser();
+    if (!auth.ok) return auth.response;
+    const { user } = auth;
 
     const rl = await checkRateLimit(RATE_LIMITS.URL_VALIDATE, `user:${user.id}`);
     if (!rl.allowed) {

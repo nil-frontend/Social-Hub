@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/app/actions/auth";
+import { requireApprovedUser } from "@/lib/security/access-control";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { parseBody, uuidSchema } from "@/lib/validation/schemas";
@@ -44,10 +44,11 @@ export async function createPublishTasks(params: {
   channelIds: string[];
 }): Promise<{ tasks: { id: string; social_account_id: string }[]; error: string | null }> {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return { tasks: [], error: "Unauthorized" };
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
+      return { tasks: [], error: auth.error };
     }
+    const { user } = auth;
 
     const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:tasks`);
     if (!rl.allowed) {
@@ -135,8 +136,9 @@ export async function updatePublishTask(
   }
 ) {
   try {
-    const user = await getCurrentUser();
-    if (!user) return;
+    const auth = await requireApprovedUser();
+    if (!auth.ok) return;
+    const { user } = auth;
 
     const parsedId = uuidSchema.safeParse(taskId);
     if (!parsedId.success) return;
@@ -232,8 +234,9 @@ async function cleanupStaleUploadTasks(supabase: any, userId: string) {
  */
 export async function getPublishHistory(): Promise<PublishTaskWithDetails[]> {
   try {
-    const user = await getCurrentUser();
-    if (!user) return [];
+    const auth = await requireApprovedUser();
+    if (!auth.ok) return [];
+    const { user } = auth;
 
     const supabase = await createClient();
     await cleanupStaleUploadTasks(supabase, user.id);
@@ -291,8 +294,9 @@ export async function getPublishStats(): Promise<{
   totalScheduled: number;
 }> {
   try {
-    const user = await getCurrentUser();
-    if (!user) return { totalPublished: 0, totalScheduled: 0 };
+    const auth = await requireApprovedUser();
+    if (!auth.ok) return { totalPublished: 0, totalScheduled: 0 };
+    const { user } = auth;
 
     const supabase = await createClient();
 
@@ -326,10 +330,11 @@ export async function retryScheduledTaskAction(
   taskId: string
 ): Promise<{ success: boolean; error?: string }> {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return { success: false, error: "Unauthorized" };
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
+      return { success: false, error: auth.error };
     }
+    const { user } = auth;
 
     const parsedId = uuidSchema.safeParse(taskId);
     if (!parsedId.success) {

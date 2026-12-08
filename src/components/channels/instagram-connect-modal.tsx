@@ -1,8 +1,19 @@
 "use client";
 
 import React, { useState } from "react";
-import { AlertTriangle, Instagram, Info, X, ArrowRight } from "lucide-react";
+import {
+  AlertTriangle,
+  Instagram,
+  Info,
+  X,
+  ArrowRight,
+  ExternalLink,
+  CheckCircle2,
+  Clock,
+} from "lucide-react";
+import Link from "next/link";
 import { AppleButton } from "@/components/ui/apple/button";
+import { AppleBadge } from "@/components/ui/apple/badge";
 
 interface InstagramPreConnectModalProps {
   isOpen: boolean;
@@ -92,11 +103,16 @@ export const InstagramPreConnectModal: React.FC<InstagramPreConnectModalProps> =
             </ol>
           </div>
 
-          <div className="p-3 rounded-[6px] bg-neutral-50 border border-neutral-200 text-xs text-neutral-600 flex items-center gap-2">
-            <Info className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
-            <span>
-              <strong>Note:</strong> This is 100% free and takes less than 1 minute.
-            </span>
+          <div className="p-3 rounded-[6px] bg-neutral-50 border border-neutral-200 space-y-1.5 text-xs text-neutral-600">
+            <div className="flex items-start gap-2">
+              <Info className="w-3.5 h-3.5 text-neutral-500 shrink-0 mt-0.5" />
+              <span>
+                <strong>Tester Invite Required First:</strong> Submit your Instagram handle on Channels, wait for status{" "}
+                <strong>Invite Sent</strong>, then accept under{" "}
+                <strong>Settings &amp; privacy &rarr; Website permissions &rarr; Apps and websites &rarr; Tester Invites</strong>{" "}
+                before clicking Continue below.
+              </span>
+            </div>
           </div>
         </div>
 
@@ -108,6 +124,161 @@ export const InstagramPreConnectModal: React.FC<InstagramPreConnectModalProps> =
           <AppleButton type="button" variant="primary" size="sm" onClick={onProceed}>
             <span>Continue to Instagram Login</span>
             <ArrowRight className="w-3.5 h-3.5" />
+          </AppleButton>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export interface InstagramTesterGuideModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  username?: string | null;
+  status?: "pending_admin" | "invite_sent" | null;
+  showGoToChannels?: boolean;
+}
+
+/**
+ * Reusable modal showing creators how to accept their Instagram Tester invite
+ * inside the Instagram app / browser before completing OAuth connection.
+ */
+export const InstagramTesterGuideModal: React.FC<InstagramTesterGuideModalProps> = ({
+  isOpen,
+  onClose,
+  username,
+  status,
+  showGoToChannels = false,
+}) => {
+  if (!isOpen) return null;
+
+  const displayHandle = username ? `@${username.replace(/^@+/, "")}` : "your Instagram account";
+
+  return (
+    <div
+      className="fixed inset-0 z-[115] flex items-center justify-center p-4 bg-neutral-950/45"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-lg bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        onClick={(e) => e.stopPropagation()}
+      >
+        {/* Header */}
+        <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-[6px] bg-fuchsia-50 border border-fuchsia-200 text-fuchsia-600 flex items-center justify-center shrink-0">
+              <Instagram className="w-4 h-4" strokeWidth={1.65} />
+            </div>
+            <div>
+              <h3 className="text-[14.5px] font-semibold text-neutral-900">
+                How to Accept Instagram Tester Request
+              </h3>
+              <p className="text-[11.5px] text-neutral-500">
+                Required once per Instagram account ({displayHandle})
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-7 h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-200/60 transition-colors cursor-pointer"
+            aria-label="Close modal"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Body */}
+        <div className="p-5 space-y-3.5 text-[12.5px] text-neutral-700 max-h-[75vh] overflow-y-auto">
+          {status === "invite_sent" ? (
+            <div className="p-3.5 rounded-[6px] bg-emerald-50 border border-emerald-200 text-emerald-950 flex items-start gap-2.5">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" strokeWidth={1.65} />
+              <div className="space-y-0.5 leading-relaxed">
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold">Tester Invite Sent for {displayHandle}</span>
+                  <AppleBadge variant="success" size="sm">Ready to Accept</AppleBadge>
+                </div>
+                <p className="text-xs text-emerald-900">
+                  Our team has added your handle in Meta Dashboard. Accept the invite in Instagram below, then click <strong>Add Instagram</strong> in Channels.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="p-3.5 rounded-[6px] bg-amber-50 border border-amber-200 text-amber-950 flex items-start gap-2.5">
+              <Clock className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" strokeWidth={1.65} />
+              <div className="space-y-0.5 leading-relaxed">
+                <p className="font-semibold">
+                  Tester Invite Request Queued for {displayHandle}
+                </p>
+                <p className="text-xs text-amber-900">
+                  Our team manually verifies your handle and sends the Instagram Tester invite within a <strong>few hours</strong>. Once your Dashboard updates to <strong>Invite Sent</strong>, follow the steps below.
+                </p>
+              </div>
+            </div>
+          )}
+
+          <div className="p-4 rounded-[6px] bg-neutral-50 border border-neutral-200 space-y-2">
+            <h4 className="text-[13px] font-semibold text-neutral-900">
+              Step 1: Ensure Your Instagram Is a Professional Account
+            </h4>
+            <p className="text-xs text-neutral-600 leading-relaxed">
+              In the Instagram mobile app: <strong>Profile &rarr; Menu (&equiv;) &rarr; Settings and privacy &rarr; Account type and tools &rarr; Switch to professional account</strong> (free Creator or Business).
+            </p>
+          </div>
+
+          <div className="p-4 rounded-[6px] bg-neutral-50 border border-neutral-200 space-y-2">
+            <h4 className="text-[13px] font-semibold text-neutral-900">
+              Step 2: Accept the Tester Invite in Instagram
+            </h4>
+            <ol className="list-decimal list-inside space-y-1.5 text-xs text-neutral-700 leading-relaxed">
+              <li>
+                Open the <strong>Instagram app</strong> on your phone and tap your <strong>Profile</strong>.
+              </li>
+              <li>
+                Tap the top-right <strong>Menu (&equiv;)</strong> &rarr; <strong>Settings and privacy</strong>.
+              </li>
+              <li>
+                Tap <strong>Website permissions</strong> (under <em>Your app and media</em>) &rarr; <strong>Apps and websites</strong>.
+              </li>
+              <li>
+                Switch to the <strong>Tester Invites</strong> tab and tap <strong>Accept</strong> next to <strong>Social-Hub</strong>.
+              </li>
+            </ol>
+            <div className="pt-1.5">
+              <a
+                href="https://www.instagram.com/accounts/manage_access/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-neutral-900 underline hover:text-neutral-700"
+              >
+                <span>Or open Instagram Apps &amp; Websites in browser</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          </div>
+
+          <div className="p-3 rounded-[6px] bg-neutral-50 border border-neutral-200 text-xs text-neutral-600 flex items-start gap-2">
+            <Info className="w-3.5 h-3.5 text-neutral-500 shrink-0 mt-0.5" />
+            <span>
+              <strong>Step 3:</strong> After tapping Accept, come back to <strong>Channels</strong> and click <strong>Add Instagram</strong> to connect your account. This reminder disappears automatically once connected.
+            </span>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="px-5 py-3.5 border-t border-neutral-200 bg-neutral-50 flex items-center justify-end gap-2">
+          {showGoToChannels && (
+            <Link href="/channels" onClick={onClose}>
+              <AppleButton type="button" variant="secondary" size="sm">
+                <span>Open Channels</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </AppleButton>
+            </Link>
+          )}
+          <AppleButton type="button" variant="primary" size="sm" onClick={onClose}>
+            Got It
           </AppleButton>
         </div>
       </div>

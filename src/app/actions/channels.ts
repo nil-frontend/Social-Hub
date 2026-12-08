@@ -1,7 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { getCurrentUser } from "@/app/actions/auth";
+import { requireApprovedUser } from "@/lib/security/access-control";
 import { revalidatePath } from "next/cache";
 import { uuidSchema } from "@/lib/validation/schemas";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
@@ -15,8 +15,9 @@ const PUBLIC_CHANNEL_COLUMNS =
  * (excludes encrypted token columns revoked from client roles).
  */
 export async function getConnectedChannels(): Promise<SocialAccount[]> {
-  const user = await getCurrentUser();
-  if (!user) return [];
+  const auth = await requireApprovedUser();
+  if (!auth.ok) return [];
+  const { user } = auth;
 
   const supabase = await createClient();
 
@@ -38,10 +39,11 @@ export async function getConnectedChannels(): Promise<SocialAccount[]> {
  * Disconnects (deletes) a connected channel owned by the authenticated user.
  */
 export async function disconnectChannel(channelId: string) {
-  const user = await getCurrentUser();
-  if (!user) {
-    throw new Error("Unauthorized");
+  const auth = await requireApprovedUser();
+  if (!auth.ok) {
+    throw new Error(auth.error);
   }
+  const { user } = auth;
 
   const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:ch_del`);
   if (!rl.allowed) {
@@ -75,10 +77,11 @@ export async function disconnectChannel(channelId: string) {
  * Toggles a channel's active state for the authenticated user.
  */
 export async function toggleChannelActive(channelId: string, isActive: boolean) {
-  const user = await getCurrentUser();
-  if (!user) {
-    throw new Error("Unauthorized");
+  const auth = await requireApprovedUser();
+  if (!auth.ok) {
+    throw new Error(auth.error);
   }
+  const { user } = auth;
 
   const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:ch_toggle`);
   if (!rl.allowed) {
