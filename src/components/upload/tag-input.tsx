@@ -1,7 +1,11 @@
 "use client";
 
-import React, { useState, KeyboardEvent } from "react";
+import React, { useState, KeyboardEvent, ClipboardEvent, ChangeEvent } from "react";
 import { AppleBadge } from "@/components/ui/apple/badge";
+import {
+  DEFAULT_MAX_SINGLE_TAG_CHARS,
+  mergeTagsFromRawInput,
+} from "@/lib/utils/tags";
 import { X, Tag as TagIcon } from "lucide-react";
 
 interface TagInputProps {
@@ -18,40 +22,88 @@ export const TagInput: React.FC<TagInputProps> = ({
   disabled = false,
 }) => {
   const [inputValue, setInputValue] = useState("");
+  const [limitNotice, setLimitNotice] = useState<string | null>(null);
   const totalCharsUsed = tags.join(",").length;
 
-  const addTag = (rawTag: string) => {
-    const trimmed = rawTag.trim().toLowerCase().replace(/^#/, "");
-    if (!trimmed) return;
+  const commitRawTags = (rawText: string, clearInput = true) => {
+    const result = mergeTagsFromRawInput({
+      existingTags: tags,
+      rawInput: rawText,
+      maxTotalChars,
+    });
 
-    // Check duplicate
-    if (tags.includes(trimmed)) {
+    if (result.addedCount > 0) {
+      onChange(result.nextTags);
+    }
+
+    const totalSkipped =
+      result.skippedOverCharLimit + result.skippedTooLong + result.skippedOverMaxCount;
+    if (totalSkipped > 0) {
+      const reasons: string[] = [];
+      if (result.skippedOverCharLimit > 0) {
+        reasons.push(`${maxTotalChars}-char total limit`);
+      }
+      if (result.skippedTooLong > 0) {
+        reasons.push(`${DEFAULT_MAX_SINGLE_TAG_CHARS}-char single-tag limit`);
+      }
+      if (result.skippedOverMaxCount > 0) {
+        reasons.push("50-tag limit");
+      }
+      setLimitNotice(
+        `Skipped ${totalSkipped} tag${totalSkipped === 1 ? "" : "s"} (${reasons.join(", ")}).`
+      );
+    } else {
+      setLimitNotice(null);
+    }
+
+    if (clearInput) {
       setInputValue("");
+    }
+  };
+
+  const handleInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const val = e.target.value;
+
+    // Handle typing or pasting separators (including mobile virtual keyboards)
+    if (/[,;\r\n]/.test(val)) {
+      const lastSepIdx = Math.max(
+        val.lastIndexOf(","),
+        val.lastIndexOf(";"),
+        val.lastIndexOf("\n"),
+        val.lastIndexOf("\r")
+      );
+      const completedPart = val.slice(0, lastSepIdx + 1);
+      const trailingPart = val.slice(lastSepIdx + 1);
+      commitRawTags(completedPart, false);
+      setInputValue(trailingPart);
       return;
     }
 
-    // Check total characters constraint (YouTube 500-char limit)
-    const newTags = [...tags, trimmed];
-    const newTotal = newTags.join(",").length;
-    if (newTotal > maxTotalChars) {
-      return;
-    }
+    if (limitNotice) setLimitNotice(null);
+    setInputValue(val);
+  };
 
-    onChange(newTags);
-    setInputValue("");
+  const handlePaste = (e: ClipboardEvent<HTMLInputElement>) => {
+    const pasted = e.clipboardData?.getData("text") || "";
+    if (/[,;\r\n]/.test(pasted)) {
+      e.preventDefault();
+      const combined = inputValue.trim() ? `${inputValue},${pasted}` : pasted;
+      commitRawTags(combined, true);
+    }
   };
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" || e.key === ",") {
       e.preventDefault();
-      addTag(inputValue);
+      commitRawTags(inputValue, true);
     } else if (e.key === "Backspace" && !inputValue && tags.length > 0) {
-      // Remove last tag on backspace when input is empty
+      setLimitNotice(null);
       onChange(tags.slice(0, -1));
     }
   };
 
   const removeTag = (indexToRemove: number) => {
+    setLimitNotice(null);
     onChange(tags.filter((_, i) => i !== indexToRemove));
   };
 
@@ -63,8 +115,10 @@ export const TagInput: React.FC<TagInputProps> = ({
           <span>Tags & Keywords</span>
         </label>
         <span
-          className={`text-[11px] ${
-            totalCharsUsed > 450 ? "text-amber-600 font-medium" : "text-apple-ink-muted"
+          className={`text-[11px] tabular-nums ${
+            totalCharsUsed > maxTotalChars * 0.9
+              ? "text-amber-600 font-medium"
+              : "text-apple-ink-muted"
           }`}
         >
           {totalCharsUsed}/{maxTotalChars} characters
@@ -81,14 +135,15 @@ export const TagInput: React.FC<TagInputProps> = ({
             key={`${tag}-${index}`}
             variant="neutral"
             size="sm"
-            className="pl-2 pr-1.5 py-1 text-[12px] bg-apple-parchment font-normal flex items-center gap-1"
+            className="pl-2 pr-1.5 py-1 text-[12px] bg-apple-parchment font-normal flex items-center gap-1 max-w-full"
           >
-            <span>{tag}</span>
+            <span className="break-words">{tag}</span>
             <button
               type="button"
               onClick={() => removeTag(index)}
-              className="text-apple-ink-muted hover:text-rose-600 rounded-full p-1 sm:p-0.5 transition-colors cursor-pointer"
+              className="text-apple-ink-muted hover:text-rose-600 rounded-full p-1 sm:p-0.5 transition-colors cursor-pointer shrink-0"
               title="Remove tag"
+              aria-label={`Remove ${tag}`}
             >
               <X className="w-3 h-3" />
             </button>
@@ -98,17 +153,26 @@ export const TagInput: React.FC<TagInputProps> = ({
         <input
           type="text"
           value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
+          onChange={handleInputChange}
+          onPaste={handlePaste}
           onKeyDown={handleKeyDown}
-          onBlur={() => inputValue && addTag(inputValue)}
-          placeholder={tags.length === 0 ? "Type keyword and press Enter or comma..." : ""}
+          onBlur={() => inputValue.trim() && commitRawTags(inputValue, true)}
+          placeholder={
+            tags.length === 0
+              ? "Type or paste comma-separated tags from YouTube..."
+              : ""
+          }
           disabled={disabled || totalCharsUsed >= maxTotalChars}
           className="flex-1 min-w-[140px] bg-transparent text-[14px] text-apple-ink placeholder:text-apple-ink-muted outline-none px-2 py-1"
         />
       </div>
 
+      {limitNotice && (
+        <p className="text-[11px] text-amber-700 font-medium">{limitNotice}</p>
+      )}
+
       <p className="text-[11px] text-apple-ink-muted">
-        Press <kbd className="px-1 py-0.5 bg-apple-pearl rounded border border-apple-hairline text-[10px]">Enter</kbd> or <kbd className="px-1 py-0.5 bg-apple-pearl rounded border border-apple-hairline text-[10px]">,</kbd> to add tag.
+        Press <kbd className="px-1 py-0.5 bg-apple-pearl rounded border border-apple-hairline text-[10px]">Enter</kbd> or <kbd className="px-1 py-0.5 bg-apple-pearl rounded border border-apple-hairline text-[10px]">,</kbd> to add, or paste comma-separated tags from YouTube Studio.
       </p>
     </div>
   );
