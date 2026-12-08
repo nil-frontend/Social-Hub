@@ -32,11 +32,19 @@ export const UserNavDropdown: React.FC<UserNavDropdownProps> = ({
   const [copied, setCopied] = useState(false);
   const [avatarError, setAvatarError] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerImgRef = useRef<HTMLImageElement | null>(null);
   const safeAvatarUrl = sanitizeSafeHttpsUrl(avatarUrl);
 
   useEffect(() => {
     setAvatarError(false);
   }, [safeAvatarUrl]);
+
+  useEffect(() => {
+    const img = triggerImgRef.current;
+    if (safeAvatarUrl && !avatarError && img && img.complete && img.naturalWidth === 0) {
+      setAvatarError(true);
+    }
+  }, [safeAvatarUrl, avatarError]);
 
   // Close dropdown when clicking outside
   useEffect(() => {
@@ -78,6 +86,7 @@ export const UserNavDropdown: React.FC<UserNavDropdownProps> = ({
       >
         {safeAvatarUrl && !avatarError ? (
           <img
+            ref={triggerImgRef}
             src={safeAvatarUrl}
             alt={displayName}
             referrerPolicy="no-referrer"

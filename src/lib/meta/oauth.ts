@@ -841,7 +841,12 @@ export async function fetchFreshMetaAvatarUrl(
     signal: AbortSignal.timeout(10_000),
   });
   const igDirectJson = await igDirectRes.json().catch(() => null);
-  if (igDirectRes.ok && typeof igDirectJson?.profile_picture_url === "string" && igDirectJson.profile_picture_url) {
+  if (
+    igDirectRes.ok &&
+    typeof igDirectJson?.profile_picture_url === "string" &&
+    igDirectJson.profile_picture_url &&
+    (!igDirectJson.id || String(igDirectJson.id) === cleanId)
+  ) {
     return { avatarUrl: igDirectJson.profile_picture_url };
   }
 

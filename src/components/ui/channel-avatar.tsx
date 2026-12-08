@@ -85,6 +85,15 @@ export function ChannelAvatar({
   const [activeSrc, setActiveSrc] = useState<string | null>(sanitizedPropSrc);
   const [hasError, setHasError] = useState(false);
   const attemptedRefreshRef = useRef(false);
+  const mountedRef = useRef(true);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     setActiveSrc(sanitizedPropSrc);
@@ -102,13 +111,25 @@ export function ChannelAvatar({
     ) {
       attemptedRefreshRef.current = true;
       const freshUrl = await refreshChannelAvatarOnce(channelId, failedUrl);
+      if (!mountedRef.current) return;
       if (freshUrl && freshUrl !== failedUrl) {
         setActiveSrc(freshUrl);
         return;
       }
     }
-    setHasError(true);
+    if (mountedRef.current) {
+      setHasError(true);
+    }
   };
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (activeSrc && !hasError && img && img.complete && img.naturalWidth === 0) {
+      void handleImageError();
+    }
+    // Only re-check when activeSrc or error state transitions
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeSrc, hasError]);
 
   const defaultFallbackColors =
     platform === "youtube"
@@ -127,12 +148,12 @@ export function ChannelAvatar({
     >
       {showImage ? (
         <img
+          ref={imgRef}
           src={activeSrc!}
           alt={alt}
           referrerPolicy="no-referrer"
-          loading="lazy"
           decoding="async"
-          onError={handleImageError}
+          onError={() => void handleImageError()}
           className={imgClassName}
         />
       ) : platform === "youtube" ? (
