@@ -223,7 +223,7 @@ export default async function DashboardPage() {
 
                 return (
                   <AppleCard key={task.id} variant="canvas" className="p-3.5 hover:border-neutral-300">
-                    <div className="flex items-center justify-between gap-4">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                       <div className="flex items-center gap-3 min-w-0">
                         <ChannelAvatar
                           src={task.channel_avatar_url}

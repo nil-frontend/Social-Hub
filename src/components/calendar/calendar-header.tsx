@@ -142,45 +142,50 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
       </div>
 
       {/* Control Bar: Month Navigation, Segmented View Mode, and Platform Filter */}
-      <div className="flex flex-wrap items-center justify-between gap-3 p-2.5 rounded-2xl bg-apple-canvas border border-apple-hairline shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 p-2.5 rounded-2xl bg-apple-canvas border border-apple-hairline shadow-2xs">
         {/* Navigation & Month Title */}
-        <div className="flex items-center gap-2">
-          <div className="flex items-center bg-apple-parchment rounded-xl p-0.5 border border-apple-hairline">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center bg-apple-parchment rounded-xl p-0.5 border border-apple-hairline shrink-0">
             <button
+              type="button"
               onClick={onNavigatePrev}
-              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-apple-canvas text-apple-ink-muted hover:text-apple-ink transition-colors cursor-pointer"
-              title="Previous Month"
+              className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg hover:bg-apple-canvas text-apple-ink-muted hover:text-apple-ink transition-colors cursor-pointer"
+              title="Previous"
+              aria-label="Previous"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
             <button
+              type="button"
               onClick={onNavigateToday}
-              className="px-2.5 h-7 text-xs font-medium rounded-lg hover:bg-apple-canvas text-apple-ink transition-colors cursor-pointer"
+              className="px-2.5 h-8 sm:h-7 text-xs font-medium rounded-lg hover:bg-apple-canvas text-apple-ink transition-colors cursor-pointer"
             >
               Today
             </button>
             <button
+              type="button"
               onClick={onNavigateNext}
-              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-apple-canvas text-apple-ink-muted hover:text-apple-ink transition-colors cursor-pointer"
-              title="Next Month"
+              className="w-8 h-8 sm:w-7 sm:h-7 flex items-center justify-center rounded-lg hover:bg-apple-canvas text-apple-ink-muted hover:text-apple-ink transition-colors cursor-pointer"
+              title="Next"
+              aria-label="Next"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
-          <h2 className="text-[15px] font-semibold text-apple-ink tracking-tight pl-1">
+          <h2 className="text-[14px] sm:text-[15px] font-semibold text-apple-ink tracking-tight pl-1 truncate">
             {monthName}
           </h2>
         </div>
 
         {/* Filters and View Switcher */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-between lg:justify-end">
           {/* Platform Filters */}
-          <div className="flex items-center bg-apple-parchment p-0.5 rounded-xl border border-apple-hairline text-xs font-medium">
+          <div className="flex items-center bg-apple-parchment p-0.5 rounded-xl border border-apple-hairline text-xs font-medium max-w-full overflow-x-auto">
             <button
               type="button"
               onClick={() => onPlatformFilterChange("all")}
-              className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                 platformFilter === "all"
                   ? "bg-apple-canvas text-apple-ink shadow-2xs font-semibold"
                   : "text-apple-ink-muted hover:text-apple-ink"
@@ -193,7 +198,7 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
             <button
               type="button"
               onClick={() => onPlatformFilterChange("youtube")}
-              className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                 platformFilter === "youtube"
                   ? "bg-apple-canvas text-red-600 shadow-2xs font-semibold"
                   : "text-apple-ink-muted hover:text-apple-ink"
@@ -206,7 +211,7 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
             <button
               type="button"
               onClick={() => onPlatformFilterChange("facebook")}
-              className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                 platformFilter === "facebook"
                   ? "bg-apple-canvas text-blue-600 shadow-2xs font-semibold"
                   : "text-apple-ink-muted hover:text-apple-ink"
@@ -219,7 +224,7 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
             <button
               type="button"
               onClick={() => onPlatformFilterChange("instagram")}
-              className={`px-2.5 py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                 platformFilter === "instagram"
                   ? "bg-apple-canvas text-pink-600 shadow-2xs font-semibold"
                   : "text-apple-ink-muted hover:text-apple-ink"
@@ -231,11 +236,11 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
           </div>
 
           {/* View Mode Switcher */}
-          <div className="flex items-center bg-apple-parchment p-0.5 rounded-xl border border-apple-hairline text-xs font-medium">
+          <div className="flex items-center bg-apple-parchment p-0.5 rounded-xl border border-apple-hairline text-xs font-medium shrink-0">
             <button
               type="button"
               onClick={() => onViewModeChange("month")}
-              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg transition-all cursor-pointer ${
                 viewMode === "month"
                   ? "bg-apple-canvas text-apple-ink shadow-2xs font-semibold"
                   : "text-apple-ink-muted hover:text-apple-ink"
@@ -246,7 +251,7 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
             <button
               type="button"
               onClick={() => onViewModeChange("week")}
-              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg transition-all cursor-pointer ${
                 viewMode === "week"
                   ? "bg-apple-canvas text-apple-ink shadow-2xs font-semibold"
                   : "text-apple-ink-muted hover:text-apple-ink"
@@ -257,7 +262,7 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
             <button
               type="button"
               onClick={() => onViewModeChange("day")}
-              className={`px-2.5 py-1 rounded-lg transition-all cursor-pointer ${
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg transition-all cursor-pointer ${
                 viewMode === "day"
                   ? "bg-apple-canvas text-apple-ink shadow-2xs font-semibold"
                   : "text-apple-ink-muted hover:text-apple-ink"

@@ -25,9 +25,9 @@ export const AppleButton = React.forwardRef<HTMLButtonElement, AppleButtonProps>
       "inline-flex items-center justify-center font-medium transition-colors duration-150 select-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none active:translate-y-[0.5px] rounded-[4px]";
 
     const sizeStyles = {
-      sm: "h-8 px-3 text-[12px] gap-1.5",
-      md: "h-9 px-3.5 text-[13px] gap-1.5",
-      lg: "h-10 px-4 text-[14px] gap-2",
+      sm: "min-h-[36px] sm:min-h-0 sm:h-8 px-3 text-[12px] gap-1.5",
+      md: "min-h-[40px] sm:min-h-0 sm:h-9 px-3.5 text-[13px] gap-1.5",
+      lg: "min-h-[44px] sm:min-h-0 sm:h-10 px-4 text-[14px] gap-2",
     };
 
     const variantStyles = {

@@ -128,13 +128,13 @@ export const BatchDefaultsPanel: React.FC<BatchDefaultsPanelProps> = ({
               >
                 {preset.name}
               </button>
-              <button
-                type="button"
-                onClick={() => handleDeletePreset(preset.id)}
-                className="px-1.5 py-1 text-[#9ca3af] hover:text-rose-600 hover:bg-rose-50 border-l border-[#e5e7eb] cursor-pointer"
-                title="Delete preset"
-                aria-label={`Delete ${preset.name}`}
-              >
+                <button
+                  type="button"
+                  onClick={() => handleDeletePreset(preset.id)}
+                  className="px-2 py-1.5 sm:px-1.5 sm:py-1 text-[#9ca3af] hover:text-rose-600 hover:bg-rose-50 border-l border-[#e5e7eb] cursor-pointer"
+                  title="Delete preset"
+                  aria-label={`Delete ${preset.name}`}
+                >
                 <Trash2 className="w-3 h-3" />
               </button>
             </div>
@@ -217,29 +217,29 @@ export const BatchDefaultsPanel: React.FC<BatchDefaultsPanelProps> = ({
 
             {/* Quick Bulk Title Actions */}
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[#e5e7eb]">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Type className="w-3.5 h-3.5 text-[#6b7280]" />
+              <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto">
+                <Type className="w-3.5 h-3.5 text-[#6b7280] shrink-0" />
                 <input
                   type="text"
                   value={titlePattern}
                   onChange={(e) => setTitlePattern(e.target.value)}
                   placeholder="Part {{index}} | {{title}}"
-                  className="w-44 bg-white border border-[#e5e7eb] rounded-[4px] px-2 py-1 text-[11.5px] font-mono text-[#111827] outline-none focus:border-[#111827]"
+                  className="w-full sm:w-44 bg-white border border-[#e5e7eb] rounded-[4px] px-2 py-1.5 sm:py-1 text-[11.5px] font-mono text-[#111827] outline-none focus:border-[#111827]"
                 />
                 <button
                   type="button"
                   onClick={() => onApplyTitlePattern(titlePattern)}
-                  className="px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] bg-white text-[11.5px] font-medium text-[#111827] hover:bg-[#f3f4f6] cursor-pointer"
+                  className="px-2.5 py-1.5 sm:py-1 rounded-[4px] border border-[#e5e7eb] bg-white text-[11.5px] font-medium text-[#111827] hover:bg-[#f3f4f6] cursor-pointer"
                 >
                   Apply Title Pattern
                 </button>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
                   onClick={onCleanAllFilenames}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] bg-white text-[11.5px] font-medium text-[#374151] hover:bg-[#f3f4f6] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:py-1 rounded-[4px] border border-[#e5e7eb] bg-white text-[11.5px] font-medium text-[#374151] hover:bg-[#f3f4f6] cursor-pointer"
                   title="Strip 1080x1920, HD, FDownloader prefixes, and (1) from filenames"
                 >
                   <Wand2 className="w-3 h-3" />
@@ -248,7 +248,7 @@ export const BatchDefaultsPanel: React.FC<BatchDefaultsPanelProps> = ({
                 <button
                   type="button"
                   onClick={onOpenPasteTitles}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] border border-[#e5e7eb] bg-white text-[11.5px] font-medium text-[#374151] hover:bg-[#f3f4f6] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:py-1 rounded-[4px] border border-[#e5e7eb] bg-white text-[11.5px] font-medium text-[#374151] hover:bg-[#f3f4f6] cursor-pointer"
                 >
                   <ListPlus className="w-3 h-3" />
                   <span>Paste Titles List</span>
@@ -263,13 +263,13 @@ export const BatchDefaultsPanel: React.FC<BatchDefaultsPanelProps> = ({
               <label className="text-[12px] font-medium text-[#111827]">
                 Shared Description & Caption Template
               </label>
-              <div className="flex items-center gap-1">
+              <div className="flex flex-wrap items-center gap-1">
                 {DESCRIPTION_TOKENS.map((token) => (
                   <button
                     key={token}
                     type="button"
                     onClick={() => insertToken(token)}
-                    className="px-1.5 py-0.5 rounded-[4px] bg-[#f3f4f6] border border-[#e5e7eb] text-[11px] font-mono text-[#374151] hover:border-[#111827] hover:text-[#111827] cursor-pointer"
+                    className="px-2 py-1 sm:px-1.5 sm:py-0.5 rounded-[4px] bg-[#f3f4f6] border border-[#e5e7eb] text-[11px] font-mono text-[#374151] hover:border-[#111827] hover:text-[#111827] cursor-pointer"
                   >
                     +{token}
                   </button>
@@ -296,7 +296,7 @@ export const BatchDefaultsPanel: React.FC<BatchDefaultsPanelProps> = ({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <label className="text-[12px] font-medium text-[#111827]">
                   Privacy Status

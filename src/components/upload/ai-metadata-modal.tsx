@@ -135,15 +135,15 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
       />
 
       {/* Modal Surface */}
-      <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col bg-white rounded-[8px] border border-neutral-200 shadow-apple-product z-10 overflow-hidden">
+      <div className="relative w-full max-w-4xl max-h-[92dvh] flex flex-col bg-white rounded-[8px] border border-neutral-200 shadow-apple-product z-10 overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-neutral-200 bg-white flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-[6px] bg-purple-50 border border-purple-200 flex items-center justify-center">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-neutral-200 bg-white flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-[6px] bg-purple-50 border border-purple-200 flex items-center justify-center shrink-0">
               <Sparkles className="w-4 h-4 text-purple-600" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-[15px] font-semibold text-neutral-900 tracking-tight">
                   AI Content Engine
                 </h2>
@@ -157,19 +157,21 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 transition-colors cursor-pointer"
+            aria-label="Close modal"
+            className="w-9 h-9 sm:w-7 sm:h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-100 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Modal Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5">
           {/* Input & Tone Controls */}
           <div className="space-y-4 p-4 rounded-[6px] bg-neutral-50 border border-neutral-200">
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-apple-ink flex items-center justify-between">
+              <label className="text-xs font-medium text-apple-ink flex flex-wrap items-center justify-between gap-1">
                 <span>Video Topic, Context, or Draft Hook</span>
                 <span className="text-[11px] text-apple-ink-muted font-normal">
                   {durationSeconds ? `Video duration: ~${Math.round(durationSeconds)}s` : ""}
@@ -186,9 +188,9 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
 
             {/* Tone Selector Pills */}
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2 max-w-full">
                 <span className="text-xs font-medium text-apple-ink">Target Style:</span>
-                <div className="flex items-center gap-1.5 bg-apple-canvas p-1 rounded-xl border border-apple-hairline">
+                <div className="flex flex-wrap items-center gap-1.5 bg-apple-canvas p-1 rounded-xl border border-apple-hairline max-w-full">
                   <button
                     type="button"
                     onClick={() => setTone("viral")}
@@ -456,7 +458,7 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
 
               {/* 4. Multi-Platform Hashtags Previews */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-semibold text-apple-ink uppercase tracking-wider flex items-center gap-1.5">
                     <Hash className="w-3.5 h-3.5 text-apple-ink-muted" />
                     <span>4. Platform-Optimized Hashtags</span>
@@ -522,8 +524,8 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
               </div>
 
               {/* Recommended Category Callout */}
-              <div className="p-3 rounded-xl bg-purple-50/50 border border-purple-200/50 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
+              <div className="p-3 rounded-xl bg-purple-50/50 border border-purple-200/50 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2">
                   <FolderTree className="w-4 h-4 text-purple-600" />
                   <span className="text-apple-ink font-medium">Recommended YouTube Category:</span>
                   <AppleBadge variant="neutral" className="bg-purple-100 text-purple-800 border-none">
@@ -537,7 +539,7 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-4 border-t border-apple-hairline bg-apple-canvas/90 backdrop-blur-sm flex items-center justify-between shrink-0">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-apple-hairline bg-apple-canvas/90 backdrop-blur-sm flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           <span className="text-xs text-apple-ink-muted">
             {result ? "Review above fields before applying to form" : "Click Generate to create metadata"}
           </span>

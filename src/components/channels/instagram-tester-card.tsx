@@ -214,7 +214,7 @@ export const InstagramTesterCard: React.FC<InstagramTesterCardProps> = ({
                       disabled={isPending}
                       onClick={() => handleCancel(req.id, req.instagram_username)}
                       title="Cancel request"
-                      className="p-1.5 rounded-[4px] text-neutral-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                      className="p-2 sm:p-1.5 rounded-[4px] text-neutral-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

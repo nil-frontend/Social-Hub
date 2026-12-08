@@ -17,6 +17,8 @@ const nextConfig: NextConfig = {
       "media-src 'self' blob: https:",
       "font-src 'self' data:",
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.googleapis.com https://upload.youtube.com https://rupload.facebook.com https://graph.facebook.com",
+      "worker-src 'self'",
+      "manifest-src 'self'",
       "object-src 'none'",
       "base-uri 'self'",
       "frame-ancestors 'none'",
@@ -38,6 +40,15 @@ const nextConfig: NextConfig = {
     }
 
     return [
+      {
+        source: "/sw.js",
+        headers: [
+          ...baseHeaders,
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
       {
         source: "/(.*)",
         headers: baseHeaders,

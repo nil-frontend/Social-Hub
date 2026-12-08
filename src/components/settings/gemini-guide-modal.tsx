@@ -40,10 +40,10 @@ export const GeminiGuideModal: React.FC<GeminiGuideModalProps> = ({ isOpen, onCl
       onClick={onClose}
     >
       <div
-        className="bg-white w-full max-w-lg rounded-[6px] border border-[#e5e7eb] shadow-[0_24px_60px_rgba(17,24,39,0.18)] overflow-hidden"
+        className="bg-white w-full max-w-lg max-h-[90dvh] flex flex-col rounded-[6px] border border-[#e5e7eb] shadow-[0_24px_60px_rgba(17,24,39,0.18)] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-[#e5e7eb] flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#e5e7eb] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-[4px] bg-[#f3f4f6] border border-[#e5e7eb] flex items-center justify-center text-[#111827]">
               <KeyRound className="w-3.5 h-3.5" />
@@ -62,13 +62,13 @@ export const GeminiGuideModal: React.FC<GeminiGuideModalProps> = ({ isOpen, onCl
             type="button"
             onClick={onClose}
             aria-label="Close guide"
-            className="p-1 rounded-[4px] text-[#6b7280] hover:text-[#111827] hover:bg-[#f3f4f6] cursor-pointer"
+            className="p-2 sm:p-1 rounded-[4px] text-[#6b7280] hover:text-[#111827] hover:bg-[#f3f4f6] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
           <div className="space-y-2.5">
             {STEPS.map((item) => (
               <div

@@ -12,13 +12,13 @@ interface ReleaseSlotInsightsProps {
 
 export const ReleaseSlotInsights: React.FC<ReleaseSlotInsightsProps> = ({ slots }) => {
   return (
-    <AppleCard variant="canvas" className="p-6 space-y-4 shadow-apple-soft">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 border border-purple-200/60 flex items-center justify-center">
+    <AppleCard variant="canvas" className="p-4 sm:p-6 space-y-4 shadow-apple-soft">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-purple-50 text-purple-600 border border-purple-200/60 flex items-center justify-center shrink-0">
             <Sparkles className="w-4 h-4" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h3 className="text-[15px] font-semibold text-apple-ink">
               Optimal Audience Drop Windows
             </h3>
@@ -30,7 +30,7 @@ export const ReleaseSlotInsights: React.FC<ReleaseSlotInsightsProps> = ({ slots 
 
         <Link
           href="/upload"
-          className="text-xs text-apple-blue font-semibold hover:underline flex items-center gap-1"
+          className="text-xs text-apple-blue font-semibold hover:underline flex items-center gap-1 shrink-0"
         >
           <span>Schedule Drop</span>
           <ArrowRight className="w-3 h-3" />

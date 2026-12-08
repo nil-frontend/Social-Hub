@@ -157,7 +157,7 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
 
     return (
       <div
-        className="fixed bottom-5 right-5 z-[85] w-[360px] max-w-[calc(100vw-2rem)] bg-white rounded-[6px] border border-[#e5e7eb] shadow-[0_14px_40px_rgba(17,24,39,0.16)] overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-150"
+        className="fixed bottom-4 right-4 left-4 sm:left-auto z-[85] sm:w-[360px] bg-white rounded-[6px] border border-[#e5e7eb] shadow-[0_14px_40px_rgba(17,24,39,0.16)] overflow-hidden animate-in fade-in slide-in-from-bottom-2 duration-150"
         role="region"
         aria-label="Batch upload progress dock"
       >
@@ -182,7 +182,7 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
               onClick={onToggleCollapse}
               title={isCollapsed ? "Show queue list" : "Collapse queue list"}
               aria-label={isCollapsed ? "Show queue list" : "Collapse queue list"}
-              className="p-1 rounded-[4px] text-white/75 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              className="p-2 sm:p-1 rounded-[4px] text-white/75 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             >
               {isCollapsed ? (
                 <ChevronUp className="w-4 h-4" />
@@ -196,7 +196,7 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
               onClick={onExpand}
               title="Expand detailed view"
               aria-label="Expand detailed view"
-              className="p-1 rounded-[4px] text-white/75 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              className="p-2 sm:p-1 rounded-[4px] text-white/75 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
             >
               <Maximize2 className="w-3.5 h-3.5" />
             </button>
@@ -207,7 +207,7 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
                 onClick={onClose}
                 title="Close upload tray"
                 aria-label="Close upload tray"
-                className="p-1 rounded-[4px] text-white/75 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+                className="p-2 sm:p-1 rounded-[4px] text-white/75 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -317,9 +317,9 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
   // Full Centered Modal View ("modal")
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 animate-in fade-in duration-150">
-      <div className="bg-white w-full max-w-xl rounded-[6px] border border-[#e5e7eb] shadow-[0_24px_60px_rgba(17,24,39,0.2)] overflow-hidden">
+      <div className="bg-white w-full max-w-xl max-h-[90dvh] flex flex-col rounded-[6px] border border-[#e5e7eb] shadow-[0_24px_60px_rgba(17,24,39,0.2)] overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[#e5e7eb] flex items-center justify-between gap-3">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-[#e5e7eb] flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0">
             <h3 className="text-[15px] font-semibold text-[#111827]">
               {isFinished ? "Batch Scheduling Complete" : "Uploading & Scheduling Batch Queue"}
@@ -357,8 +357,8 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
 
         {/* Active Video Per-Channel Progress */}
         {!isFinished && activeItem && (
-          <div className="px-5 py-3.5 bg-[#f9fafb] border-b border-[#e5e7eb] space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+          <div className="px-4 sm:px-5 py-3.5 bg-[#f9fafb] border-b border-[#e5e7eb] space-y-2.5 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[12.5px] font-semibold text-[#111827] truncate">
                 Current: {activeItem.title}
               </p>
@@ -376,9 +376,9 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
               {Object.values(activeItem.channelMap).map((ch) => (
                 <div
                   key={ch.channelId}
-                  className="bg-white border border-[#e5e7eb] rounded-[4px] px-3 py-2 flex items-center justify-between gap-3"
+                  className="bg-white border border-[#e5e7eb] rounded-[4px] px-3 py-2 flex flex-wrap items-center justify-between gap-2"
                 >
-                  <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-2 min-w-0 flex-1">
                     {ch.platform === "instagram" ? (
                       <Instagram className="w-3.5 h-3.5 text-pink-600 shrink-0" />
                     ) : ch.platform === "facebook" ? (
@@ -389,7 +389,7 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
                     <span className="text-[12px] font-medium text-[#111827] truncate">
                       {ch.channelName}
                     </span>
-                    <span className="text-[11px] text-[#6b7280] shrink-0">
+                    <span className="hidden sm:inline text-[11px] text-[#6b7280] shrink-0">
                       {ch.platform === "instagram"
                         ? "(Storage → Reel Queue)"
                         : ch.platform === "facebook"
@@ -428,9 +428,9 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
         )}
 
         {/* Queue Status List */}
-        <div className="max-h-[280px] overflow-y-auto divide-y divide-[#f3f4f6]">
+        <div className="flex-1 min-h-0 max-h-[280px] overflow-y-auto divide-y divide-[#f3f4f6]">
           {itemsStatus.map((item, idx) => (
-            <div key={item.itemId} className="px-5 py-2.5 flex items-center justify-between gap-3">
+            <div key={item.itemId} className="px-4 sm:px-5 py-2.5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span className="text-[11px] font-mono text-[#6b7280] w-6 shrink-0 tabular-nums">
                   #{idx + 1}
@@ -453,7 +453,7 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-[#e5e7eb] bg-[#f9fafb] flex items-center justify-between gap-2">
+        <div className="px-4 sm:px-5 py-3.5 border-t border-[#e5e7eb] bg-[#f9fafb] flex flex-wrap items-center justify-between gap-2 shrink-0">
           {!isFinished ? (
             <button
               type="button"

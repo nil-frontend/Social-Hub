@@ -67,6 +67,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
   const activeAnimRef = useRef<ReturnType<typeof animate> | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
+  const [selectedMobileDateKey, setSelectedMobileDateKey] = useState<string | null>(null);
   const hasMountedRef = useRef(false);
 
   const didDragRef = useRef(false);
@@ -378,10 +379,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     return grouped;
   }, [drops, isMounted]);
 
-  /* -------------------------------------------------------------------------- */
-  /* Month View Rendering (3-month sliding carousel)                            */
-  /* -------------------------------------------------------------------------- */
-  const renderMonthPanel = (targetMonthDate: Date) => {
+  const buildMonthCells = (targetMonthDate: Date) => {
     const panelYear = targetMonthDate.getFullYear();
     const panelMonth = targetMonthDate.getMonth();
     const firstDayIndex = new Date(panelYear, panelMonth, 1).getDay();
@@ -428,6 +426,17 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
         isToday: dateKey === todayStr,
       });
     }
+
+    return cells;
+  };
+
+  /* -------------------------------------------------------------------------- */
+  /* Month View Rendering (3-month sliding carousel + mobile agenda)            */
+  /* -------------------------------------------------------------------------- */
+  const renderMonthPanel = (targetMonthDate: Date) => {
+    const panelYear = targetMonthDate.getFullYear();
+    const panelMonth = targetMonthDate.getMonth();
+    const cells = buildMonthCells(targetMonthDate);
 
     return (
       <div
@@ -495,6 +504,144 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     );
   };
 
+  const renderMobileMonthAgenda = (currMonthDate: Date) => {
+    const cells = buildMonthCells(currMonthDate);
+    const activeCells = cells.filter((c) => c.isCurrentMonth && (dropsByDate[c.dateKey]?.length ?? 0) > 0);
+    const visibleDays = selectedMobileDateKey
+      ? cells.filter((c) => c.dateKey === selectedMobileDateKey)
+      : activeCells;
+
+    return (
+      <div className="sm:hidden space-y-3">
+        {/* Compact Apple-style monthly dot picker */}
+        <div className="border border-apple-hairline rounded-2xl overflow-hidden bg-apple-canvas shadow-apple-soft">
+          <div className="grid grid-cols-7 border-b border-apple-hairline bg-apple-parchment/70 text-center py-2">
+            {WEEKDAYS.map((w, idx) => (
+              <span
+                key={w}
+                className={`text-[10.5px] font-semibold tracking-wider uppercase ${
+                  idx === 0 || idx === 6 ? "text-apple-ink-muted" : "text-apple-ink"
+                }`}
+              >
+                {w.slice(0, 1)}
+              </span>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-7 divide-x divide-y divide-apple-hairline">
+            {cells.map((cell) => {
+              const cellDrops = dropsByDate[cell.dateKey] || [];
+              const isSelected = selectedMobileDateKey === cell.dateKey;
+              return (
+                <button
+                  key={cell.dateKey}
+                  type="button"
+                  onClick={() =>
+                    setSelectedMobileDateKey((prev) =>
+                      prev === cell.dateKey ? null : cell.dateKey
+                    )
+                  }
+                  className={`min-h-[46px] p-1 flex flex-col items-center justify-center gap-1 transition-colors cursor-pointer ${
+                    isSelected
+                      ? "bg-apple-blue/10"
+                      : cell.isCurrentMonth
+                      ? "bg-apple-canvas hover:bg-apple-parchment/40"
+                      : "bg-apple-parchment/40 text-apple-ink-muted/50"
+                  }`}
+                >
+                  <span
+                    className={`text-[12px] font-semibold w-6 h-6 rounded-full flex items-center justify-center tabular-nums ${
+                      isSelected
+                        ? "bg-apple-blue text-white"
+                        : cell.isToday
+                        ? "bg-neutral-900 text-white"
+                        : cell.isCurrentMonth
+                        ? "text-apple-ink"
+                        : "text-apple-ink-muted/50"
+                    }`}
+                  >
+                    {cell.dayNum}
+                  </span>
+                  <div className="flex items-center gap-0.5 h-1.5">
+                    {cellDrops.slice(0, 3).map((d) => (
+                      <span
+                        key={d.id}
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          d.platform === "youtube"
+                            ? "bg-red-500"
+                            : d.platform === "facebook"
+                            ? "bg-blue-500"
+                            : "bg-pink-500"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Selected day or full-month agenda list */}
+        <div className="border border-apple-hairline rounded-2xl bg-apple-canvas shadow-apple-soft p-3.5 space-y-3">
+          <div className="flex items-center justify-between gap-2 border-b border-apple-hairline pb-2.5">
+            <h3 className="text-[13px] font-semibold text-apple-ink">
+              {selectedMobileDateKey
+                ? new Date(`${selectedMobileDateKey}T00:00:00`).toLocaleDateString("en-US", {
+                    weekday: "short",
+                    month: "short",
+                    day: "numeric",
+                  })
+                : `${currMonthDate.toLocaleDateString("en-US", { month: "long" })} Schedule`}
+            </h3>
+            {selectedMobileDateKey && (
+              <button
+                type="button"
+                onClick={() => setSelectedMobileDateKey(null)}
+                className="text-xs font-medium text-apple-blue hover:underline cursor-pointer"
+              >
+                Show all month
+              </button>
+            )}
+          </div>
+
+          {visibleDays.length > 0 ? (
+            <div className="space-y-3">
+              {visibleDays.map((day) => {
+                const dayDrops = dropsByDate[day.dateKey] || [];
+                return (
+                  <div key={day.dateKey} className="space-y-1.5">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-apple-ink-muted">
+                      {day.date.toLocaleDateString("en-US", {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                      })}{" "}
+                      ({dayDrops.length})
+                    </p>
+                    {dayDrops.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {dayDrops.map((drop) => (
+                          <DropCard key={drop.id} drop={drop} onClick={onSelectDrop} />
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-xs text-apple-ink-muted py-2">No drops scheduled for this day.</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-apple-ink-muted text-center py-6">
+              No drops scheduled in this month yet.
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const renderMonthView = () => {
     const year = currentDate.getFullYear();
     const month = currentDate.getMonth();
@@ -503,30 +650,33 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
     const nextMonthDate = new Date(year, month + 1, 1);
 
     return (
-      <div className="border border-apple-hairline rounded-2xl overflow-hidden bg-apple-canvas shadow-apple-soft">
-        {/* Static Weekday headers */}
-        <div className="grid grid-cols-7 border-b border-apple-hairline bg-apple-parchment/70 text-center py-2.5">
-          {WEEKDAYS.map((w, idx) => (
-            <span
-              key={w}
-              className={`text-[11px] font-semibold tracking-wider uppercase ${
-                idx === 0 || idx === 6 ? "text-apple-ink-muted" : "text-apple-ink"
-              }`}
-            >
-              {w}
-            </span>
-          ))}
-        </div>
+      <>
+        {renderMobileMonthAgenda(currMonthDate)}
+        <div className="hidden sm:block border border-apple-hairline rounded-2xl overflow-hidden bg-apple-canvas shadow-apple-soft">
+          {/* Static Weekday headers */}
+          <div className="grid grid-cols-7 border-b border-apple-hairline bg-apple-parchment/70 text-center py-2.5">
+            {WEEKDAYS.map((w, idx) => (
+              <span
+                key={w}
+                className={`text-[11px] font-semibold tracking-wider uppercase ${
+                  idx === 0 || idx === 6 ? "text-apple-ink-muted" : "text-apple-ink"
+                }`}
+              >
+                {w}
+              </span>
+            ))}
+          </div>
 
-        {/* Sliding 3-month track */}
-        <div className="relative -left-full w-[300%]">
-          <motion.div className="flex w-full" style={{ x }}>
-            {renderMonthPanel(prevMonthDate)}
-            {renderMonthPanel(currMonthDate)}
-            {renderMonthPanel(nextMonthDate)}
-          </motion.div>
+          {/* Sliding 3-month track */}
+          <div className="relative -left-full w-[300%]">
+            <motion.div className="flex w-full" style={{ x }}>
+              {renderMonthPanel(prevMonthDate)}
+              {renderMonthPanel(currMonthDate)}
+              {renderMonthPanel(nextMonthDate)}
+            </motion.div>
+          </div>
         </div>
-      </div>
+      </>
     );
   };
 
@@ -553,56 +703,96 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
       });
     }
 
-    return (
-      <div className="border border-apple-hairline rounded-2xl overflow-hidden bg-apple-canvas shadow-apple-soft">
-        <div className="relative -left-full w-[300%]">
-          <motion.div className="flex w-full divide-x divide-apple-hairline" style={{ x }}>
-            {stripDays.map((col) => {
-              const cellDrops = dropsByDate[col.dateKey] || [];
+    const currentWeekDays = stripDays.slice(7, 14);
 
-              return (
-                <div
-                  key={col.dateKey}
-                  style={{ flex: "0 0 calc(100% / 21)" }}
-                  className="min-w-0 min-h-[420px] flex flex-col"
-                >
-                  {/* Column header */}
-                  <div
-                    className={`p-3 text-center border-b border-apple-hairline ${
-                      col.isToday ? "bg-apple-blue/5" : "bg-apple-parchment/60"
-                    }`}
-                  >
-                    <p className="text-[11px] font-semibold text-apple-ink-muted uppercase">
-                      {col.dayName}
-                      {col.monthLabel ? ` · ${col.monthLabel}` : ""}
-                    </p>
+    return (
+      <>
+        {/* Mobile stacked 7-day agenda */}
+        <div className="md:hidden border border-apple-hairline rounded-2xl overflow-hidden bg-apple-canvas shadow-apple-soft divide-y divide-apple-hairline">
+          {currentWeekDays.map((col) => {
+            const cellDrops = dropsByDate[col.dateKey] || [];
+            return (
+              <div key={col.dateKey} className="p-3.5 space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
                     <span
-                      className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold mt-1 tabular-nums ${
-                        col.isToday ? "bg-apple-blue text-white" : "text-apple-ink"
+                      className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold tabular-nums ${
+                        col.isToday ? "bg-apple-blue text-white" : "bg-apple-parchment text-apple-ink"
                       }`}
                     >
                       {col.dayNum}
                     </span>
+                    <span className="text-xs font-semibold text-apple-ink uppercase">
+                      {col.date.toLocaleDateString("en-US", { weekday: "short", month: "short" })}
+                    </span>
                   </div>
-
-                  {/* Day Drops list */}
-                  <div className="p-2.5 space-y-2 flex-1 overflow-y-auto">
-                    {cellDrops.length > 0 ? (
-                      cellDrops.map((drop) => (
-                        <DropCard key={drop.id} drop={drop} onClick={onSelectDrop} />
-                      ))
-                    ) : (
-                      <div className="h-full flex items-center justify-center text-[11px] text-apple-ink-muted/40 font-mono">
-                        No drops
-                      </div>
-                    )}
-                  </div>
+                  <span className="text-[11px] text-apple-ink-muted">
+                    {cellDrops.length > 0 ? `${cellDrops.length} drop${cellDrops.length !== 1 ? "s" : ""}` : "No drops"}
+                  </span>
                 </div>
-              );
-            })}
-          </motion.div>
+                {cellDrops.length > 0 && (
+                  <div className="space-y-1.5">
+                    {cellDrops.map((drop) => (
+                      <DropCard key={drop.id} drop={drop} onClick={onSelectDrop} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </div>
-      </div>
+
+        {/* Desktop/tablet 7-column continuous sliding strip */}
+        <div className="hidden md:block border border-apple-hairline rounded-2xl overflow-hidden bg-apple-canvas shadow-apple-soft">
+          <div className="relative -left-full w-[300%]">
+            <motion.div className="flex w-full divide-x divide-apple-hairline" style={{ x }}>
+              {stripDays.map((col) => {
+                const cellDrops = dropsByDate[col.dateKey] || [];
+
+                return (
+                  <div
+                    key={col.dateKey}
+                    style={{ flex: "0 0 calc(100% / 21)" }}
+                    className="min-w-0 min-h-[420px] flex flex-col"
+                  >
+                    {/* Column header */}
+                    <div
+                      className={`p-3 text-center border-b border-apple-hairline ${
+                        col.isToday ? "bg-apple-blue/5" : "bg-apple-parchment/60"
+                      }`}
+                    >
+                      <p className="text-[11px] font-semibold text-apple-ink-muted uppercase">
+                        {col.dayName}
+                        {col.monthLabel ? ` · ${col.monthLabel}` : ""}
+                      </p>
+                      <span
+                        className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold mt-1 tabular-nums ${
+                          col.isToday ? "bg-apple-blue text-white" : "text-apple-ink"
+                        }`}
+                      >
+                        {col.dayNum}
+                      </span>
+                    </div>
+
+                    {/* Day Drops list */}
+                    <div className="p-2.5 space-y-2 flex-1 overflow-y-auto">
+                      {cellDrops.length > 0 ? (
+                        cellDrops.map((drop) => (
+                          <DropCard key={drop.id} drop={drop} onClick={onSelectDrop} />
+                        ))
+                      ) : (
+                        <div className="h-full flex items-center justify-center text-[11px] text-apple-ink-muted/40 font-mono">
+                          No drops
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </motion.div>
+          </div>
+        </div>
+      </>
     );
   };
 
@@ -622,8 +812,8 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
       : "...";
 
     return (
-      <div key={dateKey} className="w-1/3 shrink-0 p-6 space-y-4">
-        <div className="flex items-center justify-between border-b border-apple-hairline pb-4">
+      <div key={dateKey} className="w-1/3 shrink-0 p-4 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-apple-hairline pb-4">
           <div>
             <h3 className="text-[16px] font-semibold text-apple-ink">{formattedDate}</h3>
             <p className="text-xs text-apple-ink-muted">

@@ -379,11 +379,11 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
 
       {/* Top Tabs & Search */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 bg-neutral-100 rounded-[6px] border border-neutral-200 w-fit">
+        <div className="flex items-center flex-wrap sm:flex-nowrap gap-1 p-1 bg-neutral-100 rounded-[6px] border border-neutral-200 w-full sm:w-fit max-w-full overflow-x-auto">
           <button
             type="button"
             onClick={() => setMainTab("users")}
-            className={`px-3 py-1.5 rounded-[4px] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums ${
+            className={`px-3 py-1.5 rounded-[4px] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
               mainTab === "users"
                 ? "bg-white text-neutral-900 shadow-apple-soft"
                 : "text-neutral-600 hover:text-neutral-900"
@@ -395,7 +395,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
           <button
             type="button"
             onClick={() => setMainTab("instagram")}
-            className={`px-3 py-1.5 rounded-[4px] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums ${
+            className={`px-3 py-1.5 rounded-[4px] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
               mainTab === "instagram"
                 ? "bg-white text-neutral-900 shadow-apple-soft"
                 : "text-neutral-600 hover:text-neutral-900"
@@ -407,7 +407,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
           <button
             type="button"
             onClick={() => setMainTab("audit")}
-            className={`px-3 py-1.5 rounded-[4px] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums ${
+            className={`px-3 py-1.5 rounded-[4px] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
               mainTab === "audit"
                 ? "bg-white text-neutral-900 shadow-apple-soft"
                 : "text-neutral-600 hover:text-neutral-900"
@@ -807,11 +807,11 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
           onClick={() => setWindowModalUser(null)}
         >
           <div
-            className="w-full max-w-md bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
+            className="w-full max-w-md max-h-[90dvh] flex flex-col bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between">
-              <div>
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between gap-2 shrink-0">
+              <div className="min-w-0">
                 <h3 className="text-[14.5px] font-semibold text-neutral-900">
                   Manage Access Date Window
                 </h3>
@@ -822,14 +822,15 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
               <button
                 type="button"
                 onClick={() => setWindowModalUser(null)}
-                className="w-7 h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900"
+                aria-label="Close modal"
+                className="w-9 h-9 sm:w-7 sm:h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <form onSubmit={handleSaveWindow} className="p-5 space-y-4 text-xs">
-              <div className="grid grid-cols-3 gap-1.5 p-1 bg-neutral-100 rounded-[6px] border border-neutral-200">
+            <form onSubmit={handleSaveWindow} className="p-4 sm:p-5 space-y-4 text-xs overflow-y-auto flex-1">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 p-1 bg-neutral-100 rounded-[6px] border border-neutral-200">
                 {(
                   [
                     { id: "unlimited", label: "Unlimited" },
@@ -917,10 +918,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
           onClick={() => setDecisionModal(null)}
         >
           <div
-            className="w-full max-w-md bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
+            className="w-full max-w-md max-h-[90dvh] flex flex-col bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between gap-2 shrink-0">
               <h3 className="text-[14.5px] font-semibold text-neutral-900">
                 {decisionModal.action === "suspend"
                   ? "Suspend User Access"
@@ -929,12 +930,13 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
               <button
                 type="button"
                 onClick={() => setDecisionModal(null)}
-                className="w-7 h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900"
+                aria-label="Close modal"
+                className="w-9 h-9 sm:w-7 sm:h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={handleConfirmDecision} className="p-5 space-y-4 text-xs">
+            <form onSubmit={handleConfirmDecision} className="p-4 sm:p-5 space-y-4 text-xs overflow-y-auto flex-1">
               <p className="text-neutral-600">
                 Target account: <strong>{decisionModal.user.email}</strong>. Their workspace routes, APIs, RLS queries, and scheduled Instagram cron jobs will be blocked immediately.
               </p>
@@ -979,17 +981,18 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
           onClick={() => setIgRejectModal(null)}
         >
           <div
-            className="w-full max-w-md bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
+            className="w-full max-w-md max-h-[90dvh] flex flex-col bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between">
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between gap-2 shrink-0">
               <h3 className="text-[14.5px] font-semibold text-neutral-900">
                 Decline Instagram Tester Request
               </h3>
               <button
                 type="button"
                 onClick={() => setIgRejectModal(null)}
-                className="w-7 h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900"
+                aria-label="Close modal"
+                className="w-9 h-9 sm:w-7 sm:h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>

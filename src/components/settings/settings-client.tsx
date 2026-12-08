@@ -18,6 +18,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
+import { InstallAppButton } from "@/components/providers/pwa-provider";
 import { GeminiGuideModal } from "@/components/settings/gemini-guide-modal";
 import {
   updateDisplayNameAction,
@@ -163,7 +164,7 @@ export const SettingsClient: React.FC<SettingsClientProps> = ({ initialData }) =
     <div className="max-w-3xl space-y-6">
       {/* 1. Profile Settings */}
       <section className="rounded-[6px] bg-white border border-[#e5e7eb] overflow-hidden">
-        <div className="px-5 py-4 border-b border-[#e5e7eb] flex items-center justify-between gap-3">
+        <div className="px-4 sm:px-5 py-4 border-b border-[#e5e7eb] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-7 h-7 rounded-[4px] bg-[#f3f4f6] border border-[#e5e7eb] flex items-center justify-center text-[#111827]">
               <User className="w-3.5 h-3.5" />
@@ -390,7 +391,7 @@ export const SettingsClient: React.FC<SettingsClientProps> = ({ initialData }) =
               <div className="flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
                 <div>
-                  <p className="text-[12.5px] font-semibold text-emerald-950 flex items-center gap-2">
+                  <p className="text-[12.5px] font-semibold text-emerald-950 flex flex-wrap items-center gap-2">
                     <span>Personal Gemini API Key Connected</span>
                     <code className="px-1.5 py-0.5 rounded-[4px] bg-white border border-emerald-200 text-[11px] font-mono text-emerald-800">
                       {geminiKeyHint}
@@ -498,6 +499,20 @@ export const SettingsClient: React.FC<SettingsClientProps> = ({ initialData }) =
               </p>
             </div>
           </form>
+        </div>
+      </section>
+
+      <section className="rounded-[6px] bg-white border border-[#e5e7eb] overflow-hidden">
+        <div className="px-4 sm:px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[14.5px] font-semibold text-[#111827]">
+              Desktop &amp; Mobile App (PWA)
+            </h2>
+            <p className="text-[12px] text-[#6b7280] mt-0.5">
+              Install Social-Hub on iPhone, iPad, Android, Windows, or Mac for quick full-screen launch.
+            </p>
+          </div>
+          <InstallAppButton variant="card" showInstalledState />
         </div>
       </section>
 

@@ -204,10 +204,10 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
             </p>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-neutral-100 rounded-[6px] border border-neutral-200">
+          <div className="flex items-center flex-wrap sm:flex-nowrap gap-1 p-1 bg-neutral-100 rounded-[6px] border border-neutral-200 max-w-full overflow-x-auto">
             <Link
               href="/channels?tab=all"
-              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums ${currentTab === "all"
+              className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums whitespace-nowrap shrink-0 ${currentTab === "all"
                   ? "bg-white text-neutral-900 shadow-apple-soft"
                   : "text-neutral-500 hover:text-neutral-900"
                 }`}
@@ -216,7 +216,7 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
             </Link>
             <Link
               href="/channels?tab=youtube"
-              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums ${currentTab === "youtube"
+              className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums whitespace-nowrap shrink-0 ${currentTab === "youtube"
                   ? "bg-white text-red-600 shadow-apple-soft"
                   : "text-neutral-500 hover:text-neutral-900"
                 }`}
@@ -225,7 +225,7 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
             </Link>
             <Link
               href="/channels?tab=facebook"
-              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums ${currentTab === "facebook"
+              className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums whitespace-nowrap shrink-0 ${currentTab === "facebook"
                   ? "bg-white text-blue-600 shadow-apple-soft"
                   : "text-neutral-500 hover:text-neutral-900"
                 }`}
@@ -234,7 +234,7 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
             </Link>
             <Link
               href="/channels?tab=instagram"
-              className={`px-2.5 py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums ${currentTab === "instagram"
+              className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] text-xs font-medium transition-colors tabular-nums whitespace-nowrap shrink-0 ${currentTab === "instagram"
                   ? "bg-white text-fuchsia-600 shadow-apple-soft"
                   : "text-neutral-500 hover:text-neutral-900"
                 }`}

@@ -47,8 +47,8 @@ export const BatchPasteTitlesModal: React.FC<BatchPasteTitlesModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 animate-in fade-in duration-150">
-      <div className="bg-white w-full max-w-lg rounded-[6px] border border-[#e5e7eb] shadow-[0_20px_50px_rgba(17,24,39,0.16)] overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[#e5e7eb] flex items-center justify-between">
+      <div className="bg-white w-full max-w-lg max-h-[90dvh] flex flex-col rounded-[6px] border border-[#e5e7eb] shadow-[0_20px_50px_rgba(17,24,39,0.16)] overflow-hidden">
+        <div className="px-4 sm:px-5 py-3.5 border-b border-[#e5e7eb] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">
             <ListPlus className="w-4 h-4 text-[#111827]" />
             <h3 className="text-[14px] font-semibold text-[#111827]">
@@ -58,13 +58,14 @@ export const BatchPasteTitlesModal: React.FC<BatchPasteTitlesModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 rounded-[4px] text-[#6b7280] hover:text-[#111827] hover:bg-[#f3f4f6] cursor-pointer"
+            aria-label="Close modal"
+            className="p-2 sm:p-1 rounded-[4px] text-[#6b7280] hover:text-[#111827] hover:bg-[#f3f4f6] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-3">
+        <div className="p-4 sm:p-5 space-y-3 overflow-y-auto flex-1">
           <p className="text-[12.5px] text-[#4b5563]">
             Paste one title per line (from Notes, Notion, or Google Sheets). Optionally include a
             description hook using <code className="px-1 py-0.5 bg-[#f3f4f6] rounded text-[11px]">Title | 1-line hook</code>.
@@ -92,7 +93,7 @@ export const BatchPasteTitlesModal: React.FC<BatchPasteTitlesModalProps> = ({
           </div>
         </div>
 
-        <div className="px-5 py-3 border-t border-[#e5e7eb] bg-[#f9fafb] flex items-center justify-end gap-2">
+        <div className="px-4 sm:px-5 py-3 border-t border-[#e5e7eb] bg-[#f9fafb] flex flex-wrap items-center justify-end gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}

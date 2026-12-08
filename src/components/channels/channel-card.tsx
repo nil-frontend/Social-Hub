@@ -130,7 +130,7 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
               </p>
             )}
 
-            <div className="flex items-center gap-4 text-xs text-apple-ink-muted mt-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-apple-ink-muted mt-3">
               {subscriberCount && (
                 <>
                   <span className="flex items-center gap-1.5 font-medium text-apple-ink">
@@ -158,7 +158,7 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
             type="button"
             onClick={handleToggle}
             disabled={isPending}
-            className={`p-2 rounded-[4px] border transition-colors cursor-pointer ${
+            className={`p-2.5 sm:p-2 rounded-[4px] border transition-colors cursor-pointer ${
               channel.is_active
                 ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                 : "border-neutral-200 bg-neutral-50 text-neutral-500 hover:text-neutral-900"
@@ -172,7 +172,7 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
             type="button"
             onClick={handleDisconnect}
             disabled={isPending}
-            className="p-2 rounded-[4px] border border-neutral-200 hover:border-rose-200 hover:bg-rose-50 text-neutral-500 hover:text-rose-600 transition-colors cursor-pointer"
+            className="p-2.5 sm:p-2 rounded-[4px] border border-neutral-200 hover:border-rose-200 hover:bg-rose-50 text-neutral-500 hover:text-rose-600 transition-colors cursor-pointer"
             title="Disconnect Channel"
           >
             <Trash2 className="w-3.5 h-3.5" />

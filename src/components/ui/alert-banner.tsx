@@ -34,7 +34,7 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({
   return (
     <div
       className={cn(
-        "p-3.5 rounded-[6px] border text-[13px] flex items-start sm:items-center justify-between gap-3",
+        "p-3.5 rounded-[6px] border text-[13px] flex flex-col sm:flex-row sm:items-center justify-between gap-3",
         styles[variant],
         className
       )}
@@ -43,10 +43,10 @@ export const AlertBanner: React.FC<AlertBannerProps> = ({
         {icons[variant]}
         <div className="min-w-0">
           {title && <p className="font-semibold leading-snug">{title}</p>}
-          <div className="leading-snug">{children}</div>
+          <div className="leading-snug break-words">{children}</div>
         </div>
       </div>
-      {action && <div className="shrink-0">{action}</div>}
+      {action && <div className="shrink-0 flex flex-wrap items-center gap-2">{action}</div>}
     </div>
   );
 };

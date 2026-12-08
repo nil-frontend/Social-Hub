@@ -142,7 +142,7 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
                 </div>
 
                 {/* Metrics & Watch Link */}
-                <div className="flex items-center gap-5 shrink-0 self-end sm:self-center font-mono text-xs">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 shrink-0 self-end sm:self-center font-mono text-xs">
                   <div className="text-right">
                     <span className="text-apple-ink font-bold block">
                       {item.views.toLocaleString()}

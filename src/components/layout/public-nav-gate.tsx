@@ -10,6 +10,8 @@ const WORKSPACE_PREFIXES = [
   "/calendar",
   "/analytics",
   "/history",
+  "/settings",
+  "/admin",
 ];
 
 export const PublicNavGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {

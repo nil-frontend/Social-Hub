@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { usePathname } from "next/navigation";
 import {
   LayoutDashboard,
@@ -22,6 +21,8 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BrandIcon } from "@/components/ui/brand-logo";
+import { InstallAppButton } from "@/components/providers/pwa-provider";
+import { sanitizeSafeHttpsUrl } from "@/lib/storage/hosted-url";
 import { signOut } from "@/app/actions/auth";
 
 export interface AppShellProps {
@@ -63,12 +64,28 @@ export const AppShell: React.FC<AppShellProps> = ({
   const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [userAvatarError, setUserAvatarError] = useState(false);
+  const userAvatarImgRef = useRef<HTMLImageElement | null>(null);
+  const safeUserAvatarUrl = sanitizeSafeHttpsUrl(user?.avatarUrl);
 
-  // Restore persisted collapse state
+  useEffect(() => {
+    setUserAvatarError(false);
+  }, [safeUserAvatarUrl]);
+
+  useEffect(() => {
+    const img = userAvatarImgRef.current;
+    if (safeUserAvatarUrl && !userAvatarError && img && img.complete && img.naturalWidth === 0) {
+      setUserAvatarError(true);
+    }
+  }, [safeUserAvatarUrl, userAvatarError]);
+
+  // Restore persisted collapse state (default collapsed on 768px-1023px tablets for more canvas width)
   useEffect(() => {
     try {
       const saved = localStorage.getItem(SIDEBAR_STORAGE_KEY);
-      if (saved === "true") setCollapsed(true);
+      if (saved === "true" || (saved === null && window.innerWidth < 1024)) {
+        setCollapsed(true);
+      }
     } catch {}
   }, []);
 
@@ -120,7 +137,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             onClick={closeMobile}
             title={isCollapsed ? item.label : undefined}
             className={cn(
-              "group relative flex items-center gap-2.5 h-8 rounded-[6px] text-[13px] transition-colors duration-150",
+              "group relative flex items-center gap-2.5 min-h-[38px] md:min-h-[32px] md:h-8 rounded-[6px] text-[13px] transition-colors duration-150",
               isCollapsed ? "justify-center px-0" : "px-2.5",
               isActive
                 ? "bg-white text-neutral-900 font-medium border border-neutral-200 shadow-apple-soft"
@@ -148,7 +165,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   );
 
   return (
-    <div className="min-h-screen bg-[#fafafa] text-neutral-900 flex">
+    <div className="min-h-[100dvh] bg-[#fafafa] text-neutral-900 flex">
       {/* Desktop Collapsible Left Sidebar */}
       <aside
         className={cn(
@@ -193,14 +210,14 @@ export const AppShell: React.FC<AppShellProps> = ({
           {user && !collapsed && (
             <div className="px-2 py-1.5 flex items-center gap-2 min-w-0">
               <div className="w-6 h-6 rounded-[4px] bg-neutral-200 text-neutral-700 text-[11px] font-semibold flex items-center justify-center overflow-hidden shrink-0">
-                {user.avatarUrl ? (
-                  <Image
-                    src={user.avatarUrl}
+                {safeUserAvatarUrl && !userAvatarError ? (
+                  <img
+                    ref={userAvatarImgRef}
+                    src={safeUserAvatarUrl}
                     alt={user.displayName || "User"}
-                    width={24}
-                    height={24}
+                    referrerPolicy="no-referrer"
+                    onError={() => setUserAvatarError(true)}
                     className="w-full h-full object-cover"
-                    unoptimized
                   />
                 ) : (
                   (user.displayName || user.email || "U").charAt(0).toUpperCase()
@@ -216,6 +233,8 @@ export const AppShell: React.FC<AppShellProps> = ({
               </div>
             </div>
           )}
+
+          <InstallAppButton variant="sidebar" collapsed={collapsed} />
 
           <form action={signOut}>
             <button
@@ -240,7 +259,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           onClick={() => setMobileOpen(false)}
         >
           <aside
-            className="w-[240px] bg-[#fafafa] border-r border-neutral-200 h-full flex flex-col"
+            className="w-[260px] max-w-[82vw] bg-[#fafafa] border-r border-neutral-200 h-full flex flex-col pb-[env(safe-area-inset-bottom)]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="h-[48px] border-b border-neutral-200 flex items-center justify-between px-3">
@@ -251,17 +270,19 @@ export const AppShell: React.FC<AppShellProps> = ({
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
-                className="p-1.5 rounded-[4px] text-neutral-500 hover:text-neutral-900"
+                className="p-2 rounded-[4px] text-neutral-500 hover:text-neutral-900"
+                aria-label="Close navigation"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
             {renderNavLinks(false, () => setMobileOpen(false))}
-            <div className="p-2 border-t border-neutral-200">
+            <div className="p-2 border-t border-neutral-200 space-y-1">
+              <InstallAppButton variant="sidebar" />
               <form action={signOut}>
                 <button
                   type="submit"
-                  className="w-full flex items-center gap-2 h-8 px-2.5 rounded-[6px] text-[12.5px] text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60"
+                  className="w-full flex items-center gap-2 min-h-[38px] px-2.5 rounded-[6px] text-[12.5px] text-neutral-600 hover:text-neutral-900 hover:bg-neutral-200/60"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>Sign Out</span>
@@ -274,13 +295,13 @@ export const AppShell: React.FC<AppShellProps> = ({
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Minimal 48px Sticky Top Bar */}
-        <header className="sticky top-0 z-20 h-[48px] bg-white border-b border-neutral-200 px-4 sm:px-6 flex items-center justify-between gap-4">
+        {/* Minimal Responsive Sticky Top Bar */}
+        <header className="sticky top-0 z-20 min-h-[48px] py-1.5 bg-white border-b border-neutral-200 px-4 sm:px-6 flex flex-wrap items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
               onClick={() => setMobileOpen(true)}
-              className="md:hidden p-1.5 -ml-1.5 rounded-[4px] text-neutral-600 hover:bg-neutral-100"
+              className="md:hidden p-2 -ml-1.5 rounded-[4px] text-neutral-600 hover:bg-neutral-100"
               aria-label="Open navigation"
             >
               <Menu className="w-4 h-4" />
@@ -290,32 +311,33 @@ export const AppShell: React.FC<AppShellProps> = ({
               {title}
             </h1>
             {subtitle && (
-              <span className="hidden sm:inline text-[12.5px] text-neutral-400 truncate">
+              <span className="hidden md:inline text-[12.5px] text-neutral-400 truncate">
                 / {subtitle}
               </span>
             )}
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 flex-wrap justify-end max-w-full">
             <button
               type="button"
               onClick={openCommandPalette}
-              className="hidden sm:inline-flex items-center gap-2 h-8 px-2.5 rounded-[4px] bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 text-[12px] text-neutral-500 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 h-8 px-2.5 rounded-[4px] bg-neutral-50 hover:bg-neutral-100 border border-neutral-200 text-[12px] text-neutral-500 transition-colors cursor-pointer"
               title="Quick Jump (⌘K)"
+              aria-label="Quick Jump"
             >
               <Search className="w-3.5 h-3.5 text-neutral-400" strokeWidth={1.65} />
-              <span>Jump</span>
-              <kbd className="text-[10px] font-mono text-neutral-400 bg-white border border-neutral-200 px-1 py-0.2 rounded-[2px]">
+              <span className="hidden sm:inline">Jump</span>
+              <kbd className="hidden sm:inline text-[10px] font-mono text-neutral-400 bg-white border border-neutral-200 px-1 py-0.2 rounded-[2px]">
                 ⌘K
               </kbd>
             </button>
 
-            {action && <div className="flex items-center gap-2">{action}</div>}
+            {action && <div className="flex items-center gap-2 flex-wrap">{action}</div>}
           </div>
         </header>
 
         {/* Page Content */}
-        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+        <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 sm:py-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
           {children}
         </main>
       </div>

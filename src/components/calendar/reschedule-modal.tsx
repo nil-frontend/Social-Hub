@@ -168,9 +168,9 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
       />
 
       {/* Modal Dialog */}
-      <div className="relative w-full max-w-lg bg-white rounded-[8px] border border-neutral-200 shadow-apple-product z-10 overflow-hidden">
+      <div className="relative w-full max-w-lg max-h-[90dvh] flex flex-col bg-white rounded-[8px] border border-neutral-200 shadow-apple-product z-10 overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-neutral-200 bg-white flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-neutral-200 bg-white flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-[6px] bg-neutral-100 flex items-center justify-center border border-neutral-200">
               <Calendar className="w-4 h-4 text-neutral-700" />
@@ -185,15 +185,17 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-800 hover:bg-neutral-100 transition-colors cursor-pointer"
+            aria-label="Close modal"
+            className="w-9 h-9 sm:w-7 sm:h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-800 hover:bg-neutral-100 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="p-5 space-y-4">
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
           {/* Video Metadata Card */}
           <div className="p-3.5 rounded-[6px] bg-neutral-50 border border-neutral-200 space-y-2.5">
             <div className="flex items-start justify-between gap-3">
@@ -283,7 +285,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
               )}
 
               {/* Quick Offset Presets */}
-              <div className="flex items-center gap-1.5 pt-1">
+              <div className="flex flex-wrap items-center gap-1.5 pt-1">
                 <span className="text-[11px] text-apple-ink-muted">Quick Presets:</span>
                 <button
                   type="button"
@@ -297,7 +299,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
                       )}T${pad(now.getHours())}:${pad(now.getMinutes())}`
                     );
                   }}
-                  className="px-2 py-0.5 text-[11px] rounded-md bg-apple-parchment hover:bg-apple-hairline text-apple-ink border border-apple-hairline transition-colors"
+                  className="px-2.5 py-1 sm:py-0.5 text-[11px] rounded-md bg-apple-parchment hover:bg-apple-hairline text-apple-ink border border-apple-hairline transition-colors cursor-pointer"
                 >
                   +2 Hours
                 </button>
@@ -313,7 +315,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
                       )}T${pad(d.getHours())}:${pad(d.getMinutes())}`
                     );
                   }}
-                  className="px-2 py-0.5 text-[11px] rounded-md bg-apple-parchment hover:bg-apple-hairline text-apple-ink border border-apple-hairline transition-colors"
+                  className="px-2.5 py-1 sm:py-0.5 text-[11px] rounded-md bg-apple-parchment hover:bg-apple-hairline text-apple-ink border border-apple-hairline transition-colors cursor-pointer"
                 >
                   +1 Day
                 </button>
@@ -329,7 +331,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
                       )}T${pad(d.getHours())}:${pad(d.getMinutes())}`
                     );
                   }}
-                  className="px-2 py-0.5 text-[11px] rounded-md bg-apple-parchment hover:bg-apple-hairline text-apple-ink border border-apple-hairline transition-colors"
+                  className="px-2.5 py-1 sm:py-0.5 text-[11px] rounded-md bg-apple-parchment hover:bg-apple-hairline text-apple-ink border border-apple-hairline transition-colors cursor-pointer"
                 >
                   +1 Week
                 </button>
@@ -346,7 +348,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="px-6 py-4 border-t border-apple-hairline bg-apple-canvas/90 backdrop-blur-sm flex items-center justify-between">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-apple-hairline bg-apple-canvas/90 backdrop-blur-sm flex flex-wrap items-center justify-between gap-2 shrink-0">
           {drop.status === "scheduled" ? (
             <button
               type="button"

@@ -23,8 +23,8 @@ export const PlatformDistributionChart: React.FC<PlatformDistributionProps> = ({
   const igViews = shares.find((s) => s.platform === "instagram")?.views || 0;
 
   return (
-    <AppleCard variant="canvas" className="p-6 space-y-4 shadow-apple-soft">
-      <div className="flex items-center justify-between">
+    <AppleCard variant="canvas" className="p-4 sm:p-6 space-y-4 shadow-apple-soft">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-[15px] font-semibold text-apple-ink">
             Audience Distribution by Platform

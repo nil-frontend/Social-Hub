@@ -152,7 +152,7 @@ export const VideoDropzone: React.FC<VideoDropzoneProps> = ({
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           onClick={() => !disabled && fileInputRef.current?.click()}
-          className={`border-2 border-dashed rounded-2xl p-10 text-center transition-all cursor-pointer select-none ${
+          className={`border-2 border-dashed rounded-2xl p-6 sm:p-10 text-center transition-all cursor-pointer select-none ${
             isDragging
               ? "border-apple-blue bg-apple-blue/5 scale-[0.99]"
               : "border-apple-hairline hover:border-apple-blue/60 bg-apple-canvas hover:bg-apple-pearl/40"
@@ -202,7 +202,7 @@ export const VideoDropzone: React.FC<VideoDropzoneProps> = ({
                 <h4 className="text-[15px] font-medium text-apple-ink truncate">
                   {selectedFile.name}
                 </h4>
-                <div className="flex items-center gap-2 text-xs text-apple-ink-muted mt-0.5">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-apple-ink-muted mt-0.5">
                   <span>{formatBytes(selectedFile.size)}</span>
                   {metadata?.duration ? (
                     <>

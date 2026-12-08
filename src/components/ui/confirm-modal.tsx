@@ -48,12 +48,12 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
       onClick={() => !isLoading && onClose()}
     >
       <div
-        className="w-full max-w-md bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
+        className="w-full max-w-md max-h-[90dvh] flex flex-col bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div
               className={`w-7 h-7 rounded-[4px] border flex items-center justify-center shrink-0 ${
@@ -77,14 +77,14 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isLoading}
-            className="w-7 h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-200/60 transition-colors cursor-pointer disabled:opacity-50"
+            className="w-9 h-9 sm:w-7 sm:h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-200/60 transition-colors cursor-pointer disabled:opacity-50"
             aria-label="Close confirmation"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 space-y-4">
+        <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
           <p className="text-[13px] text-neutral-600 leading-relaxed">
             {description}
           </p>
@@ -124,7 +124,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           )}
         </div>
 
-        <div className="px-5 py-3.5 border-t border-neutral-200 bg-neutral-50 flex items-center justify-end gap-2">
+        <div className="px-4 sm:px-5 py-3.5 border-t border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-end gap-2 shrink-0">
           <AppleButton
             type="button"
             variant="secondary"

@@ -4,6 +4,7 @@ import { LogOut } from "lucide-react";
 import { signOut, getCurrentUser } from "@/app/actions/auth";
 import { BrandIcon } from "@/components/ui/brand-logo";
 import { UserNavDropdown } from "@/components/layout/user-nav-dropdown";
+import { InstallAppButton } from "@/components/providers/pwa-provider";
 
 export const GlobalNav = async () => {
   const user = await getCurrentUser();
@@ -17,26 +18,27 @@ export const GlobalNav = async () => {
     "Creator";
 
   return (
-    <header className="sticky top-0 z-50 h-[48px] bg-[#0a0a0a] text-white/90 px-6 flex items-center justify-between border-b border-white/10 text-[12px] tracking-tight">
-      <div className="max-w-7xl mx-auto w-full flex items-center justify-between">
-        <Link href="/" prefetch={true} className="flex items-center gap-2 hover:opacity-90 transition-opacity">
+    <header className="sticky top-0 z-50 min-h-[48px] bg-[#0a0a0a] text-white/90 px-4 sm:px-6 flex items-center justify-between border-b border-white/10 text-[12px] tracking-tight">
+      <div className="max-w-7xl mx-auto w-full flex items-center justify-between gap-3">
+        <Link href="/" prefetch={true} className="flex items-center gap-2 hover:opacity-90 transition-opacity shrink-0">
           <BrandIcon size={20} />
           <span className="font-semibold tracking-tight text-[13.5px] text-white">Social-Hub</span>
         </Link>
 
-        <nav className="hidden md:flex items-center gap-6 text-[12px] text-white/70">
+        <nav className="flex items-center gap-3 sm:gap-6 text-[12px] text-white/70">
           <Link href="/dashboard" prefetch={true} className="hover:text-white transition-colors">
             Workspace
           </Link>
-          <Link href="/privacy" prefetch={true} className="hover:text-white transition-colors">
+          <Link href="/privacy" prefetch={true} className="hidden sm:inline hover:text-white transition-colors">
             Privacy
           </Link>
-          <Link href="/terms" prefetch={true} className="hover:text-white transition-colors">
+          <Link href="/terms" prefetch={true} className="hidden sm:inline hover:text-white transition-colors">
             Terms
           </Link>
         </nav>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-2">
+          <InstallAppButton variant="nav" />
           {user ? (
             <div className="flex items-center gap-2">
               <UserNavDropdown

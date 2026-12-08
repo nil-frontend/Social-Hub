@@ -1,25 +1,21 @@
 "use client";
 
 import React from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { formatBytes } from "@/lib/utils";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
+import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import type { ChannelUploadProgress } from "@/lib/youtube/dispatcher";
 import { 
-  Tv, 
   ExternalLink, 
   CheckCircle2, 
   AlertCircle, 
   Clock,
   Loader2, 
-  Sparkles,
   ArrowRight,
-  Share2,
-  Instagram
 } from "lucide-react";
 
 interface UploadProgressModalProps {
@@ -50,7 +46,7 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-950/45">
       <AppleCard
         variant="canvas"
-        className="w-full max-w-xl p-6 rounded-[8px] shadow-apple-product space-y-5 max-h-[90vh] flex flex-col"
+        className="w-full max-w-xl p-4 sm:p-6 rounded-[8px] shadow-apple-product space-y-5 max-h-[90dvh] flex flex-col"
       >
         {/* Modal Header */}
         <div className="space-y-1 text-center sm:text-left">
@@ -85,40 +81,22 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
             const isFacebook = channel.platform === "facebook";
             const isInstagram = channel.platform === "instagram";
 
-            const fallbackBg = isYouTube
-              ? "bg-red-50 text-red-600"
-              : isFacebook
-              ? "bg-blue-50 text-blue-600"
-              : isInstagram
-              ? "bg-pink-50 text-pink-600"
-              : "bg-apple-pearl text-apple-ink-muted";
-
             return (
               <div
                 key={channel.channelId}
-                className="p-4 rounded-xl border border-apple-hairline bg-apple-parchment/40 space-y-2.5"
+                className="p-3.5 sm:p-4 rounded-xl border border-apple-hairline bg-apple-parchment/40 space-y-2.5"
               >
                 {/* Channel Header */}
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`w-8 h-8 rounded-lg overflow-hidden ${fallbackBg} shrink-0 flex items-center justify-center`}>
-                      {channel.avatarUrl ? (
-                        <Image
-                          src={channel.avatarUrl}
-                          alt={channel.channelName}
-                          width={32}
-                          height={32}
-                          className="object-cover w-full h-full"
-                          unoptimized
-                        />
-                      ) : isYouTube ? (
-                        <Tv className="w-4 h-4" />
-                      ) : isFacebook ? (
-                        <Share2 className="w-4 h-4" />
-                      ) : (
-                        <Instagram className="w-4 h-4" />
-                      )}
-                    </div>
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <ChannelAvatar
+                      src={channel.avatarUrl}
+                      alt={channel.channelName}
+                      platform={channel.platform || "youtube"}
+                      channelId={channel.channelId}
+                      className="w-8 h-8 rounded-lg"
+                      iconClassName="w-4 h-4"
+                    />
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="text-[13px] font-medium text-apple-ink truncate">
@@ -233,7 +211,7 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="pt-4 border-t border-apple-divider-soft flex items-center justify-between gap-4">
+        <div className="pt-4 border-t border-apple-divider-soft flex flex-wrap items-center justify-between gap-3 shrink-0">
           <Link
             href="/history"
             onClick={onClose}

@@ -97,7 +97,7 @@ export const ThumbnailPicker: React.FC<ThumbnailPickerProps> = ({
             className="object-cover"
             unoptimized
           />
-          <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+          <div className="absolute inset-0 bg-black/35 sm:bg-black/40 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
             <AppleButton
               size="sm"
               variant="secondary"

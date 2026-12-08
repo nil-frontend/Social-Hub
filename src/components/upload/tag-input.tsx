@@ -57,7 +57,7 @@ export const TagInput: React.FC<TagInputProps> = ({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="text-xs font-medium text-apple-ink flex items-center gap-1.5">
           <TagIcon className="w-3.5 h-3.5 text-apple-ink-muted" />
           <span>Tags & Keywords</span>
@@ -87,7 +87,7 @@ export const TagInput: React.FC<TagInputProps> = ({
             <button
               type="button"
               onClick={() => removeTag(index)}
-              className="text-apple-ink-muted hover:text-rose-600 rounded-full p-0.5 transition-colors"
+              className="text-apple-ink-muted hover:text-rose-600 rounded-full p-1 sm:p-0.5 transition-colors cursor-pointer"
               title="Remove tag"
             >
               <X className="w-3 h-3" />

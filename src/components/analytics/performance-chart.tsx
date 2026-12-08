@@ -125,11 +125,11 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({
   const hoveredPoint = hoverIndex !== null ? timeline[hoverIndex] : null;
 
   return (
-    <AppleCard variant="canvas" className="p-6 space-y-5 shadow-apple-soft">
+    <AppleCard variant="canvas" className="p-4 sm:p-6 space-y-5 shadow-apple-soft">
       {/* Header Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h3 className="text-[15px] font-semibold text-apple-ink flex items-center gap-2">
+          <h3 className="text-[15px] font-semibold text-apple-ink flex flex-wrap items-center gap-2">
             <span>Audience View Trajectory</span>
             <span className="text-[11px] text-apple-ink-muted font-normal">
               (Live Cross-Platform Streaming Data)
@@ -233,14 +233,17 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({
         </button>
       </div>
 
-      {/* SVG Canvas Area */}
-      <div ref={containerRef} className="relative w-full overflow-hidden select-none">
-        <svg
-          viewBox={`0 0 ${svgWidth} ${svgHeight}`}
-          className="w-full h-auto cursor-crosshair"
-          onMouseMove={handleMouseMove}
-          onMouseLeave={handleMouseLeave}
-        >
+      {/* SVG Canvas Area (horizontally scrollable on narrow screens so labels stay legible, with touch & mouse support) */}
+      <div ref={containerRef} className="relative w-full overflow-x-auto select-none">
+        <div className="relative min-w-[540px] sm:min-w-0">
+          <svg
+            viewBox={`0 0 ${svgWidth} ${svgHeight}`}
+            className="w-full h-auto cursor-crosshair touch-pan-x"
+            onMouseMove={handleMouseMove}
+            onPointerMove={(e) => handleMouseMove(e as unknown as React.MouseEvent<SVGSVGElement>)}
+            onPointerDown={(e) => handleMouseMove(e as unknown as React.MouseEvent<SVGSVGElement>)}
+            onMouseLeave={handleMouseLeave}
+          >
           <defs>
             {/* Gradients for area fills */}
             <linearGradient id="yt-gradient" x1="0" y1="0" x2="0" y2="1">
@@ -399,7 +402,7 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({
             style={{
               left: `${Math.min(
                 80,
-                Math.max(10, (getX(hoverIndex) / svgWidth) * 100)
+                Math.max(15, (getX(hoverIndex) / svgWidth) * 100)
               )}%`,
               transform: "translateX(-50%)",
             }}
@@ -441,6 +444,7 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({
             </div>
           </div>
         )}
+        </div>
       </div>
     </AppleCard>
   );

@@ -34,13 +34,13 @@ export const InstagramPreConnectModal: React.FC<InstagramPreConnectModalProps> =
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
+        className="w-full max-w-lg max-h-[90dvh] flex flex-col bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-[6px] bg-fuchsia-50 border border-fuchsia-200 text-fuchsia-600 flex items-center justify-center shrink-0">
               <Instagram className="w-4 h-4" strokeWidth={1.65} />
@@ -57,7 +57,7 @@ export const InstagramPreConnectModal: React.FC<InstagramPreConnectModalProps> =
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-200/60 transition-colors cursor-pointer"
+            className="w-9 h-9 sm:w-7 sm:h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-200/60 transition-colors cursor-pointer shrink-0"
             aria-label="Close modal"
           >
             <X className="w-4 h-4" />
@@ -65,7 +65,7 @@ export const InstagramPreConnectModal: React.FC<InstagramPreConnectModalProps> =
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-4 text-[13px] text-neutral-700">
+        <div className="p-4 sm:p-5 space-y-4 text-[13px] text-neutral-700 overflow-y-auto flex-1">
           <div className="p-3.5 rounded-[6px] bg-amber-50 border border-amber-200 text-amber-950 flex items-start gap-2.5">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" strokeWidth={1.65} />
             <div className="space-y-1 leading-relaxed">
@@ -129,7 +129,7 @@ export const InstagramPreConnectModal: React.FC<InstagramPreConnectModalProps> =
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-neutral-200 bg-neutral-50 flex items-center justify-end gap-2">
+        <div className="px-4 sm:px-5 py-3.5 border-t border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-end gap-2 shrink-0">
           <AppleButton type="button" variant="secondary" size="sm" onClick={onClose}>
             Cancel
           </AppleButton>
@@ -172,13 +172,13 @@ export const InstagramTesterGuideModal: React.FC<InstagramTesterGuideModalProps>
       onClick={onClose}
     >
       <div
-        className="w-full max-w-lg bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
+        className="w-full max-w-lg max-h-[90dvh] flex flex-col bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
         role="dialog"
         aria-modal="true"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-[6px] bg-fuchsia-50 border border-fuchsia-200 text-fuchsia-600 flex items-center justify-center shrink-0">
               <Instagram className="w-4 h-4" strokeWidth={1.65} />
@@ -195,7 +195,7 @@ export const InstagramTesterGuideModal: React.FC<InstagramTesterGuideModalProps>
           <button
             type="button"
             onClick={onClose}
-            className="w-7 h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-200/60 transition-colors cursor-pointer"
+            className="w-9 h-9 sm:w-7 sm:h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 hover:bg-neutral-200/60 transition-colors cursor-pointer shrink-0"
             aria-label="Close modal"
           >
             <X className="w-4 h-4" />
@@ -203,7 +203,7 @@ export const InstagramTesterGuideModal: React.FC<InstagramTesterGuideModalProps>
         </div>
 
         {/* Body */}
-        <div className="p-5 space-y-3.5 text-[12.5px] text-neutral-700 max-h-[75vh] overflow-y-auto">
+        <div className="p-4 sm:p-5 space-y-3.5 text-[12.5px] text-neutral-700 overflow-y-auto flex-1">
           {status === "invite_sent" ? (
             <div className="p-3.5 rounded-[6px] bg-emerald-50 border border-emerald-200 text-emerald-950 flex items-start gap-2.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" strokeWidth={1.65} />
@@ -294,7 +294,7 @@ export const InstagramTesterGuideModal: React.FC<InstagramTesterGuideModalProps>
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 border-t border-neutral-200 bg-neutral-50 flex items-center justify-end gap-2">
+        <div className="px-4 sm:px-5 py-3.5 border-t border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-end gap-2 shrink-0">
           {showGoToChannels && (
             <Link href="/channels" onClick={onClose}>
               <AppleButton type="button" variant="secondary" size="sm">

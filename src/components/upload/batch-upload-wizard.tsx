@@ -369,7 +369,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
 
       {/* Success Notification */}
       {successMessage && (
-        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-xs flex items-center justify-between animate-in fade-in">
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-emerald-800 text-xs flex flex-wrap items-center justify-between gap-2 animate-in fade-in">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
             <span className="font-medium">{successMessage}</span>
@@ -481,13 +481,13 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
                   <label className="text-xs font-medium text-apple-ink">
                     Stagger Interval Frequency
                   </label>
-                  <div className="grid grid-cols-3 gap-1.5">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                     {STAGGER_OPTIONS.map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
                         onClick={() => setIntervalPreset(opt.id)}
-                        className={`px-2 py-1.5 text-xs font-medium rounded-lg border transition-all text-center cursor-pointer ${
+                        className={`px-2 py-2 sm:py-1.5 text-xs font-medium rounded-lg border transition-all text-center cursor-pointer ${
                           intervalPreset === opt.id
                             ? "bg-apple-ink text-white border-apple-ink shadow-2xs"
                             : "bg-apple-parchment/60 text-apple-ink-muted border-apple-hairline hover:text-apple-ink"
@@ -531,7 +531,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
           {/* Queue Item Cards (Smooth Drag & Drop Reorder + Manual Time Edit) */}
           {queue.length > 0 && (
             <section className="space-y-3">
-              <h3 className="text-[14.5px] font-semibold text-neutral-900 flex items-center justify-between gap-2">
+              <h3 className="text-[14.5px] font-semibold text-neutral-900 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2">
                 <span className="tabular-nums">3. Review Queue ({queue.length})</span>
                 <span className="text-xs text-neutral-500 font-normal">
                   Slider icon for hook/desc/tags &bull; Pencil for time &bull; Drag handle to reorder

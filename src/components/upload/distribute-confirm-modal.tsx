@@ -120,16 +120,17 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
             type="button"
             onClick={onClose}
             disabled={isDispatching}
-            className="w-7 h-7 rounded-[4px] bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center text-neutral-600 transition-colors cursor-pointer"
+            aria-label="Close modal"
+            className="w-9 h-9 sm:w-7 sm:h-7 rounded-[4px] bg-neutral-100 hover:bg-neutral-200 flex items-center justify-center text-neutral-600 transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Modal Body */}
-        <div className="px-5 py-4 overflow-y-auto space-y-5 text-sm">
+        <div className="px-4 sm:px-5 py-4 overflow-y-auto space-y-5 text-sm">
           {/* Video Overview Tile */}
-          <div className="p-3.5 rounded-[6px] bg-neutral-50 border border-neutral-200 flex gap-3.5 items-start">
+          <div className="p-3.5 rounded-[6px] bg-neutral-50 border border-neutral-200 flex flex-col sm:flex-row gap-3.5 items-start">
             {thumbnailPreview ? (
               <img
                 src={thumbnailPreview}
@@ -205,8 +206,8 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
 
           {/* Destination Channel Selector */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <label className="text-[14px] font-semibold text-apple-ink flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="text-[14px] font-semibold text-apple-ink flex flex-wrap items-center gap-2">
                 <Layers className="w-4 h-4 text-apple-blue" />
                 <span>Destination Channels</span>
                 <span className="text-xs font-normal text-apple-ink-muted">
@@ -321,7 +322,7 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="px-6 py-4 border-t border-apple-hairline flex items-center justify-end gap-3 bg-apple-parchment/30">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-apple-hairline flex flex-wrap items-center justify-end gap-2.5 bg-apple-parchment/30 shrink-0">
           <AppleButton
             type="button"
             variant="ghost"

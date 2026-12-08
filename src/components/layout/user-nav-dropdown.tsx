@@ -80,7 +80,7 @@ export const UserNavDropdown: React.FC<UserNavDropdownProps> = ({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 text-[12px] text-white/90 hover:text-white bg-white/5 hover:bg-white/10 active:scale-95 px-2.5 py-1 rounded-apple-pill border border-white/10 transition-all cursor-pointer select-none"
+        className="flex items-center gap-2 text-[12px] text-white/90 hover:text-white bg-white/5 hover:bg-white/10 active:scale-95 px-2.5 py-1.5 rounded-apple-pill border border-white/10 transition-all cursor-pointer select-none min-h-[34px]"
         aria-expanded={isOpen}
         title="View account details"
       >
@@ -108,7 +108,7 @@ export const UserNavDropdown: React.FC<UserNavDropdownProps> = ({
 
       {/* Apple-Styled Frosted Popover Card */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-[#161618]/95 backdrop-blur-2xl border border-white/15 shadow-apple-card z-50 p-3.5 text-white animate-in fade-in zoom-in-95 duration-150">
+        <div className="absolute right-0 mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-2xl bg-[#161618]/95 backdrop-blur-2xl border border-white/15 shadow-apple-card z-50 p-3.5 text-white animate-in fade-in zoom-in-95 duration-150">
           {/* User Identity Section */}
           <div className="flex items-start gap-3 p-1 mb-2">
             {safeAvatarUrl && !avatarError ? (
@@ -165,7 +165,7 @@ export const UserNavDropdown: React.FC<UserNavDropdownProps> = ({
             <Link
               href="/dashboard"
               onClick={() => setIsOpen(false)}
-              className="flex items-center gap-2.5 px-3 py-1.5 text-[12px] text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+              className="flex items-center gap-2.5 px-3 py-2 text-[12.5px] text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
             >
               <LayoutDashboard className="w-3.5 h-3.5 text-white/60" />
               <span>Workspace Dashboard</span>
@@ -173,7 +173,7 @@ export const UserNavDropdown: React.FC<UserNavDropdownProps> = ({
             <Link
               href="/channels"
               onClick={() => setIsOpen(false)}
-              className="flex items-center gap-2.5 px-3 py-1.5 text-[12px] text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+              className="flex items-center gap-2.5 px-3 py-2 text-[12.5px] text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
             >
               <Tv className="w-3.5 h-3.5 text-white/60" />
               <span>Connected Channels</span>
@@ -181,7 +181,7 @@ export const UserNavDropdown: React.FC<UserNavDropdownProps> = ({
             <Link
               href="/upload"
               onClick={() => setIsOpen(false)}
-              className="flex items-center gap-2.5 px-3 py-1.5 text-[12px] text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+              className="flex items-center gap-2.5 px-3 py-2 text-[12.5px] text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
             >
               <UploadCloud className="w-3.5 h-3.5 text-white/60" />
               <span>Distribute Video</span>
@@ -189,7 +189,7 @@ export const UserNavDropdown: React.FC<UserNavDropdownProps> = ({
             <Link
               href="/settings"
               onClick={() => setIsOpen(false)}
-              className="flex items-center gap-2.5 px-3 py-1.5 text-[12px] text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
+              className="flex items-center gap-2.5 px-3 py-2 text-[12.5px] text-white/80 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
             >
               <Settings className="w-3.5 h-3.5 text-white/60" />
               <span>Settings & AI Key</span>

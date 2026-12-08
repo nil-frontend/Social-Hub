@@ -108,15 +108,15 @@ export default async function AccountStatusPage() {
           </p>
 
           <div className="rounded-[6px] border border-neutral-200 bg-neutral-50 p-4 space-y-2.5 text-[12.5px]">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-neutral-500">Signed-in email</span>
-              <span className="font-medium text-neutral-900 truncate">
+              <span className="font-medium text-neutral-900 truncate max-w-full">
                 {user.email}
               </span>
             </div>
 
             {accessState.accessStartsAt && (
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-neutral-500">Access starts</span>
                 <span className="font-medium text-neutral-900 tabular-nums">
                   <LocalTime date={accessState.accessStartsAt} />
@@ -125,7 +125,7 @@ export default async function AccountStatusPage() {
             )}
 
             {accessState.accessExpiresAt && (
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-neutral-500">Access ends</span>
                 <span className="font-medium text-neutral-900 tabular-nums">
                   <LocalTime date={accessState.accessExpiresAt} />
@@ -143,7 +143,7 @@ export default async function AccountStatusPage() {
             )}
           </div>
 
-          <div className="flex items-center justify-between gap-3 pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <span className="text-[12px] text-neutral-500">
               Refresh this page after approval or window start.
             </span>

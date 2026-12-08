@@ -319,7 +319,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* AI Content Engine Modal Trigger */}
           <AppleButton
             type="button"
@@ -388,7 +388,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
 
           {/* Step 3: Video Details / Metadata Form */}
           <section className="space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-[15px] font-semibold text-apple-ink">
                 3. Video Details & Optimization
               </h3>
@@ -403,11 +403,11 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               </button>
             </div>
 
-            <AppleCard variant="canvas" className="p-6 space-y-5 shadow-apple-soft">
+            <AppleCard variant="canvas" className="p-4 sm:p-6 space-y-5 shadow-apple-soft">
               {/* Title */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <label className="text-xs font-medium text-apple-ink">
                       Title <span className="text-rose-500">*</span>
                     </label>
@@ -436,8 +436,8 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
 
               {/* Description */}
               <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <label className="text-xs font-medium text-apple-ink">
                       Description
                     </label>
@@ -563,7 +563,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               {/* Scheduled Release Section */}
               <div className="pt-3 border-t border-apple-divider-soft space-y-3">
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Calendar className="w-4 h-4 text-apple-blue" />
                     <span className="text-[13px] font-medium text-apple-ink">
                       Schedule for Future Release
@@ -636,7 +636,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               </div>
             </div>
 
-            <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
+            <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-end">
               <AppleButton
                 type="button"
                 variant="secondary"
@@ -671,17 +671,17 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
 
         {/* Right Col: Channel Selector & Dispatch Action */}
         <div className="space-y-6">
-          <AppleCard variant="canvas" className="p-6 shadow-apple-soft">
+          <AppleCard variant="canvas" className="p-4 sm:p-6 shadow-apple-soft">
             <div className="flex items-center justify-between mb-4">
               <h4 className="text-[15px] font-semibold text-apple-ink">
                 Target Channels
               </h4>
-              <div className="flex items-center gap-2 text-[11px] text-apple-blue">
+              <div className="flex items-center gap-2 text-xs text-apple-blue">
                 <button
                   type="button"
                   onClick={selectAllChannels}
                   disabled={isDispatching}
-                  className="hover:underline disabled:opacity-50"
+                  className="px-1.5 py-1 hover:underline disabled:opacity-50 cursor-pointer"
                 >
                   All
                 </button>
@@ -690,7 +690,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                   type="button"
                   onClick={deselectAllChannels}
                   disabled={isDispatching}
-                  className="hover:underline disabled:opacity-50"
+                  className="px-1.5 py-1 hover:underline disabled:opacity-50 cursor-pointer"
                 >
                   None
                 </button>
@@ -698,11 +698,11 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
             </div>
 
             {/* Platform Filter Tabs */}
-            <div className="flex items-center gap-1 mb-3 overflow-x-auto pb-1 text-xs">
+            <div className="flex items-center gap-1.5 mb-3 overflow-x-auto pb-1 text-xs">
               <button
                 type="button"
                 onClick={() => setPlatformFilter("all")}
-                className={`px-2.5 py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer ${
+                className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 ${
                   platformFilter === "all"
                     ? "bg-neutral-900 border-neutral-900 text-white font-medium"
                     : "bg-neutral-50 border-neutral-200 text-neutral-600 hover:text-neutral-900"
@@ -713,7 +713,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               <button
                 type="button"
                 onClick={() => setPlatformFilter("youtube")}
-                className={`px-2.5 py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer ${
+                className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 ${
                   platformFilter === "youtube"
                     ? "bg-red-600 border-red-600 text-white font-medium"
                     : "bg-neutral-50 border-neutral-200 text-neutral-600 hover:text-neutral-900"
@@ -724,7 +724,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               <button
                 type="button"
                 onClick={() => setPlatformFilter("facebook")}
-                className={`px-2.5 py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer ${
+                className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 ${
                   platformFilter === "facebook"
                     ? "bg-blue-600 border-blue-600 text-white font-medium"
                     : "bg-neutral-50 border-neutral-200 text-neutral-600 hover:text-neutral-900"
@@ -735,7 +735,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               <button
                 type="button"
                 onClick={() => setPlatformFilter("instagram")}
-                className={`px-2.5 py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer ${
+                className={`px-2.5 py-1.5 sm:py-1 rounded-[4px] border transition-colors tabular-nums cursor-pointer whitespace-nowrap shrink-0 ${
                   platformFilter === "instagram"
                     ? "bg-fuchsia-600 border-fuchsia-600 text-white font-medium"
                     : "bg-neutral-50 border-neutral-200 text-neutral-600 hover:text-neutral-900"

@@ -3,6 +3,7 @@ import { AppleButton } from "@/components/ui/apple/button";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { BrandIcon } from "@/components/ui/brand-logo";
+import { InstallAppButton } from "@/components/providers/pwa-provider";
 import {
   Tv,
   Layers,
@@ -15,9 +16,9 @@ import {
 
 export default function HomePage() {
   return (
-    <div className="flex flex-col min-h-[calc(100vh-48px)] bg-[#fafafa]">
+    <div className="flex flex-col min-h-[calc(100dvh-48px)] bg-[#fafafa]">
       {/* Hero Section */}
-      <section className="py-20 px-6 text-center max-w-4xl mx-auto flex flex-col items-center">
+      <section className="py-14 sm:py-20 px-4 sm:px-6 text-center max-w-4xl mx-auto flex flex-col items-center">
         <div className="mb-5 flex items-center justify-center">
           <BrandIcon size={56} />
         </div>
@@ -48,6 +49,7 @@ export default function HomePage() {
               Connect Channels
             </AppleButton>
           </Link>
+          <InstallAppButton variant="hero" />
         </div>
       </section>
 
@@ -111,8 +113,18 @@ export default function HomePage() {
       </section>
 
       {/* Footer */}
-      <footer className="mt-auto py-6 border-t border-neutral-200 text-center text-xs text-neutral-500 bg-white">
-        <p>Social-Hub &bull; Multi-Channel Video Distribution Studio</p>
+      <footer className="mt-auto py-6 px-4 border-t border-neutral-200 text-center text-xs text-neutral-500 bg-white">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+          <p>Social-Hub &bull; Multi-Channel Video Distribution Studio</p>
+          <div className="flex items-center gap-4">
+            <Link href="/privacy" className="hover:text-neutral-900 transition-colors">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="hover:text-neutral-900 transition-colors">
+              Terms of Service
+            </Link>
+          </div>
+        </div>
       </footer>
     </div>
   );

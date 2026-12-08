@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Social-Hub | Offline</title>
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      body {
+        margin: 0;
+        min-height: 100dvh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        background: #fafafa;
+        color: #111827;
+        font-family: -apple-system, BlinkMacSystemFont, "Inter", system-ui, sans-serif;
+      }
+      .card {
+        width: 100%;
+        max-width: 400px;
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        padding: 28px 24px;
+        text-align: center;
+        box-shadow: 0 10px 30px rgba(17, 24, 39, 0.06);
+      }
+      .icon {
+        width: 56px;
+        height: 56px;
+        border-radius: 12px;
+        margin-bottom: 16px;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 18px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+      }
+      p {
+        margin: 0 0 20px;
+        font-size: 13.5px;
+        line-height: 1.5;
+        color: #6b7280;
+      }
+      button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 40px;
+        padding: 0 18px;
+        border-radius: 6px;
+        border: 1px solid #111827;
+        background: #111827;
+        color: #ffffff;
+        font-size: 13.5px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #1f2937;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <img class="icon" src="/icons/icon-192x192.png" alt="Social-Hub" />
+      <h1>You are currently offline</h1>
+      <p>
+        Social-Hub needs an active internet connection to sync your channels, upload videos, and manage scheduled drops.
+      </p>
+      <button type="button" onclick="window.location.reload()">Try Again</button>
+    </main>
+  </body>
+</html>

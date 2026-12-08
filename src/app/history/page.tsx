@@ -154,7 +154,7 @@ export default async function HistoryPage() {
                         </div>
 
                         {task.error_message && (
-                          <p className="text-xs text-rose-700 bg-rose-50 px-2.5 py-1 rounded-[4px] border border-rose-200 mt-1 inline-block">
+                          <p className="text-xs text-rose-700 bg-rose-50 px-2.5 py-1 rounded-[4px] border border-rose-200 mt-1 break-words max-w-full">
                             {task.error_message}
                           </p>
                         )}
@@ -162,7 +162,7 @@ export default async function HistoryPage() {
                     </div>
 
                     {/* Right: Status Badge, Retry & Watch Link */}
-                    <div className="flex items-center justify-between md:justify-end gap-2.5 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-neutral-100">
+                    <div className="flex flex-wrap items-center justify-between md:justify-end gap-2.5 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-neutral-100">
                       <div>
                         {isScheduledStatus && (
                           <AppleBadge variant="warning" size="md">
