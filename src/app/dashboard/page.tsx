@@ -10,6 +10,7 @@ import { getConnectedChannels } from "@/app/actions/channels";
 import { getMyInstagramTesterRequestsAction } from "@/app/actions/instagram-requests";
 import { getPublishStats, getPublishHistory } from "@/app/actions/tasks";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
+import { resolveEffectiveTaskStatus } from "@/lib/utils/task-status";
 import {
   Tv,
   UploadCloud,
@@ -203,16 +204,16 @@ export default async function DashboardPage() {
 
             <div className="space-y-2">
               {recentTasks.map((task) => {
-                const isPublished = task.status === "published";
-                const isScheduledStatus = task.status === "scheduled";
-                const isFailed = task.status === "failed";
-                const isProcessing = task.status === "processing" || task.status === "uploading";
-                const isPending = task.status === "pending";
-
-                const isScheduledRelease = Boolean(task.scheduled_publish_at);
-                const isFutureScheduled =
-                  isScheduledRelease &&
-                  new Date(task.scheduled_publish_at!) > new Date();
+                const effectiveStatus = resolveEffectiveTaskStatus({
+                  status: task.status,
+                  platform: task.platform,
+                  scheduledPublishAt: task.scheduled_publish_at,
+                });
+                const isPublished = effectiveStatus === "published";
+                const isScheduledStatus = effectiveStatus === "scheduled";
+                const isFailed = effectiveStatus === "failed";
+                const isProcessing = effectiveStatus === "processing";
+                const isPending = effectiveStatus === "pending";
 
                 const watchUrl = sanitizeSafeHttpUrl(
                   task.platform_video_url ||
@@ -280,16 +281,16 @@ export default async function DashboardPage() {
                       </div>
 
                       <div className="flex items-center gap-2.5 shrink-0">
-                        {(isScheduledStatus || (isPublished && isFutureScheduled)) && (
+                        {isScheduledStatus && (
                           <AppleBadge variant="warning" size="sm">
                             <Clock className="w-3 h-3" />
                             <span>Scheduled</span>
                           </AppleBadge>
                         )}
-                        {isPublished && !isFutureScheduled && (
+                        {isPublished && (
                           <AppleBadge variant="success" size="sm">
                             <CheckCircle2 className="w-3 h-3" />
-                            <span>Published</span>
+                            <span>Live</span>
                           </AppleBadge>
                         )}
                         {isProcessing && (

@@ -9,6 +9,7 @@ import { getValidMetaToken } from "@/lib/meta/token-manager";
 import { uuidSchema, validateFacebookScheduleWindow } from "@/lib/validation/schemas";
 import { cleanupStorageIfUnused } from "@/lib/workers/cron-auth";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { resolveEffectiveTaskStatus } from "@/lib/utils/task-status";
 import type { CalendarDrop, DropStatus } from "@/types/calendar";
 import type { Platform } from "@/types/database";
 
@@ -83,21 +84,17 @@ export async function getScheduledDrops(): Promise<CalendarDrop[]> {
           const channel = task.social_accounts;
           const platform = (channel?.platform as Platform) || "youtube";
           const effectiveScheduledAt = task.scheduled_publish_at || draft.scheduled_publish_at;
-          const scheduledTimeMs = effectiveScheduledAt
-            ? new Date(effectiveScheduledAt).getTime()
-            : NaN;
-          const isFutureScheduled =
-            !Number.isNaN(scheduledTimeMs) && scheduledTimeMs > Date.now();
-          const isNativeAutoPublisher = platform !== "instagram";
-
-          let status: DropStatus = "scheduled";
-          if (task.status === "failed") {
-            status = "failed";
-          } else if (task.status === "published") {
-            status = isNativeAutoPublisher && isFutureScheduled ? "scheduled" : "published";
-          } else if (task.status === "scheduled") {
-            status = isNativeAutoPublisher && !isFutureScheduled ? "published" : "scheduled";
-          }
+          const resolved = resolveEffectiveTaskStatus({
+            status: task.status,
+            platform,
+            scheduledPublishAt: effectiveScheduledAt,
+          });
+          const status: DropStatus =
+            resolved === "failed"
+              ? "failed"
+              : resolved === "published"
+              ? "published"
+              : "scheduled";
 
           drops.push({
             id: task.id,

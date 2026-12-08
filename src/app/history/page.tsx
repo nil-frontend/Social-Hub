@@ -7,6 +7,7 @@ import { LocalTime } from "@/components/ui/local-time";
 import { RetryTaskButton } from "@/components/history/retry-task-button";
 import { getPublishHistory } from "@/app/actions/tasks";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
+import { resolveEffectiveTaskStatus } from "@/lib/utils/task-status";
 import {
   Clock,
   ExternalLink,
@@ -79,17 +80,17 @@ export default async function HistoryPage() {
         ) : (
           <div className="space-y-2.5">
             {tasks.map((task) => {
-              const isPublished = task.status === "published";
-              const isScheduledStatus = task.status === "scheduled";
-              const isCancelled = task.status === "cancelled";
-              const isFailed = task.status === "failed";
-              const isProcessing = task.status === "processing" || task.status === "uploading";
-              const isPending = task.status === "pending";
-
-              const isScheduledRelease = Boolean(task.scheduled_publish_at);
-              const isFutureScheduled =
-                isScheduledRelease &&
-                new Date(task.scheduled_publish_at!) > new Date();
+              const effectiveStatus = resolveEffectiveTaskStatus({
+                status: task.status,
+                platform: task.platform,
+                scheduledPublishAt: task.scheduled_publish_at,
+              });
+              const isPublished = effectiveStatus === "published";
+              const isScheduledStatus = effectiveStatus === "scheduled";
+              const isCancelled = effectiveStatus === "cancelled";
+              const isFailed = effectiveStatus === "failed";
+              const isProcessing = effectiveStatus === "processing";
+              const isPending = effectiveStatus === "pending";
 
               const watchUrl = sanitizeSafeHttpUrl(
                 task.platform_video_url ||
@@ -150,7 +151,7 @@ export default async function HistoryPage() {
                               <span>•</span>
                               <span className="text-neutral-700 font-medium flex items-center gap-1 bg-neutral-100 px-1.5 py-0.5 rounded-[4px] border border-neutral-200 tabular-nums">
                                 <Calendar className="w-3 h-3 text-neutral-500" />
-                                <span>Scheduled:</span>
+                                <span>{isPublished ? "Live at:" : "Scheduled:"}</span>
                                 <LocalTime date={task.scheduled_publish_at} />
                               </span>
                             </>
@@ -176,16 +177,16 @@ export default async function HistoryPage() {
                     {/* Right: Status Badge, Retry & Watch Link */}
                     <div className="flex items-center justify-between md:justify-end gap-2.5 shrink-0 pt-2 md:pt-0 border-t md:border-t-0 border-neutral-100">
                       <div>
-                        {(isScheduledStatus || (isPublished && isFutureScheduled)) && (
+                        {isScheduledStatus && (
                           <AppleBadge variant="warning" size="md">
                             <Clock className="w-3.5 h-3.5" />
                             <span>Scheduled Drop</span>
                           </AppleBadge>
                         )}
-                        {isPublished && !isFutureScheduled && (
+                        {isPublished && (
                           <AppleBadge variant="success" size="md">
                             <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Published</span>
+                            <span>Live</span>
                           </AppleBadge>
                         )}
                         {isProcessing && (
