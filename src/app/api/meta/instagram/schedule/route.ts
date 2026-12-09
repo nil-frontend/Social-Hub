@@ -104,9 +104,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (existingTask.status === "published" || existingTask.status === "processing") {
+    if (
+      existingTask.status === "published" ||
+      existingTask.status === "processing" ||
+      existingTask.status === "cancelled"
+    ) {
       return NextResponse.json(
-        { error: `Cannot reschedule a task that is already ${existingTask.status}.` },
+        { error: `Cannot schedule a task that is already ${existingTask.status}.` },
         { status: 409 }
       );
     }
@@ -128,7 +132,7 @@ export async function POST(request: NextRequest) {
       })
       .eq("id", taskId)
       .eq("user_id", user.id)
-      .in("status", ["pending", "scheduled", "failed"])
+      .in("status", ["pending", "uploading", "scheduled", "failed"])
       .select("id");
 
     if (updateErr) {
