@@ -1,3 +1,5 @@
+import type { BatchDraftItemPayload } from "@/types/database";
+
 export interface BatchDefaultsConfig {
   descriptionTemplate: string;
   defaultTags: string[];
@@ -167,4 +169,52 @@ export function deleteBatchPreset(id: string): BatchMetadataPreset[] {
   const next = loadBatchPresets().filter((p) => p.id !== id);
   window.localStorage.setItem(PRESET_STORAGE_KEY, JSON.stringify(next));
   return next;
+}
+
+/**
+ * Matches newly selected local files against saved batch draft items using:
+ * 1) exact filename + byte size, 2) case-insensitive filename, 3) identical byte size.
+ */
+export function matchFilesToBatchDraftItems<
+  TFile extends { name: string; size: number }
+>(
+  files: TFile[],
+  pendingItems: BatchDraftItemPayload[]
+): {
+  matchedEntries: Array<{ file: TFile; draftItem: BatchDraftItemPayload | null }>;
+  remainingPending: BatchDraftItemPayload[];
+} {
+  if (pendingItems.length === 0) {
+    return {
+      matchedEntries: files.map((file) => ({ file, draftItem: null })),
+      remainingPending: [],
+    };
+  }
+
+  const remaining = [...pendingItems];
+  const matchedEntries = files.map((file) => {
+    const fileLower = file.name.toLowerCase();
+
+    let matchIdx = remaining.findIndex(
+      (item) => item.filename === file.name && item.fileSizeBytes === file.size
+    );
+    if (matchIdx === -1) {
+      matchIdx = remaining.findIndex(
+        (item) => item.filename.toLowerCase() === fileLower
+      );
+    }
+    if (matchIdx === -1) {
+      matchIdx = remaining.findIndex(
+        (item) => item.fileSizeBytes > 0 && item.fileSizeBytes === file.size
+      );
+    }
+
+    if (matchIdx !== -1) {
+      const [draftItem] = remaining.splice(matchIdx, 1);
+      return { file, draftItem };
+    }
+    return { file, draftItem: null };
+  });
+
+  return { matchedEntries, remainingPending: remaining };
 }

@@ -24,6 +24,10 @@ export const UploadTabsContainer: React.FC<UploadTabsContainerProps> = ({
     draft: VideoDraft;
     key: number;
   } | null>(null);
+  const [batchDraftToLoad, setBatchDraftToLoad] = useState<{
+    draft: VideoDraft;
+    key: number;
+  } | null>(null);
 
   const openBatchTab = () => {
     setHasMountedBatch(true);
@@ -34,15 +38,17 @@ export const UploadTabsContainer: React.FC<UploadTabsContainerProps> = ({
     setDrafts((prev) => [saved, ...prev.filter((d) => d.id !== saved.id)]);
   };
 
-  const upsertBatchDrafts = (savedList: VideoDraft[]) => {
-    const savedIds = new Set(savedList.map((d) => d.id));
-    setDrafts((prev) => [...savedList, ...prev.filter((d) => !savedIds.has(d.id))]);
-  };
-
   const handleLoadDraft = (draft: VideoDraft) => {
     setDraftToLoad({ draft, key: Date.now() });
     setActiveTab("single");
     toast.success(`Loaded draft "${draft.title}" into Single Distribution.`);
+  };
+
+  const handleLoadBatchDraft = (draft: VideoDraft) => {
+    setHasMountedBatch(true);
+    setBatchDraftToLoad({ draft, key: Date.now() });
+    setActiveTab("batch");
+    toast.success(`Restored batch draft "${draft.title}".`);
   };
 
   const handleDraftDeleted = (draftId: string) => {
@@ -114,7 +120,10 @@ export const UploadTabsContainer: React.FC<UploadTabsContainerProps> = ({
         <div className={activeTab === "batch" ? "" : "hidden"}>
           <BatchUploadWizard
             channels={channels}
-            onDraftsSaved={upsertBatchDrafts}
+            draftToLoad={batchDraftToLoad}
+            onDraftSaved={upsertDraft}
+            onDraftDeleted={handleDraftDeleted}
+            onOpenDrafts={() => setActiveTab("drafts")}
           />
         </div>
       )}
@@ -123,6 +132,7 @@ export const UploadTabsContainer: React.FC<UploadTabsContainerProps> = ({
         <DraftsPanel
           drafts={drafts}
           onLoadDraft={handleLoadDraft}
+          onLoadBatchDraft={handleLoadBatchDraft}
           onDraftDeleted={handleDraftDeleted}
           onStartNewUpload={() => setActiveTab("single")}
         />

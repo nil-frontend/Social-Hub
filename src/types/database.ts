@@ -69,9 +69,39 @@ export interface SocialAccount {
   updated_at: string;
 }
 
+export type DraftType = "single" | "batch";
+
+export interface BatchDraftItemPayload {
+  title: string;
+  filename: string;
+  fileSizeBytes: number;
+  hook?: string;
+  customDescription?: string;
+  customTags?: string[];
+  hostedVideoUrl?: string;
+  scheduledAt: string;
+  isCustomTime?: boolean;
+}
+
+export interface BatchDraftPayload {
+  startDateTime: string;
+  intervalPreset: "4h" | "8h" | "12h" | "24h" | "48h" | "weekly";
+  batchDefaults: {
+    descriptionTemplate: string;
+    defaultTags: string[];
+    privacyStatus: PrivacyStatus;
+    categoryId: string;
+  };
+  selectedChannelIds: string[];
+  youtubePlaylistByChannel: Record<string, string>;
+  items: BatchDraftItemPayload[];
+}
+
 export interface VideoDraft {
   id: string;
   user_id: string;
+  draft_type?: DraftType;
+  batch_payload?: BatchDraftPayload | null;
   title: string;
   description: string;
   tags: string[];
