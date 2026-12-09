@@ -213,6 +213,22 @@ export const youtubePlaylistAddSchema = z.object({
   videoId: youtubeVideoIdSchema,
 });
 
+export const deleteAccountSchema = z.object({
+  confirmationEmail: z
+    .string()
+    .trim()
+    .email("Please enter your valid account email address to confirm."),
+});
+
+export function matchesConfirmationEmail(
+  inputEmail: string,
+  accountEmail: string
+): boolean {
+  const a = inputEmail.trim().toLowerCase();
+  const b = accountEmail.trim().toLowerCase();
+  return Boolean(a && b && a === b);
+}
+
 /**
  * Validates Facebook native scheduling window (10 minutes to 30 days in the future).
  */

@@ -31,6 +31,7 @@ export const RATE_LIMITS = {
   ANALYTICS_READ: { scope: "analytics:read", maxRequests: 20, windowSeconds: 60 },
   YOUTUBE_PLAYLISTS_READ: { scope: "yt:playlists", maxRequests: 60, windowSeconds: 60 },
   AVATAR_REFRESH: { scope: "channels:avatar_refresh", maxRequests: 30, windowSeconds: 60 },
+  ACCOUNT_DELETE: { scope: "account:delete", maxRequests: 3, windowSeconds: 300, failClosed: true },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export interface RateLimitResult {

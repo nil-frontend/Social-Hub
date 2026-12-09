@@ -14,6 +14,8 @@ import {
   updateDisplayNameSchema,
   updatePasswordSchema,
   saveGeminiKeySchema,
+  deleteAccountSchema,
+  matchesConfirmationEmail,
 } from "@/lib/validation/schemas";
 
 export interface UserSettingsData {
@@ -315,5 +317,120 @@ export async function removeGeminiKeyAction(): Promise<{
 
   revalidatePath("/settings");
   revalidatePath("/upload");
+  return { success: true };
+}
+
+/**
+ * Permanently deletes the authenticated user's scheduled storage files, workspace records,
+ * and Supabase Auth user after verifying case-insensitive email confirmation.
+ */
+export async function deleteOwnAccountAction(confirmationEmail: string): Promise<{
+  success: boolean;
+  error?: string;
+}> {
+  const auth = await requireApprovedUser();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+  const { user } = auth;
+
+  const rl = await checkRateLimit(RATE_LIMITS.ACCOUNT_DELETE, `user:${user.id}`);
+  if (!rl.allowed) {
+    return {
+      success: false,
+      error: `Too many deletion attempts. Please wait ${rl.retryAfterSeconds}s and try again.`,
+    };
+  }
+
+  const parsed = parseBody(deleteAccountSchema, { confirmationEmail });
+  if (!parsed.success) {
+    return { success: false, error: parsed.error };
+  }
+
+  if (!user.email || !matchesConfirmationEmail(parsed.data.confirmationEmail, user.email)) {
+    return {
+      success: false,
+      error: "Entered email does not match your signed-in account email.",
+    };
+  }
+
+  const admin = createAdminClient();
+
+  // Protect against locking out the sole remaining workspace administrator
+  const { data: profile } = await admin
+    .from("profiles")
+    .select("role")
+    .eq("id", user.id)
+    .single();
+
+  if (profile?.role === "admin") {
+    const { count: otherAdminCount, error: adminCheckErr } = await admin
+      .from("profiles")
+      .select("id", { count: "exact", head: true })
+      .eq("role", "admin")
+      .neq("id", user.id);
+
+    if (adminCheckErr) {
+      return {
+        success: false,
+        error: "Unable to verify administrator status before deletion.",
+      };
+    }
+
+    if (!otherAdminCount || otherAdminCount < 1) {
+      return {
+        success: false,
+        error:
+          "You are the sole workspace admin. Assign another admin before deleting this account.",
+      };
+    }
+  }
+
+  // Best-effort cleanup of user-owned media in `scheduled-videos` bucket (`${user.id}/...`)
+  try {
+    const { data: folders } = await admin.storage
+      .from("scheduled-videos")
+      .list(user.id, { limit: 1000 });
+
+    const pathsToRemove: string[] = [];
+    for (const entry of folders || []) {
+      if (!entry.name) continue;
+      if (entry.id !== null) {
+        pathsToRemove.push(`${user.id}/${entry.name}`);
+      } else {
+        const nestedPrefix = `${user.id}/${entry.name}`;
+        const { data: nestedFiles } = await admin.storage
+          .from("scheduled-videos")
+          .list(nestedPrefix, { limit: 1000 });
+        for (const f of nestedFiles || []) {
+          if (f.name && f.id !== null) {
+            pathsToRemove.push(`${nestedPrefix}/${f.name}`);
+          }
+        }
+      }
+    }
+
+    for (let i = 0; i < pathsToRemove.length; i += 100) {
+      await admin.storage
+        .from("scheduled-videos")
+        .remove(pathsToRemove.slice(i, i + 100));
+    }
+  } catch (storageErr) {
+    console.warn("[Account Deletion] Storage cleanup warning:", storageErr);
+  }
+
+  const { error: deleteErr } = await admin.auth.admin.deleteUser(user.id);
+  if (deleteErr) {
+    console.error("[Account Deletion] auth.admin.deleteUser failed:", deleteErr);
+    return {
+      success: false,
+      error: deleteErr.message || "Failed to delete user account.",
+    };
+  }
+
+  const supabase = await createClient();
+  await supabase.auth.signOut().catch(() => {});
+  revalidatePath("/", "layout");
+
   return { success: true };
 }
