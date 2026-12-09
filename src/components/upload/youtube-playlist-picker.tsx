@@ -42,17 +42,18 @@ export const YouTubePlaylistPicker: React.FC<YouTubePlaylistPickerProps> = ({
   const [stateByChannel, setStateByChannel] = useState<
     Record<string, ChannelPlaylistState>
   >({});
-  const requestedRef = useRef<Set<string>>(new Set());
+  const fetchedRef = useRef<Set<string>>(new Set());
+  const inFlightRef = useRef<Set<string>>(new Set());
 
   const fetchPlaylistsForChannel = async (
     channelId: string,
     forceRefresh = false,
     signal?: AbortSignal
   ) => {
-    if (!forceRefresh && requestedRef.current.has(channelId)) {
+    if (!forceRefresh && (fetchedRef.current.has(channelId) || inFlightRef.current.has(channelId))) {
       return;
     }
-    requestedRef.current.add(channelId);
+    inFlightRef.current.add(channelId);
 
     setStateByChannel((prev) => ({
       ...prev,
@@ -70,6 +71,9 @@ export const YouTubePlaylistPicker: React.FC<YouTubePlaylistPickerProps> = ({
         { signal }
       );
       const data = await res.json().catch(() => ({}));
+
+      if (signal?.aborted) return;
+      fetchedRef.current.add(channelId);
 
       if (!res.ok) {
         setStateByChannel((prev) => ({
@@ -98,8 +102,10 @@ export const YouTubePlaylistPicker: React.FC<YouTubePlaylistPickerProps> = ({
         },
       }));
     } catch (err: any) {
-      if (err?.name === "AbortError") return;
-      requestedRef.current.delete(channelId);
+      if (err?.name === "AbortError") {
+        // Strict Mode cleanup or unmount aborted before completion; allow clean retry on remount
+        return;
+      }
       setStateByChannel((prev) => ({
         ...prev,
         [channelId]: {
@@ -109,13 +115,15 @@ export const YouTubePlaylistPicker: React.FC<YouTubePlaylistPickerProps> = ({
           needsReconnect: false,
         },
       }));
+    } finally {
+      inFlightRef.current.delete(channelId);
     }
   };
 
   useEffect(() => {
     const controller = new AbortController();
     for (const ch of youtubeChannels) {
-      if (!requestedRef.current.has(ch.id)) {
+      if (!fetchedRef.current.has(ch.id)) {
         void fetchPlaylistsForChannel(ch.id, false, controller.signal);
       }
     }
@@ -126,6 +134,11 @@ export const YouTubePlaylistPicker: React.FC<YouTubePlaylistPickerProps> = ({
   if (youtubeChannels.length === 0) {
     return null;
   }
+
+  const isAnyLoading = youtubeChannels.some((ch) => {
+    const s = stateByChannel[ch.id];
+    return !s || s.loading;
+  });
 
   const handleSelectPlaylist = (channelId: string, playlistId: string) => {
     const next = { ...selectedPlaylists };
@@ -148,17 +161,18 @@ export const YouTubePlaylistPicker: React.FC<YouTubePlaylistPickerProps> = ({
         </div>
         <button
           type="button"
-          disabled={disabled}
+          disabled={disabled || isAnyLoading}
           onClick={() => {
             for (const ch of youtubeChannels) {
+              fetchedRef.current.delete(ch.id);
               void fetchPlaylistsForChannel(ch.id, true);
             }
           }}
           title="Refresh YouTube playlists"
           className="inline-flex items-center gap-1 text-[11px] text-apple-ink-muted hover:text-apple-ink px-1.5 py-0.5 rounded-[4px] border border-transparent hover:border-apple-hairline transition-colors cursor-pointer disabled:opacity-50"
         >
-          <RefreshCw className="w-3 h-3" />
-          <span>Refresh</span>
+          <RefreshCw className={`w-3 h-3 ${isAnyLoading ? "animate-spin" : ""}`} />
+          <span>{isAnyLoading ? "Loading..." : "Refresh"}</span>
         </button>
       </div>
 
