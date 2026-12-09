@@ -348,6 +348,7 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
               isDispatching
             }
             isLoading={isDispatching}
+            loadingText="Starting Upload..."
             className="shadow-apple-soft"
           >
             <UploadCloud className="w-4 h-4 mr-1.5" />

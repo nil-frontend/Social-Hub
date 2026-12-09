@@ -14,6 +14,7 @@ import {
   Clock,
   Eye,
   FileVideo,
+  Loader2,
   Pencil,
   Trash2,
   UploadCloud,
@@ -177,7 +178,11 @@ export const DraftsPanel: React.FC<DraftsPanelProps> = ({
                   aria-label={`Delete ${draft.title}`}
                   className="p-2 rounded-[4px] border border-neutral-200 text-neutral-500 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 transition-colors disabled:opacity-50 cursor-pointer"
                 >
-                  <Trash2 className="w-4 h-4" />
+                  {isDeleting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-4 h-4" />
+                  )}
                 </button>
               </div>
             </AppleCard>

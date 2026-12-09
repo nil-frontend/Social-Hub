@@ -157,7 +157,7 @@ export const InstagramTesterCard: React.FC<InstagramTesterCardProps> = ({
               aria-label="Instagram username or profile link"
             />
           </div>
-          <AppleButton type="submit" size="sm" isLoading={isPending} className="shrink-0">
+          <AppleButton type="submit" size="sm" isLoading={isPending} loadingText="Submitting..." className="shrink-0">
             <Send className="w-3.5 h-3.5" />
             <span>Submit Handle</span>
           </AppleButton>

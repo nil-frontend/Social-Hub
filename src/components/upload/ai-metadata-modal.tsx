@@ -236,6 +236,7 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
                 variant="primary"
                 size="sm"
                 isLoading={isGenerating}
+                loadingText="Generating..."
                 disabled={!topic.trim()}
                 onClick={handleGenerate}
                 className="bg-purple-600 hover:bg-purple-700 active:bg-purple-800 shadow-sm text-white"

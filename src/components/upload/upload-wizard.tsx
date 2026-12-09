@@ -29,7 +29,7 @@ import {
 } from "@/lib/youtube/dispatcher";
 import { validatePreflightSync, type SocialPlatform } from "@/lib/validation/video-preflight";
 import type { SocialAccount, VideoDraft } from "@/types/database";
-import { Tv, Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, AlertTriangle, Share2, Instagram, Sparkles, Wand2 } from "lucide-react";
+import { Tv, Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, AlertTriangle, Share2, Instagram, Sparkles, Wand2, Loader2 } from "lucide-react";
 
 interface UploadWizardProps {
   channels: SocialAccount[];
@@ -407,6 +407,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
             size="sm"
             onClick={handleSaveDraft}
             isLoading={isSavingDraft}
+            loadingText="Saving Draft..."
             disabled={!title || isDispatching}
           >
             <Bookmark className="w-3.5 h-3.5" />
@@ -560,7 +561,11 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
                     disabled={isGeneratingTags || isDispatching}
                     className="inline-flex items-center gap-1 text-[11px] text-purple-600 hover:text-purple-800 font-medium hover:underline transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    <Sparkles className="w-2.5 h-2.5" />
+                    {isGeneratingTags ? (
+                      <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-2.5 h-2.5" />
+                    )}
                     <span>{isGeneratingTags ? "Generating Tags..." : "AI Auto-Tags"}</span>
                   </button>
                 </div>
@@ -720,6 +725,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
                 size="md"
                 onClick={handleSaveDraft}
                 isLoading={isSavingDraft}
+                loadingText="Saving Draft..."
                 disabled={!title || isDispatching}
               >
                 <Bookmark className="w-4 h-4 mr-1" />

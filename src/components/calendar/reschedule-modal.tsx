@@ -373,6 +373,7 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
                 size="sm"
                 onClick={validateAndRequestReschedule}
                 isLoading={isUpdating}
+                loadingText="Saving..."
                 disabled={isCancelling}
               >
                 Save New Time

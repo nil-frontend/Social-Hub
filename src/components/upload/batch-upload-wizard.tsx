@@ -665,6 +665,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
                 size="md"
                 onClick={handleSaveBatchDrafts}
                 isLoading={isSavingDrafts}
+                loadingText="Saving Drafts..."
                 disabled={queue.length === 0 || isBatchRunning}
               >
                 <Bookmark className="w-4 h-4 mr-1" />
@@ -676,16 +677,15 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
                 size="md"
                 onClick={handleOpenBatchConfirm}
                 isLoading={isBatchRunning}
+                loadingText="Queuing Batch..."
                 disabled={queue.length === 0 || selectedChannelIds.length === 0 || isBatchRunning}
                 className="shadow-apple-soft"
               >
                 <Calendar className="w-4 h-4 mr-1.5" />
                 <span>
-                  {isBatchRunning
-                    ? "Queuing Batch..."
-                    : queue.length > 0
-                      ? `Schedule ${queue.length} Video${queue.length !== 1 ? "s" : ""}`
-                      : "Schedule Batch"}
+                  {queue.length > 0
+                    ? `Schedule ${queue.length} Video${queue.length !== 1 ? "s" : ""}`
+                    : "Schedule Batch"}
                 </span>
               </AppleButton>
             </div>
@@ -774,13 +774,12 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
               className="w-full shadow-apple-soft"
               disabled={queue.length === 0 || selectedChannelIds.length === 0 || isBatchRunning}
               isLoading={isBatchRunning}
+              loadingText="Queuing Batch..."
               onClick={handleOpenBatchConfirm}
             >
               <Calendar className="w-4 h-4 mr-1.5" />
               <span>
-                {isBatchRunning
-                  ? "Queuing Batch..."
-                  : `Schedule ${queue.length} Video${queue.length !== 1 ? "s" : ""}`}
+                {`Schedule ${queue.length} Video${queue.length !== 1 ? "s" : ""}`}
               </span>
             </AppleButton>
 

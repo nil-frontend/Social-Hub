@@ -34,6 +34,7 @@ export const RetryTaskButton: React.FC<RetryTaskButtonProps> = ({ taskId }) => {
         size="sm"
         onClick={() => setConfirmOpen(true)}
         isLoading={isPending}
+        loadingText="Retrying..."
       >
         <RotateCcw className="w-3.5 h-3.5" />
         <span>Retry</span>

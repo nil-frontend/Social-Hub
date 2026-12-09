@@ -121,13 +121,14 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
 
         <div className="flex items-center gap-2.5">
           {emptyTargetQueueCount > 0 && onClearTargetQueue && (
-            <AppleButton
-              size="sm"
-              variant="secondary"
-              onClick={onClearTargetQueue}
-              isLoading={isClearingTargetQueue}
-              disabled={isClearingTargetQueue}
-            >
+              <AppleButton
+                size="sm"
+                variant="secondary"
+                onClick={onClearTargetQueue}
+                isLoading={isClearingTargetQueue}
+                loadingText="Clearing..."
+                disabled={isClearingTargetQueue}
+              >
               <span>Clear {emptyTargetQueueCount} Empty Drafts</span>
             </AppleButton>
           )}
