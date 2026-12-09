@@ -25,7 +25,7 @@ export const GlobalNav = async () => {
           <span className="font-semibold tracking-tight text-[13.5px] text-white">Social-Hub</span>
         </Link>
 
-        <nav className="flex items-center gap-3 sm:gap-6 text-[12px] text-white/70">
+        <nav className="flex items-center gap-3 sm:gap-4 md:gap-5 text-[12px] text-white/70 whitespace-nowrap">
           <Link href="/dashboard" prefetch={true} className="hover:text-white transition-colors">
             Workspace
           </Link>
@@ -34,6 +34,15 @@ export const GlobalNav = async () => {
           </Link>
           <Link href="/terms" prefetch={true} className="hidden sm:inline hover:text-white transition-colors">
             Terms
+          </Link>
+          <Link href="/grievance" prefetch={true} className="hidden md:inline hover:text-white transition-colors">
+            Grievance
+          </Link>
+          <Link href="/data-deletion" prefetch={true} className="hidden md:inline hover:text-white transition-colors">
+            Data Deletion
+          </Link>
+          <Link href="/cookies" prefetch={true} className="hidden md:inline hover:text-white transition-colors">
+            Cookies
           </Link>
         </nav>
 
