@@ -73,9 +73,9 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
 
   const hasCustomDetails = Boolean(
     item.hook?.trim() ||
-      item.customDescription?.trim() ||
-      (item.customTags && item.customTags.length > 0) ||
-      item.hostedVideoUrl
+    item.customDescription?.trim() ||
+    (item.customTags && item.customTags.length > 0) ||
+    item.hostedVideoUrl
   );
   const exceedsStorageFreeLimit =
     hasInstagramSelected && item.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES;
@@ -84,11 +84,11 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
   const dropDate = new Date(item.scheduledAt);
   const formattedDropTime = !isNaN(dropDate.getTime())
     ? dropDate.toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        hour: "numeric",
-        minute: "2-digit",
-      })
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    })
     : "Invalid time";
 
   const formatFileSize = (bytes: number) => {
@@ -186,11 +186,10 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsDetailsOpen(true)}
-                  className={`px-1.5 py-0.5 rounded-[4px] border font-sans text-[10px] font-medium shrink-0 cursor-pointer ${
-                    item.hostedVideoUrl
+                  className={`px-1.5 py-0.5 rounded-[4px] border font-sans text-[10px] font-medium shrink-0 cursor-pointer ${item.hostedVideoUrl
                       ? "bg-emerald-50 border-emerald-200 text-emerald-700"
                       : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
-                  }`}
+                    }`}
                   title="Configure Hosted Video URL for >50 MB Instagram Reel"
                 >
                   {item.hostedVideoUrl ? "Hosted URL Ready" : ">50 MB • Add Hosted URL"}
@@ -200,116 +199,114 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
           </div>
         </div>
 
-      {/* Right: Manual Time Editor + Delete + Drag Handle */}
-      <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 self-end sm:self-center max-w-full">
-        {isEditingTime ? (
-          <div className="flex flex-wrap items-center gap-1 bg-neutral-50 border border-neutral-200 rounded-[4px] p-1 max-w-full">
-            <input
-              type="datetime-local"
-              min={minAttr}
-              max={maxAttr}
-              value={draftTimeValue}
-              onChange={(e) => setDraftTimeValue(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  confirmTime();
-                } else if (e.key === "Escape") {
-                  setIsEditingTime(false);
-                }
-              }}
-              className="bg-white text-neutral-900 text-[11.5px] border border-neutral-200 rounded-[4px] px-2 py-1 outline-none focus:border-neutral-900 tabular-nums max-w-full min-w-0"
-              autoFocus
-            />
-            <button
-              type="button"
-              onClick={confirmTime}
-              className="w-8 h-8 sm:w-7 sm:h-7 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
-              title="Confirm release time"
-              aria-label="Confirm release time"
-            >
-              <Check className="w-3.5 h-3.5" strokeWidth={2.25} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setIsEditingTime(false)}
-              className="w-8 h-8 sm:w-7 sm:h-7 rounded-[4px] bg-white hover:bg-neutral-100 border border-neutral-200 text-neutral-500 hover:text-neutral-900 flex items-center justify-center transition-colors cursor-pointer shrink-0"
-              title="Cancel time edit"
-              aria-label="Cancel time edit"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5 mr-1">
-            <div className="text-right">
-              <span
-                suppressHydrationWarning
-                className="text-[11.5px] font-medium text-neutral-900 block tabular-nums"
+        {/* Right: Manual Time Editor + Delete + Drag Handle */}
+        <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0 self-end sm:self-center max-w-full">
+          {isEditingTime ? (
+            <div className="flex flex-wrap items-center gap-1 bg-neutral-50 border border-neutral-200 rounded-[4px] p-1 max-w-full">
+              <input
+                type="datetime-local"
+                min={minAttr}
+                max={maxAttr}
+                value={draftTimeValue}
+                onChange={(e) => setDraftTimeValue(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    confirmTime();
+                  } else if (e.key === "Escape") {
+                    setIsEditingTime(false);
+                  }
+                }}
+                className="bg-white text-neutral-900 text-[11.5px] border border-neutral-200 rounded-[4px] px-2 py-1 outline-none focus:border-neutral-900 tabular-nums max-w-full min-w-0"
+                autoFocus
+              />
+              <button
+                type="button"
+                onClick={confirmTime}
+                className="w-8 h-8 sm:w-7 sm:h-7 rounded-[4px] bg-emerald-600 hover:bg-emerald-700 text-white flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                title="Confirm release time"
+                aria-label="Confirm release time"
               >
-                {formattedDropTime}
-              </span>
-              <span
-                className={`text-[9.5px] uppercase font-semibold ${
-                  item.isCustomTime ? "text-amber-600" : "text-apple-blue"
-                }`}
+                <Check className="w-3.5 h-3.5" strokeWidth={2.25} />
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsEditingTime(false)}
+                className="w-8 h-8 sm:w-7 sm:h-7 rounded-[4px] bg-white hover:bg-neutral-100 border border-neutral-200 text-neutral-500 hover:text-neutral-900 flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                title="Cancel time edit"
+                aria-label="Cancel time edit"
               >
-                {item.isCustomTime ? "Custom Time" : "Scheduled"}
-              </span>
+                <X className="w-3.5 h-3.5" />
+              </button>
             </div>
+          ) : (
+            <div className="flex items-center gap-1.5 mr-1">
+              <div className="text-right">
+                <span
+                  suppressHydrationWarning
+                  className="text-[11.5px] font-medium text-neutral-900 block tabular-nums"
+                >
+                  {formattedDropTime}
+                </span>
+                <span
+                  className={`text-[9.5px] uppercase font-semibold ${item.isCustomTime ? "text-amber-600" : "text-apple-blue"
+                    }`}
+                >
+                  {item.isCustomTime ? "Custom Time" : "Scheduled"}
+                </span>
+              </div>
 
-            <button
-              type="button"
-              onClick={startEditingTime}
-              className="w-8 h-8 sm:w-7 sm:h-7 rounded-[4px] border border-transparent hover:border-neutral-200 hover:bg-neutral-100 flex items-center justify-center text-neutral-500 hover:text-neutral-900 transition-colors cursor-pointer"
-              title="Edit release time manually"
-              aria-label="Edit release time manually"
-            >
-              <Pencil className="w-3.5 h-3.5" strokeWidth={1.65} />
-            </button>
-          </div>
-        )}
-
-        {/* Edit Per-Item Details Drawer Toggle */}
-        <button
-          type="button"
-          onClick={() => setIsDetailsOpen((v) => !v)}
-          className={`relative w-8 h-8 sm:w-7 sm:h-7 rounded-[4px] border flex items-center justify-center transition-colors cursor-pointer ${
-            isDetailsOpen
-              ? "bg-neutral-900 border-neutral-900 text-white"
-              : "border-transparent hover:border-neutral-200 hover:bg-neutral-100 text-neutral-500 hover:text-neutral-900"
-          }`}
-          title="Edit hook, description, and episode tags"
-          aria-label="Edit item details"
-        >
-          <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.65} />
-          {hasCustomDetails && !isDetailsOpen && (
-            <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-neutral-900 ring-2 ring-white" />
+              <button
+                type="button"
+                onClick={startEditingTime}
+                className="w-8 h-8 sm:w-7 sm:h-7 rounded-[4px] border border-transparent hover:border-neutral-200 hover:bg-neutral-100 flex items-center justify-center text-neutral-500 hover:text-neutral-900 transition-colors cursor-pointer"
+                title="Edit release time manually"
+                aria-label="Edit release time manually"
+              >
+                <Pencil className="w-3.5 h-3.5" strokeWidth={1.65} />
+              </button>
+            </div>
           )}
-        </button>
 
-        {/* Delete Button */}
-        <button
-          type="button"
-          onClick={() => onRemove(item.id)}
-          className="w-8 h-8 sm:w-7 sm:h-7 rounded-[4px] border border-transparent hover:border-rose-200 hover:bg-rose-50 flex items-center justify-center text-neutral-400 hover:text-rose-600 transition-colors cursor-pointer"
-          title="Remove from batch"
-          aria-label="Remove from batch"
-        >
-          <Trash2 className="w-3.5 h-3.5" strokeWidth={1.65} />
-        </button>
+          {/* Edit Per-Item Details Drawer Toggle */}
+          <button
+            type="button"
+            onClick={() => setIsDetailsOpen((v) => !v)}
+            className={`relative w-8 h-8 sm:w-7 sm:h-7 rounded-[4px] border flex items-center justify-center transition-colors cursor-pointer ${isDetailsOpen
+                ? "bg-neutral-900 border-neutral-900 text-white"
+                : "border-transparent hover:border-neutral-200 hover:bg-neutral-100 text-neutral-500 hover:text-neutral-900"
+              }`}
+            title="Edit hook, description, and episode tags"
+            aria-label="Edit item details"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.65} />
+            {hasCustomDetails && !isDetailsOpen && (
+              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-neutral-900 ring-2 ring-white" />
+            )}
+          </button>
 
-        {/* Drag Handle (right beside Delete button) */}
-        <div
-          onPointerDown={(e) => dragControls.start(e)}
-          style={{ touchAction: "none" }}
-          className="w-8 h-8 sm:w-7 sm:h-7 rounded-[4px] border border-transparent hover:border-neutral-200 hover:bg-neutral-100 flex items-center justify-center text-neutral-400 hover:text-neutral-900 cursor-grab active:cursor-grabbing transition-colors"
-          title="Drag to reorder queue"
-          aria-label="Drag to reorder queue"
-        >
-          <GripVertical className="w-4 h-4" strokeWidth={1.75} />
+          {/* Delete Button */}
+          <button
+            type="button"
+            onClick={() => onRemove(item.id)}
+            className="w-8 h-8 sm:w-7 sm:h-7 rounded-[4px] border border-transparent hover:border-rose-200 hover:bg-rose-50 flex items-center justify-center text-neutral-400 hover:text-rose-600 transition-colors cursor-pointer"
+            title="Remove from batch"
+            aria-label="Remove from batch"
+          >
+            <Trash2 className="w-3.5 h-3.5" strokeWidth={1.65} />
+          </button>
+
+          {/* Drag Handle (right beside Delete button) */}
+          <div
+            onPointerDown={(e) => dragControls.start(e)}
+            style={{ touchAction: "none" }}
+            className="w-8 h-8 sm:w-7 sm:h-7 rounded-[4px] border border-transparent hover:border-neutral-200 hover:bg-neutral-100 flex items-center justify-center text-neutral-400 hover:text-neutral-900 cursor-grab active:cursor-grabbing transition-colors"
+            title="Drag to reorder queue"
+            aria-label="Drag to reorder queue"
+          >
+            <GripVertical className="w-4 h-4" strokeWidth={1.75} />
+          </div>
         </div>
-      </div>
       </div>
 
       {/* Expandable Per-Item Metadata Drawer */}
