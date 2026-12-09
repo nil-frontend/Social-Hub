@@ -1,4 +1,4 @@
-const CACHE_NAME = "social-hub-shell-v1";
+const CACHE_NAME = "social-hub-shell-v2";
 const PRECACHE_URLS = [
   "/offline.html",
   "/icons/icon-192x192.png",
@@ -38,19 +38,25 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Security: Never cache or intercept API calls, OAuth callbacks, or Next RSC data payloads
+  // Security & Dev HMR safety: Never cache API routes, auth callbacks, RSC payloads, or dev HMR updates
   if (
     url.pathname.startsWith("/api/") ||
     url.pathname.startsWith("/auth/") ||
+    url.pathname.startsWith("/_next/webpack-hmr") ||
+    url.pathname.includes(".hot-update.") ||
     url.searchParams.has("_rsc") ||
     request.headers.get("RSC") === "1"
   ) {
     return;
   }
 
-  // Immutable static build chunks and public PWA assets: cache-first
+  // On localhost/127.0.0.1, Next.js dev mode serves unhashed /_next/static/chunks/*.js URLs.
+  // Never cache-first those on local hosts or SSR HTML will mismatch stale client JS bundles.
+  const isLocalHost =
+    url.hostname === "localhost" || url.hostname === "127.0.0.1";
+
   const isImmutableAsset =
-    url.pathname.startsWith("/_next/static/") ||
+    (!isLocalHost && url.pathname.startsWith("/_next/static/")) ||
     url.pathname.startsWith("/icons/") ||
     url.pathname === "/logo.svg";
 

@@ -78,10 +78,16 @@ export function PwaProvider({ children }: { children: React.ReactNode }) {
     window.addEventListener("offline", handleOffline);
     window.addEventListener("online", handleOnline);
 
-    // Register service worker safely at root scope
+    // Register service worker safely at root scope and purge legacy dev-poisoned v1 cache
+    if ("caches" in window) {
+      window.caches.delete("social-hub-shell-v1").catch(() => {});
+    }
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker
         .register("/sw.js", { scope: "/", updateViaCache: "none" })
+        .then((registration) => {
+          registration.update().catch(() => {});
+        })
         .catch((err) => {
           console.warn("Service worker registration skipped:", err);
         });
