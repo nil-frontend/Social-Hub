@@ -5,6 +5,7 @@ import { Reorder, useDragControls } from "motion/react";
 import toast from "react-hot-toast";
 import {
   FileVideo,
+  Play,
   Trash2,
   GripVertical,
   Pencil,
@@ -41,6 +42,7 @@ interface SortableBatchItemProps {
   ) => void;
   onTimeConfirm: (id: string, isoString: string) => void;
   onRemove: (id: string) => void;
+  onPreview: (item: BatchQueueItem) => void;
 }
 
 const SPRING_TRANSITION = {
@@ -62,6 +64,7 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
   onDetailsChange,
   onTimeConfirm,
   onRemove,
+  onPreview,
 }) => {
   const dragControls = useDragControls();
   const [isEditingTime, setIsEditingTime] = useState(false);
@@ -157,9 +160,16 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
             #{index + 1}
           </span>
 
-          <div className="w-8 h-8 rounded-[4px] bg-neutral-100 border border-neutral-200 text-neutral-700 flex items-center justify-center shrink-0">
-            <FileVideo className="w-4 h-4" strokeWidth={1.65} />
-          </div>
+          <button
+            type="button"
+            onClick={() => onPreview(item)}
+            title="Preview video"
+            aria-label={`Preview ${item.title}`}
+            className="group w-8 h-8 rounded-[4px] bg-neutral-100 border border-neutral-200 text-neutral-700 hover:bg-neutral-900 hover:border-neutral-900 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+          >
+            <FileVideo className="w-4 h-4 group-hover:hidden" strokeWidth={1.65} />
+            <Play className="w-3.5 h-3.5 hidden group-hover:block fill-current" />
+          </button>
 
           <div className="min-w-0 flex-1 space-y-0.5">
             <input

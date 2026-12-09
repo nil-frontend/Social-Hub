@@ -14,12 +14,14 @@ import {
 } from "@/components/upload/sortable-batch-item";
 import { BatchDefaultsPanel } from "@/components/upload/batch-defaults-panel";
 import { BatchPasteTitlesModal } from "@/components/upload/batch-paste-titles-modal";
+import { BatchVideoPreviewModal } from "@/components/upload/batch-video-preview-modal";
 import { YouTubePlaylistPicker } from "@/components/upload/youtube-playlist-picker";
 import { useBatchUpload } from "@/components/providers/batch-upload-provider";
 import {
   DEFAULT_BATCH_CONFIG,
   cleanVideoFilename,
   renderBatchTokens,
+  resolveBatchItemMetadata,
   type BatchDefaultsConfig,
 } from "@/lib/batch/metadata-templates";
 import {
@@ -29,10 +31,11 @@ import {
   type StaggerIntervalPreset,
 } from "@/lib/calendar/staggered-scheduler";
 import { generateBatchMetadataAction } from "@/app/actions/ai";
+import { saveBatchVideoDrafts } from "@/app/actions/drafts";
 import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
 import { SUPABASE_FREE_FILE_LIMIT_BYTES } from "@/lib/storage/hosted-url";
 import type { SocialPlatform } from "@/lib/validation/video-preflight";
-import type { SocialAccount } from "@/types/database";
+import type { SocialAccount, VideoDraft } from "@/types/database";
 import {
   UploadCloud,
   Calendar,
@@ -45,13 +48,18 @@ import {
   Share2,
   Instagram,
   Check,
+  Bookmark,
 } from "lucide-react";
 
 interface BatchUploadWizardProps {
   channels: SocialAccount[];
+  onDraftsSaved?: (drafts: VideoDraft[]) => void;
 }
 
-export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }) => {
+export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
+  channels,
+  onDraftsSaved,
+}) => {
   const { isRunning: isBatchRunning, startBatchJob, expandDock } = useBatchUpload();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -86,6 +94,8 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
   const [youtubePlaylistByChannel, setYoutubePlaylistByChannel] = useState<Record<string, string>>({});
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false);
+  const [isSavingDrafts, setIsSavingDrafts] = useState(false);
+  const [previewItemId, setPreviewItemId] = useState<string | null>(null);
 
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -282,6 +292,47 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
     setSelectedChannelIds((prev) =>
       prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
     );
+  };
+
+  // Save entire batch queue metadata as reusable Saved Drafts
+  const handleSaveBatchDrafts = async () => {
+    if (queue.length === 0 || isSavingDrafts) return;
+    setIsSavingDrafts(true);
+    setErrorMessage(null);
+
+    try {
+      const payloads = queue.map((item, idx) => {
+        const resolved = resolveBatchItemMetadata(item, idx, batchDefaults);
+        return {
+          title: resolved.title,
+          description: resolved.description,
+          tags: resolved.tags,
+          category_id: resolved.categoryId,
+          privacy_status: resolved.privacyStatus,
+          made_for_kids: false,
+          scheduled_publish_at: item.scheduledAt || null,
+          original_filename: item.file.name,
+          file_size_bytes: item.file.size,
+        };
+      });
+
+      const res = await saveBatchVideoDrafts(payloads);
+      if (res.error) {
+        toast.error(res.error);
+        setErrorMessage(res.error);
+      } else {
+        if (res.drafts.length > 0) {
+          onDraftsSaved?.(res.drafts);
+        }
+        toast.success(
+          `Saved ${res.drafts.length} draft${res.drafts.length === 1 ? "" : "s"} to Saved Drafts.`
+        );
+      }
+    } catch {
+      toast.error("Failed to save batch drafts.");
+    } finally {
+      setIsSavingDrafts(false);
+    }
   };
 
   // Validate before opening confirmation modal
@@ -582,11 +633,65 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
                     onDetailsChange={handleDetailsChange}
                     onTimeConfirm={handleTimeConfirm}
                     onRemove={handleRemoveItem}
+                    onPreview={(queued) => setPreviewItemId(queued.id)}
                   />
                 ))}
               </Reorder.Group>
             </section>
           )}
+
+          {/* Bottom Action Bar */}
+          <section className="p-4 rounded-[6px] bg-white border border-neutral-200 shadow-apple-soft flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-[6px] bg-neutral-100 border border-neutral-200 text-neutral-800 flex items-center justify-center shrink-0">
+                <Layers className="w-4 h-4" />
+              </div>
+              <div>
+                <h4 className="text-[14px] font-semibold text-apple-ink tracking-tight">
+                  Ready to Schedule Batch?
+                </h4>
+                <p className="text-xs text-apple-ink-muted">
+                  {queue.length === 0
+                    ? "Drop video files above to build your staggered queue."
+                    : selectedChannelIds.length === 0
+                    ? "Select target channels on the right to proceed."
+                    : `Ready to schedule ${queue.length} video${queue.length !== 1 ? "s" : ""} across ${selectedChannelIds.length} channel${selectedChannelIds.length !== 1 ? "s" : ""}.`}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto justify-end">
+              <AppleButton
+                type="button"
+                variant="secondary"
+                size="md"
+                onClick={handleSaveBatchDrafts}
+                isLoading={isSavingDrafts}
+                disabled={queue.length === 0 || isBatchRunning}
+              >
+                <Bookmark className="w-4 h-4 mr-1" />
+                <span>Save Drafts</span>
+              </AppleButton>
+
+              <AppleButton
+                type="button"
+                size="md"
+                onClick={handleOpenBatchConfirm}
+                isLoading={isBatchRunning}
+                disabled={queue.length === 0 || selectedChannelIds.length === 0 || isBatchRunning}
+                className="shadow-apple-soft"
+              >
+                <Calendar className="w-4 h-4 mr-1.5" />
+                <span>
+                  {isBatchRunning
+                    ? "Queuing Batch..."
+                    : queue.length > 0
+                    ? `Schedule ${queue.length} Video${queue.length !== 1 ? "s" : ""}`
+                    : "Schedule Batch"}
+                </span>
+              </AppleButton>
+            </div>
+          </section>
         </div>
 
         {/* Right Col: Channel Destination & Submit Summary */}
@@ -774,6 +879,22 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
         queueCount={queue.length}
         onClose={() => setIsPasteModalOpen(false)}
         onApplyLines={handleApplyPastedLines}
+      />
+
+      <BatchVideoPreviewModal
+        items={queue}
+        activeIndex={
+          previewItemId
+            ? (() => {
+                const idx = queue.findIndex((q) => q.id === previewItemId);
+                return idx >= 0 ? idx : null;
+              })()
+            : null
+        }
+        onClose={() => setPreviewItemId(null)}
+        onSelectIndex={(idx) => {
+          if (queue[idx]) setPreviewItemId(queue[idx].id);
+        }}
       />
     </div>
   );

@@ -34,7 +34,7 @@ const saveDraftSchema = z.object({
  */
 export async function saveVideoDraft(
   draft: Partial<VideoDraft> & { title: string }
-): Promise<{ draftId: string | null; error: string | null }> {
+): Promise<{ draftId: string | null; draft?: VideoDraft | null; error: string | null }> {
   try {
     const auth = await requireApprovedUser();
     if (!auth.ok) {
@@ -78,26 +78,93 @@ export async function saveVideoDraft(
         .update(payload)
         .eq("id", clean.id)
         .eq("user_id", user.id)
-        .select("id")
+        .select("*")
         .single();
 
       if (error) throw error;
       revalidatePath("/upload");
-      return { draftId: data?.id || clean.id, error: null };
+      return {
+        draftId: (data as VideoDraft | null)?.id || clean.id,
+        draft: (data as VideoDraft | null) || null,
+        error: null,
+      };
     } else {
       const { data, error } = await supabase
         .from("video_drafts")
         .insert(payload)
-        .select("id")
+        .select("*")
         .single();
 
       if (error) throw error;
       revalidatePath("/upload");
-      return { draftId: data?.id || null, error: null };
+      return {
+        draftId: (data as VideoDraft | null)?.id || null,
+        draft: (data as VideoDraft | null) || null,
+        error: null,
+      };
     }
   } catch (err: any) {
     console.error("Error saving video draft:", err);
-    return { draftId: null, error: err?.message || "Failed to save draft" };
+    return { draftId: null, draft: null, error: err?.message || "Failed to save draft" };
+  }
+}
+
+const saveBatchDraftsSchema = z.array(saveDraftSchema).min(1).max(15);
+
+/**
+ * Saves a batch of queued video metadata drafts in one validated database insert.
+ */
+export async function saveBatchVideoDrafts(
+  drafts: Array<Partial<VideoDraft> & { title: string }>
+): Promise<{ drafts: VideoDraft[]; error: string | null }> {
+  try {
+    const auth = await requireApprovedUser();
+    if (!auth.ok) {
+      return { drafts: [], error: auth.error };
+    }
+    const { user } = auth;
+    const supabase = await createClient();
+
+    const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `user:${user.id}:draft_batch`);
+    if (!rl.allowed) {
+      return {
+        drafts: [],
+        error: `Too many draft saves. Please wait ${rl.retryAfterSeconds}s.`,
+      };
+    }
+
+    const parsed = parseBody(saveBatchDraftsSchema, drafts);
+    if (!parsed.success) {
+      return { drafts: [], error: parsed.error };
+    }
+
+    const now = new Date().toISOString();
+    const payloads = parsed.data.map((clean) => ({
+      user_id: user.id,
+      title: clean.title,
+      description: clean.description,
+      tags: clean.tags,
+      category_id: clean.category_id,
+      privacy_status: clean.privacy_status,
+      made_for_kids: clean.made_for_kids,
+      scheduled_publish_at: clean.scheduled_publish_at,
+      thumbnail_url: clean.thumbnail_url,
+      original_filename: clean.original_filename,
+      file_size_bytes: clean.file_size_bytes,
+      updated_at: now,
+    }));
+
+    const { data, error } = await supabase
+      .from("video_drafts")
+      .insert(payloads)
+      .select("*");
+
+    if (error) throw error;
+    revalidatePath("/upload");
+    return { drafts: (data as VideoDraft[]) || [], error: null };
+  } catch (err: any) {
+    console.error("Error saving batch drafts:", err);
+    return { drafts: [], error: err?.message || "Failed to save batch drafts" };
   }
 }
 

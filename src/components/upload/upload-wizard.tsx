@@ -28,14 +28,22 @@ import {
   type ChannelUploadProgress
 } from "@/lib/youtube/dispatcher";
 import { validatePreflightSync, type SocialPlatform } from "@/lib/validation/video-preflight";
-import type { SocialAccount } from "@/types/database";
+import type { SocialAccount, VideoDraft } from "@/types/database";
 import { Tv, Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, AlertTriangle, Share2, Instagram, Sparkles, Wand2 } from "lucide-react";
 
 interface UploadWizardProps {
   channels: SocialAccount[];
+  draftToLoad?: { draft: VideoDraft; key: number } | null;
+  onDraftSaved?: (draft: VideoDraft) => void;
+  onOpenDrafts?: () => void;
 }
 
-export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
+export const UploadWizard: React.FC<UploadWizardProps> = ({
+  channels,
+  draftToLoad,
+  onDraftSaved,
+  onOpenDrafts,
+}) => {
   const [isSavingDraft, startDraftTransition] = useTransition();
   const [isDispatching, setIsDispatching] = useState(false);
   const [isGracePending, setIsGracePending] = useState(false);
@@ -85,6 +93,32 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
 
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!draftToLoad) return;
+    const { draft } = draftToLoad;
+
+    setCurrentDraftId(draft.id);
+    setTitle(draft.title || "");
+    setDescription(draft.description || "");
+    setTags(Array.isArray(draft.tags) ? draft.tags : []);
+    setCategoryId(draft.category_id || "22");
+    setPrivacyStatus(draft.privacy_status || "public");
+    setMadeForKids(Boolean(draft.made_for_kids));
+    setIsScheduled(Boolean(draft.scheduled_publish_at));
+    setScheduledDateTime(draft.scheduled_publish_at || "");
+
+    setVideoFile(null);
+    setVideoMetadata(null);
+    setThumbnailFile(null);
+    setHostedVideoUrl(undefined);
+
+    setDraftNotice(
+      draft.original_filename
+        ? `Resumed draft (${draft.original_filename}). Re-select the local video file above to distribute.`
+        : "Draft loaded! Re-attach your video file above when ready to distribute."
+    );
+  }, [draftToLoad]);
 
   const selectedPlatforms = Array.from(
     new Set(
@@ -163,9 +197,10 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
         toast.error(res.error);
       } else {
         if (res.draftId) setCurrentDraftId(res.draftId);
+        if (res.draft) onDraftSaved?.(res.draft);
         setDraftNotice("Draft saved to workspace.");
         toast.success("Draft saved to workspace.");
-        setTimeout(() => setDraftNotice(null), 3000);
+        setTimeout(() => setDraftNotice(null), 4000);
       }
     });
   };
@@ -240,6 +275,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
 
       const draftId = draftRes.draftId || currentDraftId;
       if (draftId) setCurrentDraftId(draftId);
+      if (draftRes.draft) onDraftSaved?.(draftRes.draft);
 
       // 2. Select target channels
       const targetChannels = channels.filter((c) => selectedChannelIds.includes(c.id));
@@ -374,15 +410,26 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
             disabled={!title || isDispatching}
           >
             <Bookmark className="w-3.5 h-3.5" />
-            <span>Save Draft</span>
+            <span>{currentDraftId ? "Update Draft" : "Save Draft"}</span>
           </AppleButton>
         </div>
       </div>
 
       {draftNotice && (
-        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200/60 text-xs text-emerald-800 flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{draftNotice}</span>
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200/60 text-xs text-emerald-800 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{draftNotice}</span>
+          </div>
+          {onOpenDrafts && (
+            <button
+              type="button"
+              onClick={onOpenDrafts}
+              className="font-semibold underline underline-offset-2 text-emerald-900 hover:text-emerald-700 cursor-pointer shrink-0"
+            >
+              View Saved Drafts
+            </button>
+          )}
         </div>
       )}
 
@@ -676,7 +723,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                 disabled={!title || isDispatching}
               >
                 <Bookmark className="w-4 h-4 mr-1" />
-                <span>Save Draft</span>
+                <span>{currentDraftId ? "Update Draft" : "Save Draft"}</span>
               </AppleButton>
 
               <AppleButton
