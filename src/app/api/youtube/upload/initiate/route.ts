@@ -103,9 +103,18 @@ export async function POST(request: NextRequest) {
     if (!initResponse.ok) {
       const errorText = await initResponse.text();
       console.error("YouTube Resumable Upload init failed:", initResponse.status, errorText);
+      let googleMessage = `YouTube upload initialization failed (${initResponse.status}).`;
+      try {
+        const parsed = JSON.parse(errorText);
+        if (parsed?.error?.message) {
+          googleMessage = String(parsed.error.message).slice(0, 200);
+        }
+      } catch {
+        // Keep safe generic message
+      }
       return NextResponse.json(
-        { error: `Google YouTube API error (${initResponse.status}): ${errorText}` },
-        { status: initResponse.status }
+        { error: googleMessage },
+        { status: initResponse.status >= 400 && initResponse.status < 600 ? initResponse.status : 502 }
       );
     }
 
@@ -127,7 +136,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error("Error in /api/youtube/upload/initiate:", error);
     return NextResponse.json(
-      { error: error?.message || "Internal server error" },
+      { error: "Failed to initiate YouTube upload session." },
       { status: 500 }
     );
   }

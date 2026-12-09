@@ -95,7 +95,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     console.error("Error publishing Instagram Reel:", err);
     return NextResponse.json(
-      { error: err?.message || "Failed to publish Instagram Reel" },
+      { error: "Failed to publish Instagram Reel." },
       { status: 500 }
     );
   }

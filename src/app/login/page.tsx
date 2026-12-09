@@ -224,6 +224,31 @@ function LoginForm() {
               />
             </div>
 
+            {/* DPDP Act 2023 Explicit Consent Notice (Sign Up Only) */}
+            {mode === "signup" && (
+              <div className="p-3 rounded-xl bg-neutral-50 border border-neutral-200 space-y-2">
+                <label className="flex items-start gap-2.5 text-[11.5px] text-neutral-700 leading-relaxed cursor-pointer">
+                  <input
+                    type="checkbox"
+                    name="dpdpConsent"
+                    required
+                    className="mt-0.5 w-4 h-4 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900 shrink-0 cursor-pointer"
+                  />
+                  <span>
+                    I confirm I am 18+ and consent to {`Social-Hub`} processing my account details and authorized YouTube/Meta OAuth tokens for video publishing per the{" "}
+                    <Link href="/privacy" className="text-apple-blue underline font-medium">
+                      DPDP Privacy Notice
+                    </Link>{" "}
+                    and{" "}
+                    <Link href="/terms" className="text-apple-blue underline font-medium">
+                      Terms of Service
+                    </Link>
+                    . I can withdraw consent anytime via Settings &rarr; Delete Account.
+                  </span>
+                </label>
+              </div>
+            )}
+
             <div className="pt-2">
               <AppleButton
                 type="submit"
@@ -237,6 +262,25 @@ function LoginForm() {
           </form>
         </div>
       </AppleCard>
+
+      {/* Legal Footer Links */}
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 text-[11.5px] text-apple-ink-muted">
+        <Link href="/privacy" className="hover:text-apple-ink transition-colors">
+          Privacy Notice
+        </Link>
+        <Link href="/terms" className="hover:text-apple-ink transition-colors">
+          Terms of Service
+        </Link>
+        <Link href="/grievance" className="hover:text-apple-ink transition-colors">
+          Grievance Officer
+        </Link>
+        <Link href="/data-deletion" className="hover:text-apple-ink transition-colors">
+          Data Deletion
+        </Link>
+        <Link href="/cookies" className="hover:text-apple-ink transition-colors">
+          Cookies
+        </Link>
+      </div>
 
       {/* Back Link */}
       <p className="mt-8 text-center text-xs text-apple-ink-muted">

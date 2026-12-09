@@ -194,14 +194,21 @@ export async function rescheduleDropAction(
       return { success: false, error: "Scheduled draft not found." };
     }
 
-    const validTaskId = taskId && !taskId.startsWith("draft-") ? taskId : null;
+    const rawTaskId = taskId && !taskId.startsWith("draft-") ? taskId : null;
+    if (rawTaskId) {
+      const parsedTaskId = uuidSchema.safeParse(rawTaskId);
+      if (!parsedTaskId.success) {
+        return { success: false, error: "Invalid task ID." };
+      }
+    }
+    const validTaskId = rawTaskId;
     const isSingleTask = Boolean(validTaskId);
 
     // 1. Fetch associated active tasks for this draft
     const { data: allTasks, error: tasksFetchError } = await supabase
       .from("publish_tasks")
       .select(`
-        id, status, platform_video_id, social_account_id,
+        id, status, platform_video_id, social_account_id, scheduled_publish_at,
         social_accounts ( platform, account_name )
       `)
       .eq("draft_id", draftId)
@@ -226,6 +233,29 @@ export async function rescheduleDropAction(
     for (const task of targetTasks) {
       const platform = (task.social_accounts as any)?.platform as Platform | undefined;
       const accountName = (task.social_accounts as any)?.account_name || "Channel";
+
+      if (task.status === "processing" || task.status === "uploading") {
+        const msg = `${accountName}: Cannot reschedule while upload/publishing is already in progress.`;
+        if (isSingleTask) {
+          return { success: false, error: msg };
+        }
+        warnings.push(msg);
+        continue;
+      }
+
+      const taskReleaseMs = task.scheduled_publish_at
+        ? new Date(task.scheduled_publish_at).getTime()
+        : 0;
+      const isAlreadyLive =
+        task.status === "published" && (!taskReleaseMs || taskReleaseMs <= Date.now());
+      if (isAlreadyLive) {
+        const msg = `${accountName}: Video is already published and live.`;
+        if (isSingleTask) {
+          return { success: false, error: msg };
+        }
+        warnings.push(msg);
+        continue;
+      }
 
       if (platform === "facebook" && task.platform_video_id) {
         const fbWin = validateFacebookScheduleWindow(isoString);

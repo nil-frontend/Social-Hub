@@ -71,22 +71,36 @@ export async function POST(request: NextRequest) {
 
         const code = statusData.status_code as string;
 
-        if (code === "IN_PROGRESS" || code === "PUBLISHED") {
-          if (code === "IN_PROGRESS") {
-            if (task.retry_count >= MAX_ENCODING_RETRIES) {
-              throw new Error("Instagram video encoding timed out after maximum retries.");
-            }
-            await admin
-              .from("publish_tasks")
-              .update({
-                retry_count: task.retry_count + 1,
-                next_retry_at: new Date(Date.now() + 30_000).toISOString(),
-              })
-              .eq("id", task.id);
-
-            results.push({ taskId: task.id, status: "requeued_encoding" });
-            continue;
+        if (code === "IN_PROGRESS") {
+          if (task.retry_count >= MAX_ENCODING_RETRIES) {
+            throw new Error("Instagram video encoding timed out after maximum retries.");
           }
+          await admin
+            .from("publish_tasks")
+            .update({
+              retry_count: task.retry_count + 1,
+              next_retry_at: new Date(Date.now() + 30_000).toISOString(),
+            })
+            .eq("id", task.id);
+
+          results.push({ taskId: task.id, status: "requeued_encoding" });
+          continue;
+        }
+
+        if (code === "PUBLISHED") {
+          await admin
+            .from("publish_tasks")
+            .update({
+              status: "published",
+              progress_percent: 100,
+              error_message: null,
+              completed_at: new Date().toISOString(),
+            })
+            .eq("id", task.id);
+
+          await cleanupStorageIfUnused(admin, task.storage_path, task.id);
+          results.push({ taskId: task.id, status: "published", detail: "already_published" });
+          continue;
         }
 
         if (code === "ERROR" || code === "EXPIRED") {
@@ -131,7 +145,25 @@ export async function POST(request: NextRequest) {
 
           await cleanupStorageIfUnused(admin, task.storage_path, task.id);
           results.push({ taskId: task.id, status: "published", detail: mediaId });
+          continue;
         }
+
+        // 3. Fallback for unrecognized container statuses so tasks never spin forever
+        if (task.retry_count >= MAX_ENCODING_RETRIES) {
+          throw new Error(
+            `Instagram container remained in unrecognized state (${code || "unknown"}).`
+          );
+        }
+
+        await admin
+          .from("publish_tasks")
+          .update({
+            retry_count: task.retry_count + 1,
+            next_retry_at: new Date(Date.now() + 30_000).toISOString(),
+          })
+          .eq("id", task.id);
+
+        results.push({ taskId: task.id, status: "requeued_unknown_state", detail: code || "unknown" });
       } catch (taskErr: any) {
         const message = taskErr?.message || "Instagram scheduled publish failed.";
         console.error(`[Worker IG Publish] Task ${task.id} failed:`, message);

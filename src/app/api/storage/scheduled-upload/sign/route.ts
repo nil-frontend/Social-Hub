@@ -83,7 +83,7 @@ export async function POST(request: NextRequest) {
     if (error || !data) {
       console.error("Failed to create signed upload URL:", error);
       return NextResponse.json(
-        { error: error?.message || "Failed to generate storage upload URL." },
+        { error: "Failed to generate storage upload URL." },
         { status: 500 }
       );
     }
@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     console.error("Error signing storage upload URL:", err);
     return NextResponse.json(
-      { error: err?.message || "Internal error signing upload URL." },
+      { error: "Internal error signing upload URL." },
       { status: 500 }
     );
   }

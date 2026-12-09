@@ -103,8 +103,12 @@ CREATE TABLE IF NOT EXISTS public.video_drafts (
     file_size_bytes BIGINT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    draft_type TEXT NOT NULL DEFAULT 'single'::text,
+    batch_payload JSONB,
     CONSTRAINT video_drafts_privacy_status_check
-        CHECK (privacy_status = ANY (ARRAY['public'::text, 'unlisted'::text, 'private'::text]))
+        CHECK (privacy_status = ANY (ARRAY['public'::text, 'unlisted'::text, 'private'::text])),
+    CONSTRAINT video_drafts_draft_type_check
+        CHECK (draft_type = ANY (ARRAY['single'::text, 'batch'::text]))
 );
 
 -- 2d. Publish Tasks (Per-channel upload telemetry & Instagram cron queue)
@@ -205,6 +209,9 @@ CREATE INDEX IF NOT EXISTS idx_social_accounts_user_platform
 
 CREATE INDEX IF NOT EXISTS idx_video_drafts_user_id
     ON public.video_drafts USING btree (user_id);
+
+CREATE INDEX IF NOT EXISTS idx_video_drafts_user_type_updated
+    ON public.video_drafts USING btree (user_id, draft_type, updated_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_publish_tasks_user_status
     ON public.publish_tasks USING btree (user_id, status);

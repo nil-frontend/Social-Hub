@@ -106,9 +106,19 @@ export async function POST(request: NextRequest) {
         });
       }
 
+      let googleMessage = `Thumbnail upload failed (${response.status}).`;
+      try {
+        const parsed = JSON.parse(errorText);
+        if (parsed?.error?.message) {
+          googleMessage = String(parsed.error.message).slice(0, 200);
+        }
+      } catch {
+        // Keep safe generic message
+      }
+
       return NextResponse.json(
-        { error: `Thumbnail upload failed (${response.status}): ${errorText}` },
-        { status: response.status }
+        { error: googleMessage },
+        { status: response.status >= 400 && response.status < 600 ? response.status : 502 }
       );
     }
 
@@ -120,7 +130,7 @@ export async function POST(request: NextRequest) {
   } catch (error: any) {
     console.error("Error setting custom thumbnail:", error);
     return NextResponse.json(
-      { error: error?.message || "Internal server error" },
+      { error: "Failed to set custom YouTube thumbnail." },
       { status: 500 }
     );
   }

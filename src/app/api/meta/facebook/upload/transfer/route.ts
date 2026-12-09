@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     console.error("Error transferring Facebook video chunk:", err);
     return NextResponse.json(
-      { error: err?.message || "Failed to transfer video chunk" },
+      { error: "Failed to transfer Facebook video chunk." },
       { status: 500 }
     );
   }

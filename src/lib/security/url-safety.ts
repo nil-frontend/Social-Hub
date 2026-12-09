@@ -122,8 +122,9 @@ export function isBlockedIpAddress(rawIp: string): boolean {
     if (allZeroPrefix && h[4] === 0xffff && h[5] === 0) {
       return isBlockedIpAddress(hextetsToIpv4(h[6], h[7]));
     }
-    // NAT64 (64:ff9b::/96 well-known and 64:ff9b:1::/48 local-use)
+    // NAT64: unconditionally block local-use 64:ff9b:1::/48 and inspect 64:ff9b::/96 embedded IPv4
     if (h[0] === 0x0064 && h[1] === 0xff9b) {
+      if (h[2] === 1) return true;
       return isBlockedIpAddress(hextetsToIpv4(h[6], h[7]));
     }
     // Discard-only (100::/64)

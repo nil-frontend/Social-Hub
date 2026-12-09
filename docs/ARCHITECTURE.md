@@ -49,8 +49,8 @@ flowchart TB
 1. Client creates tasks via `createPublishTasks()` ([tasks.ts](../src/app/actions/tasks.ts)).
 2. Client calls `POST /api/youtube/upload/initiate` → Next.js decrypts the user's YouTube token via `getValidAccessToken(socialAccountId, user.id)` (refreshing with Google OAuth if expiring within 5 minutes), initiates a resumable session on `www.googleapis.com/upload/youtube/v3/videos`, and returns the `Location` `uploadUrl`.
 3. Browser `ResumableUploader` streams the file directly to Google (`PUT` chunks with `Content-Range`).
-4. Client verifies completion via `POST /api/youtube/upload/verify` (strictly allowlisted to `www.googleapis.com` / `upload.youtube.com`) and optionally attaches a custom thumbnail (`<= 2 MB`) via `POST /api/youtube/thumbnail/set`.
-5. Future schedules set `status.privacyStatus = "private"` and `status.publishAt = <ISO>`, marking `publish_tasks.status = "scheduled"`.
+4. Client verifies completion via `POST /api/youtube/upload/verify` (strictly allowlisted to `www.googleapis.com` / `upload.youtube.com`), optionally attaches a custom thumbnail (`<= 2 MB`) via `POST /api/youtube/thumbnail/set`, and optionally inserts the video into a selected YouTube playlist via `POST /api/youtube/playlists/add-video` (non-fatal warning if playlist assignment fails after upload).
+5. Future schedules set `status.privacyStatus = "private"` and `status.publishAt = <ISO>`, marking `publish_tasks.status = "scheduled"` while displaying `Public (on release)` in UI.
 
 ### B. Facebook Pages Upload Pipeline (Chunked Proxy)
 1. Browser reads chunks and calls `POST /api/meta/facebook/upload/initiate` (`upload_phase=start`).
@@ -81,7 +81,8 @@ Instagram Graph API does **not** support native future timestamps on media conta
 ## 3. Gemini AI Content Engine Architecture
 
 Located in [gemini-client.ts](../src/lib/ai/gemini-client.ts) and [user-api-key.ts](../src/lib/ai/user-api-key.ts):
-- **BYOK Resolution:** `resolveUserGeminiApiKey(userId)` queries `profiles.gemini_api_key_encrypted` via `createAdminClient()`, decrypts via AES-256-GCM, and falls back to `process.env.GEMINI_API_KEY` **only** if the user has not stored a personal key (if decryption of a stored key fails, it throws an actionable error rather than silently billing the shared key).
+- **BYOK Resolution:** `resolveGeminiApiKeyWithSource(userId)` queries `profiles.gemini_api_key_encrypted` via `createAdminClient()`, decrypts via AES-256-GCM, and falls back to `process.env.GEMINI_API_KEY` **only** if the user has not stored a personal key (if decryption of a stored key fails, it throws an actionable error rather than silently billing the shared key).
+- **40*/50* Fallback UX:** `formatGeminiErrorForUser()` detects upstream HTTP `40*`/`50*` errors and returns `{ suggestSettingsKey: true }` so Upload, AI Modal, and Batch views display a one-click shortcut to **Settings** to save a personal key.
 - **Interactions API + JSON Schema:** All generation and live key checks use `@google/genai` `ai.interactions.create(...)` with `response_format` JSON schema constraints and a 25-second timeout (`12s` for Settings key verification).
 - **Model Fallback Chain (`GEMINI_MODEL_CHAIN`):**
   1. `gemini-4-hydrogen` (Primary)
@@ -98,48 +99,59 @@ Located in [gemini-client.ts](../src/lib/ai/gemini-client.ts) and [user-api-key.
 ### App Router Pages (`src/app/**/page.tsx`)
 | Route | Auth | Purpose |
 | :--- | :--- | :--- |
-| `/` | Public | Product landing page ([page.tsx](../src/app/page.tsx)) |
-| `/login` | Public (redirects authenticated users to `/dashboard`) | Email/password & Google Sign-In / Sign-Up ([login/page.tsx](../src/app/login/page.tsx)) |
-| `/auth/callback` | Public OAuth Exchange | Supabase session code exchange + safe internal redirect |
-| `/privacy`, `/terms`, `/data-deletion` | Public | Compliance pages for Google/Meta app review |
-| `/dashboard` | Protected | Workspace metrics, connected channel summary, recent publish tasks |
-| `/upload` | Protected | Single Studio & Batch Queue (up to 15 videos) |
-| `/calendar` | Protected | Monthly schedule grid with live reschedule/cancel sync |
-| `/channels` | Protected | Connect/pause/disconnect YouTube, Facebook Pages & Instagram |
-| `/analytics` | Protected | Cross-platform engagement KPIs, timelines & content leaderboard |
-| `/history` | Protected | Task log (`published`, `scheduled`, `processing`, `failed`, `cancelled`) + retry |
-| `/settings` | Protected | Display name, password change/reset email, BYOK Gemini API key |
+| `/` | Public | Product landing page ([page.tsx](../src/app/page.tsx)) + OG/Twitter link preview cards |
+| `/login` | Public (approved users redirect to `/dashboard`) | Email/password & Google Sign-In / Sign-Up + DPDP consent checkbox ([login/page.tsx](../src/app/login/page.tsx)) |
+| `/auth/callback` | Public OAuth Exchange | Supabase session code exchange, verified-email check + safe internal redirect |
+| `/account-status` | Authenticated (Pending/Restricted) | Shows verification/approval/window restriction state & Sign Out |
+| `/privacy`, `/terms`, `/grievance`, `/data-deletion`, `/cookies` | Public | Indian DPDP Act 2023, IT Rules 2021, Meta/Google API & storage compliance pages |
+| `/dashboard` | Protected (Approved) | Workspace metrics, IG tester notice, connected channel summary & recent tasks |
+| `/upload` | Protected (Approved) | Single Studio, 15-video Batch Queue, Saved Drafts (`single` & `batch`), YouTube playlists |
+| `/calendar` | Protected (Approved) | Monthly schedule grid with live reschedule/cancel sync |
+| `/channels` | Protected (Approved) | Connect/pause/disconnect channels, self-healing avatars & IG tester queue |
+| `/analytics` | Protected (Approved) | Cross-platform engagement KPIs, timelines & content leaderboard |
+| `/history` | Protected (Approved) | Task log (`published`, `scheduled`, `processing`, `failed`, `cancelled`) + retry |
+| `/settings` | Protected (Approved) | Display name, password reset, BYOK Gemini key, Danger Zone account delete & PWA card |
+| `/admin` | Protected (Super Admin) | User approval/date-window console, IG tester queue & audit logs |
 
 ### API Routes (`src/app/api/**/route.ts`)
 | Route | Method | Auth / Rate Limit | Purpose |
 | :--- | :--- | :--- | :--- |
-| `/api/auth/youtube/connect` & `callback` | `GET` | Session user + HMAC state + `OAUTH_*` | YouTube OAuth 2.0 connection |
-| `/api/auth/facebook/connect` & `callback` | `GET` | Session user + HMAC state + `OAUTH_*` | Dedicated Facebook Pages OAuth |
-| `/api/auth/instagram/connect` & `callback` | `GET` | Session user + HMAC state + `OAUTH_*` | Dedicated Instagram Professional OAuth (8-tier discovery) |
-| `/api/auth/meta/connect` & `callback` | `GET` | Session user + HMAC state + `OAUTH_*` | Combined Meta Pages + Instagram OAuth |
-| `/api/youtube/upload/initiate` | `POST` | Session user + `UPLOAD_INIT` | Creates Google resumable upload URI |
-| `/api/youtube/upload/verify` | `POST` | Session user + `UPLOAD_PROXY` | Verifies completion on allowlisted Google URL & updates task |
-| `/api/youtube/thumbnail/set` | `POST` | Session user + `UPLOAD_PROXY` | Uploads `<= 2 MB` custom thumbnail to YouTube |
-| `/api/meta/facebook/upload/initiate` | `POST` | Session user + `UPLOAD_INIT` | Starts Facebook resumable upload session |
-| `/api/meta/facebook/upload/transfer` | `POST` | Session user + `UPLOAD_PROXY` | Proxies `<= 10 MB` video chunks to Graph API |
-| `/api/meta/facebook/upload/finish` | `POST` | Session user + `UPLOAD_INIT` | Finalizes & optionally schedules Facebook video |
-| `/api/meta/instagram/upload/initiate` | `POST` | Session user + `UPLOAD_INIT` | Creates immediate `REELS` resumable container |
-| `/api/meta/instagram/upload/status` | `POST` | Session user + `UPLOAD_PROXY` | Polls Graph API container encoding status |
-| `/api/meta/instagram/upload/publish` | `POST` | Session user + `UPLOAD_INIT` | Calls `media_publish` and marks task `published` |
-| `/api/meta/instagram/schedule` | `POST` | Session user + `DRAFT_MUTATION` | Validates storage path or DNS-checked HTTPS URL & queues Reel |
-| `/api/storage/scheduled-upload/sign` | `POST` | Session user + `STORAGE_SIGN` | Mints signed upload URL (`<= 25` queued storage files/user) |
-| `/api/storage/validate-url` | `POST` | Session user + `URL_VALIDATE` | SSRF-hardened DNS-pinned probe of Drive/Dropbox/direct MP4 URLs |
+| `/api/auth/youtube/connect` & `callback` | `GET` | Approved user + HMAC state + `OAUTH_*` | YouTube OAuth 2.0 connection |
+| `/api/auth/facebook/connect` & `callback` | `GET` | Approved user + HMAC state + `OAUTH_*` | Dedicated Facebook Pages OAuth |
+| `/api/auth/instagram/connect` & `callback` | `GET` | Approved user + HMAC state + `OAUTH_*` | Dedicated Instagram Professional OAuth (8-tier + tester sync) |
+| `/api/auth/meta/connect` & `callback` | `GET` | Approved user + HMAC state + `OAUTH_*` | Combined Meta Pages + Instagram OAuth |
+| `/api/channels/[channelId]/refresh-avatar` | `POST` | Approved user + `AVATAR_REFRESH` | Self-healing avatar URL refresh from Google/Meta Graph |
+| `/api/youtube/playlists` | `GET` | Approved user + `YOUTUBE_PLAYLISTS_READ` | Fetches channel playlists (`mine=true`, up to 200 items) |
+| `/api/youtube/playlists/add-video` | `POST` | Approved user + `UPLOAD_PROXY` | Inserts uploaded/scheduled video into selected playlist |
+| `/api/youtube/upload/initiate` | `POST` | Approved user + `UPLOAD_INIT` | Creates Google resumable upload URI |
+| `/api/youtube/upload/verify` | `POST` | Approved user + `UPLOAD_PROXY` | Verifies completion on allowlisted Google URL & updates task |
+| `/api/youtube/thumbnail/set` | `POST` | Approved user + `UPLOAD_PROXY` | Uploads `<= 2 MB` custom thumbnail to YouTube |
+| `/api/meta/facebook/upload/initiate` | `POST` | Approved user + `UPLOAD_INIT` | Starts Facebook resumable upload session |
+| `/api/meta/facebook/upload/transfer` | `POST` | Approved user + `UPLOAD_PROXY` | Proxies `<= 10 MB` video chunks to Graph API |
+| `/api/meta/facebook/upload/finish` | `POST` | Approved user + `UPLOAD_INIT` | Finalizes & optionally schedules Facebook video |
+| `/api/meta/instagram/upload/initiate` | `POST` | Approved user + `UPLOAD_INIT` | Creates immediate `REELS` resumable container |
+| `/api/meta/instagram/upload/status` | `POST` | Approved user + `UPLOAD_PROXY` | Polls Graph API container encoding status |
+| `/api/meta/instagram/upload/publish` | `POST` | Approved user + `UPLOAD_INIT` | Calls `media_publish` and marks task `published` |
+| `/api/meta/instagram/schedule` | `POST` | Approved user + `DRAFT_MUTATION` | Validates storage path or DNS-checked HTTPS URL & queues Reel |
+| `/api/storage/scheduled-upload/sign` | `POST` | Approved user + `STORAGE_SIGN` | Mints signed upload URL (`<= 25` queued storage files/user) |
+| `/api/storage/validate-url` | `POST` | Approved user + `URL_VALIDATE` | SSRF-hardened DNS-pinned probe of Drive/Dropbox/direct MP4 URLs |
 | `/api/workers/instagram/initiate` | `POST` | Timing-safe `CRON_SECRET` | Job A: claims due tasks & initiates Instagram `video_url` containers |
 | `/api/workers/instagram/publish` | `POST` | Timing-safe `CRON_SECRET` | Job B: polls encoding & runs `media_publish` + cleans storage |
 | `/api/workers/storage/cleanup` | `POST` | Timing-safe `CRON_SECRET` | Fail-closed purge of expired task files & >2h orphaned objects |
 
 ### Server Actions (`src/app/actions/*.ts`)
-- [auth.ts](../src/app/actions/auth.ts): `getCurrentUser` (`React.cache`), `signIn`, `signUp`, `signInWithGoogle`, `signOut`.
+- [auth.ts](../src/app/actions/auth.ts): `getCurrentUser` (`React.cache`), `getCurrentUserAccessState`, `signIn`, `signUp`, `signInWithGoogle`, `signOut`.
+- [admin.ts](../src/app/actions/admin.ts): `getAdminDashboardDataAction`, `updateUserApprovalAction`, `updateUserAccessWindowAction`, `updateInstagramTesterRequestAction`.
+- [instagram-requests.ts](../src/app/actions/instagram-requests.ts): `getMyInstagramTesterRequestsAction`, `submitInstagramTesterRequestAction`, `cancelInstagramTesterRequestAction`.
 - [channels.ts](../src/app/actions/channels.ts): `getConnectedChannels`, `disconnectChannel`, `toggleChannelActive`.
-- [drafts.ts](../src/app/actions/drafts.ts): `saveVideoDraft`, `getVideoDrafts`, `deleteVideoDraft`.
+- [drafts.ts](../src/app/actions/drafts.ts): `saveVideoDraft`, `saveBatchDraft`, `getVideoDrafts` (filters out already-dispatched rows), `deleteVideoDraft`.
 - [batch.ts](../src/app/actions/batch.ts): `saveBatchVideoDrafts`, `cancelBatchDraftsAction` (max 15 items/request).
 - [tasks.ts](../src/app/actions/tasks.ts): `createPublishTasks`, `updatePublishTask`, `getPublishHistory` (with stale task cleanup), `getPublishStats`, `retryScheduledTaskAction`.
 - [calendar.ts](../src/app/actions/calendar.ts): `getScheduledDrops`, `rescheduleDropAction`, `cancelScheduledDropAction`, `clearUnqueuedTargetDraftsAction`.
 - [analytics.ts](../src/app/actions/analytics.ts): `getCrossPlatformAnalyticsAction` (up to 100 recent published tasks, batched platform lookups).
 - [ai.ts](../src/app/actions/ai.ts): `generateVideoMetadataAction`, `regenerateTitlesAction`, `regenerateTagsAction`, `generateBatchMetadataAction`.
-- [settings.ts](../src/app/actions/settings.ts): `getUserSettingsData`, `updateDisplayNameAction`, `updatePasswordAction`, `sendPasswordResetEmailAction`, `saveAndVerifyGeminiKeyAction`, `removeGeminiKeyAction`.
+- [settings.ts](../src/app/actions/settings.ts): `getUserSettingsData`, `updateDisplayNameAction`, `updatePasswordAction`, `sendPasswordResetEmailAction`, `saveAndVerifyGeminiKeyAction`, `removeGeminiKeyAction`, `deleteOwnAccountAction`.
+
+### PWA & Offline Architecture
+- [manifest.ts](../src/app/manifest.ts) & [public/sw.js](../public/sw.js) (`social-hub-shell-v2`): installable desktop/mobile PWA with `/offline.html` fallback for offline navigation; skips `/_next/static/*` cache on `localhost`/`127.0.0.1` dev servers and never caches `/api/`, `/auth/`, `_rsc`, or authenticated HTML pages.
+- [pwa-provider.tsx](../src/components/providers/pwa-provider.tsx): Tracks live `navigator.onLine` / `offline` events for real-time offline banners, purges legacy `v1` caches, and surfaces `InstallAppButton`.

@@ -88,7 +88,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     console.error("Error creating Instagram Reel container:", err);
     return NextResponse.json(
-      { error: err?.message || "Failed to create Instagram Reel container" },
+      { error: "Failed to create Instagram Reel container." },
       { status: 500 }
     );
   }

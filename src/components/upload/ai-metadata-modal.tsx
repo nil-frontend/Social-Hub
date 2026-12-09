@@ -150,7 +150,7 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
                   AI Content Engine
                 </h2>
                 <AppleBadge variant="neutral" className="text-[10px] uppercase font-mono">
-                  Gemini 2.0 Flash
+                  Gemini AI
                 </AppleBadge>
               </div>
               <p className="text-[12px] text-neutral-500">

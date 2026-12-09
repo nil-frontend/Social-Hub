@@ -114,14 +114,23 @@ export default function HomePage() {
 
       {/* Footer */}
       <footer className="mt-auto py-6 px-4 border-t border-neutral-200 text-center text-xs text-neutral-500 bg-white">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3">
           <p>Social-Hub &bull; Multi-Channel Video Distribution Studio</p>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5">
             <Link href="/privacy" className="hover:text-neutral-900 transition-colors">
               Privacy Policy
             </Link>
             <Link href="/terms" className="hover:text-neutral-900 transition-colors">
               Terms of Service
+            </Link>
+            <Link href="/grievance" className="hover:text-neutral-900 transition-colors">
+              Grievance Officer
+            </Link>
+            <Link href="/data-deletion" className="hover:text-neutral-900 transition-colors">
+              Data Deletion
+            </Link>
+            <Link href="/cookies" className="hover:text-neutral-900 transition-colors">
+              Cookies
             </Link>
           </div>
         </div>

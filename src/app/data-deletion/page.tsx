@@ -2,11 +2,13 @@ import React from "react";
 import Link from "next/link";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
+import { LEGAL_ENTITY } from "@/lib/legal/constants";
 import { Trash2, ArrowLeft } from "lucide-react";
 
 export const metadata = {
-  title: "Data Deletion Instructions | Social-Hub",
-  description: "User Data Deletion Callback & Instructions for Social-Hub.",
+  title: "Data Deletion Instructions",
+  description:
+    "User Data Deletion Instructions for Social-Hub under India DPDP Act 2023, Meta Platform Rules, and Google API Policies.",
 };
 
 export default function DataDeletionPage() {
@@ -22,30 +24,75 @@ export default function DataDeletionPage() {
 
         <AppleCard variant="canvas" className="p-8 sm:p-10 shadow-apple-soft space-y-6">
           <div className="flex items-center gap-3 border-b border-apple-hairline pb-4">
-            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center">
+            <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
               <Trash2 className="w-5 h-5" />
             </div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-apple-ink">Data Deletion Instructions</h1>
-              <p className="text-xs text-apple-ink-muted">Facebook & Meta Platform Data Removal</p>
+              <h1 className="text-2xl font-bold tracking-tight text-apple-ink">
+                Data Deletion Instructions
+              </h1>
+              <p className="text-xs text-apple-ink-muted">
+                DPDP Act 2023 (Section 12(3) Erasure), Meta &amp; Google Account Data Removal
+              </p>
             </div>
           </div>
 
           <div className="prose prose-sm text-apple-ink space-y-4 leading-relaxed">
             <p className="text-apple-ink-muted">
-              According to Meta Platform rules, users have the right to request the deletion of any data collected by Social-Hub via Facebook Login or Instagram Graph API.
+              Under Section 12(3) of India&apos;s Digital Personal Data Protection Act, 2023, Meta Platform Rules, and Google API Services Policies, you have the right to withdraw consent and request permanent erasure of your personal data and connected social tokens at any time.
             </p>
 
-            <h2 className="text-lg font-semibold text-apple-ink">How to Delete Your Data</h2>
-            <ol className="list-decimal pl-5 space-y-2 text-apple-ink-muted">
+            <h2 className="text-lg font-semibold text-apple-ink">
+              How to Erase Your Data Immediately
+            </h2>
+            <ol className="list-decimal pl-5 space-y-2.5 text-apple-ink-muted">
               <li>
-                <strong>Direct Disconnect (Instant):</strong> Log in to Social-Hub, navigate to <strong>Channels</strong>, and click the <em>Disconnect</em> (trash icon) button on any connected Facebook Page or Instagram account. All encrypted access tokens, refresh tokens, and channel metadata will be permanently purged from our database immediately.
+                <strong>Complete Self-Serve Account Deletion (Instant):</strong> Sign in to Social-Hub, open{" "}
+                <Link href="/settings" className="text-apple-blue underline">
+                  Settings
+                </Link>
+                , scroll to the red <strong>Danger Zone</strong> section under Gemini Keys, click <strong>Delete Account</strong>, and type your account email to confirm. This permanently deletes your authentication account, profile, encrypted Gemini API key, all connected social tokens, drafts, tasks, and scheduled Storage videos immediately.
               </li>
               <li>
-                <strong>Remove via Facebook:</strong> Go to your Facebook profile &rarr; <em>Settings & Privacy &rarr; Settings &rarr; Apps and Websites</em>. Locate <strong>Social-Hub</strong> and click <strong>Remove</strong>.
+                <strong>Disconnect Individual Channels (Instant):</strong> Open{" "}
+                <Link href="/channels" className="text-apple-blue underline">
+                  Channels
+                </Link>{" "}
+                and click <em>Disconnect</em> on any YouTube, Facebook Page, or Instagram account to immediately delete its encrypted access and refresh tokens.
               </li>
               <li>
-                <strong>Manual Purge Request:</strong> Send an email to <code>nilkanthadwibedi66@gmail.com</code> with the subject <em>"Data Deletion Request"</em> specifying your account details. All associated database records will be erased within 24 hours.
+                <strong>Revoke Third-Party App Access Externally:</strong>
+                <ul className="list-disc pl-5 mt-1 space-y-1">
+                  <li>
+                    <strong>Facebook / Instagram:</strong> Open Facebook &rarr; <em>Settings &amp; Privacy &rarr; Settings &rarr; Apps and Websites</em>, locate <strong>Social-Hub</strong>, and click <strong>Remove</strong>.
+                  </li>
+                  <li>
+                    <strong>Google / YouTube:</strong> Visit{" "}
+                    <a
+                      href="https://myaccount.google.com/permissions"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-apple-blue underline"
+                    >
+                      Google Account Third-Party Connections
+                    </a>{" "}
+                    and revoke <strong>Social-Hub</strong>.
+                  </li>
+                </ul>
+              </li>
+              <li>
+                <strong>Manual Erasure Request (Grievance Officer):</strong> Email{" "}
+                <a
+                  href={`mailto:${LEGAL_ENTITY.contactEmail}?subject=Data%20Deletion%20Request`}
+                  className="text-apple-blue underline font-mono"
+                >
+                  {LEGAL_ENTITY.contactEmail}
+                </a>{" "}
+                with the subject <em>&ldquo;Data Deletion Request&rdquo;</em> specifying your registered email address. Your request will be acknowledged within 24 hours and confirmed erased promptly. See our{" "}
+                <Link href="/grievance" className="text-apple-blue underline">
+                  Grievance Redressal page
+                </Link>{" "}
+                for full details.
               </li>
             </ol>
           </div>

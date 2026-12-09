@@ -22,11 +22,12 @@ A full-stack multi-account video distribution, AI metadata studio, and cross-pla
 
 Managing multiple channels across YouTube, Facebook Pages, and Instagram means uploading heavy MP4s repeatedly, reformatting descriptions/hashtags per network, and dealing with Instagram's lack of native future scheduling. Social-Hub unifies the entire distribution lifecycle inside a clean monochrome workspace:
 
-- **Direct-to-Platform Streaming (Up to 1 GB):** Browser-to-Google Resumable Upload (`PUT`), Meta Instagram Resumable `rupload`, and chunked Facebook Page upload proxies with real-time progress and pre-flight validation.
-- **Single Studio + 15-Video Batch Queue:** Drop up to 15 clips at once, auto-clean filenames, reorder via drag-and-drop, apply staggered release intervals (`4h`, `8h`, `12h`, `24h`, `48h`, `weekly`), paste titles in bulk, and dispatch non-blocking background uploads with **Undo**.
-- **Automated Instagram Scheduling (>50 MB Supported):** Queues `<= 50 MB` clips in private Supabase Storage or validates `> 50 MB` Google Drive / Dropbox / direct HTTPS MP4 URLs (SSRF & DNS-pinned probe) and publishes automatically via `pg_cron` → `pg_net` → Next.js cron workers.
-- **Gemini AI Metadata Engine (BYOK):** Generates multi-tone titles (`viral`, `educational`, `storytelling`), hooks, timestamps, YouTube-compliant tags (`< 480` chars), and platform hashtags using each user's AES-256-GCM encrypted Gemini API key (configured & live-verified in **Settings**) or an optional server fallback.
-- **Calendar, Analytics & History:** Monthly calendar with live YouTube/Facebook reschedule & cancellation sync, cross-platform analytics leaderboard, and one-click retry for failed scheduled Instagram drops.
+- **Direct-to-Platform Streaming (Up to 1 GB):** Browser-to-Google Resumable Upload (`PUT` with smooth speed tracking & custom YouTube thumbnail + automatic **YouTube Playlist** assignment via `GET /api/youtube/playlists` and `POST /api/youtube/playlists/add-video`), Meta Instagram Resumable `rupload`, and chunked Facebook Page upload proxies with real-time progress, pre-flight validation, and an **8-second publish grace countdown** before immediate dispatches.
+- **Single Studio + 15-Video Batch Queue & Unified Drafts:** Drop up to 15 clips at once, preview queued clips in an interactive video player modal, auto-clean filenames, copy comma-separated tags in one click, paste YouTube tag lists, default privacy to **Public (on release)**, reorder via drag-and-drop with instant staggered interval recalculation (`4h`, `8h`, `12h`, `24h`, `48h`, `weekly`), paste titles in bulk, save/restore unified **Batch Drafts** (`draft_type='batch'`, auto-matching re-attached files), and dispatch non-blocking background uploads with **Undo**.
+- **Automated Instagram Scheduling (>50 MB Supported) & Self-Healing Channels:** Queues `<= 50 MB` clips in private Supabase Storage or validates `> 50 MB` Google Drive / Dropbox / direct HTTPS MP4 URLs (SSRF & DNS-pinned probe) and publishes automatically via `pg_cron` → `pg_net` → Next.js cron workers. Channels automatically self-heal expiring avatar URLs via `/api/channels/[channelId]/refresh-avatar` and guide Meta testers cleanly through the Instagram onboarding queue.
+- **Gemini AI Metadata Engine (BYOK + 40*/50* Guidance):** Generates multi-tone titles (`viral`, `educational`, `storytelling`), hooks, timestamps, YouTube-compliant tags (`< 480` chars), and platform hashtags using each user's AES-256-GCM encrypted Gemini API key (configured & live-verified in **Settings**) or an optional server fallback, with actionable Settings key guidance on upstream `40*`/`50*` errors.
+- **Calendar, Analytics, History & PWA Offline Support:** Monthly calendar with live YouTube/Facebook reschedule & cancellation sync, unified live-vs-scheduled task resolution (`resolveEffectiveTaskStatus`), cross-platform analytics leaderboard, one-click retry for failed scheduled Instagram drops, and an installable **PWA** (`manifest.ts`, `public/sw.js`, `offline.html`) with live offline status banners.
+- **Admin Governance, Danger Zone & Indian Compliance:** Verified email + Admin Approval & Date-Window gating (`/admin`, `/account-status`, `ADMIN_EMAILS`, `admin_audit_logs`), fail-closed **Danger Zone** self-serve account & media erasure (`/settings`), full **OpenGraph / Twitter / WhatsApp / Telegram** social link previews, and Indian legal compliance pages (`/privacy`, `/terms`, `/grievance`, `/data-deletion`, `/cookies`) covering **DPDP Act, 2023** & **IT Rules, 2021**.
 - **Defense-in-Depth Security:** Strict Postgres RLS + column-level privilege revocation on encrypted tokens, AES-256-GCM encryption with key rotation support, HMAC user-bound OAuth CSRF state, DNS-pinned SSRF protection, CSP/security headers, and distributed Postgres rate limiting.
 
 ---
@@ -34,11 +35,11 @@ Managing multiple channels across YouTube, Facebook Pages, and Instagram means u
 ## Architecture Snapshot
 
 ```text
-Browser (React 19, Tailwind, dnd, Direct Resumable Uploader)
+Browser (React 19, Tailwind, PWA + Service Worker, Direct Resumable Uploader)
   │
-  ├──► Edge Middleware (src/middleware.ts) ── Fail-closed session guard & trusted origin redirects
-  ├──► Next.js App Router & Server Actions  ── Auth, Settings, AI Engine, Calendar, Analytics, History
-  ├──► Next.js API Route Handlers           ── OAuth Connect/Callback, Upload Init/Verify/Proxy, SSRF Probe
+  ├──► Edge Middleware (src/middleware.ts) ── Fail-closed Auth, Approval & Admin Guard
+  ├──► Next.js App Router & Server Actions  ── Workspace Pages, /admin, Settings/Delete Account, Legal & OG Previews
+  ├──► Next.js API Route Handlers           ── OAuth, YouTube Playlists, Upload Init/Verify/Proxy, SSRF Probe, Avatars
   │
   ├──► Direct Client Uploads ──────────────► YouTube Data API v3 | Meta rupload | Supabase Storage (private)
   └──► Supabase Postgres + pg_cron/pg_net  ──► Every 1m Instagram Worker Dispatch & Daily Storage Cleanup
@@ -76,7 +77,7 @@ Generate secrets for `CRON_SECRET` and `TOKEN_ENCRYPTION_KEY`:
 ```powershell
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
-Refer to the platform setup guides in `docs/setup-guides/` for Google Cloud, Facebook, Instagram, Meta, and Gemini keys.
+Refer to [.env.example](.env.example) for required variables including `ADMIN_EMAILS` (comma-separated Super Admin emails for `/admin`), optional Grievance Officer overrides (`NEXT_PUBLIC_GRIEVANCE_OFFICER_NAME`, `NEXT_PUBLIC_GRIEVANCE_EMAIL`), and the platform setup guides in `docs/setup-guides/` for Google Cloud, Facebook, Instagram, Meta, and Gemini keys.
 
 ### 3. Provision Supabase Database (Production Replica)
 Run the complete verified production SQL script in your Supabase project's **SQL Editor**:
@@ -120,12 +121,13 @@ Social-Hub/
 │       ├── INSTAGRAM_SETUP_GUIDE.md       # Instagram Professional setup
 │       ├── META_GRAPH_API_SETUP_GUIDE.md  # Unified Meta API setup
 │       └── GEMINI_API_SETUP_GUIDE.md      # Gemini AI key setup
-├── supabase/migrations/                   # Incremental versioned SQL migrations
+├── public/                                # PWA Service Worker (sw.js), offline.html, icons & logo
+├── supabase/migrations/                   # Incremental versioned SQL migrations (through 20261209000000)
 ├── src/
-│   ├── middleware.ts                      # Fail-closed Edge route protection
-│   ├── app/                               # Pages, Server Actions & Route Handlers
-│   ├── components/                        # Apple UI primitives, Layout, Upload, Calendar, Analytics, Settings
-│   ├── lib/                               # Crypto, Rate Limit, Security, OAuth, Uploaders, AI, Analytics
+│   ├── middleware.ts                      # Fail-closed Edge session, approval-window & admin guard
+│   ├── app/                               # Pages (/upload, /admin, /settings, OG/Twitter images, legal), Actions & APIs
+│   ├── components/                        # UI primitives, Admin, Channels, Upload/Batch/Drafts, Calendar, Analytics, Settings, PWA
+│   ├── lib/                               # Crypto, Rate Limit, Security, OAuth, Uploaders, Playlist Cache, AI, Legal, Utils
 │   └── types/                             # TypeScript DB, Calendar & Analytics contracts
 ├── next.config.ts                         # CSP & security headers + remote avatar patterns
 ├── tailwind.config.ts                     # Crisp Studio monochrome color/typography/radius tokens

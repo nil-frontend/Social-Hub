@@ -269,6 +269,8 @@ export async function getPublishHistory(): Promise<PublishTaskWithDetails[]> {
       progress_percent: row.progress_percent,
       platform_video_id: row.platform_video_id,
       platform_video_url: row.platform_video_url,
+      storage_path: row.storage_path ?? null,
+      hosted_video_url: row.hosted_video_url ?? null,
       error_message: row.error_message,
       started_at: row.started_at,
       completed_at: row.completed_at,

@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     console.error("Error initiating Facebook video upload session:", err);
     return NextResponse.json(
-      { error: err?.message || "Failed to initiate Facebook upload session" },
+      { error: "Failed to initiate Facebook upload session." },
       { status: 500 }
     );
   }

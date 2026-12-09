@@ -7,10 +7,64 @@ import { BatchUploadProvider } from "@/components/providers/batch-upload-provide
 import { PwaProvider } from "@/components/providers/pwa-provider";
 import { CommandPalette } from "@/components/layout/command-palette";
 
+function resolveMetadataBase(): URL {
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (configured) {
+    try {
+      return new URL(configured);
+    } catch {}
+  }
+  if (process.env.VERCEL_URL) {
+    return new URL(`https://${process.env.VERCEL_URL}`);
+  }
+  return new URL("http://localhost:3000");
+}
+
+const APP_TITLE = "Social-Hub | Multi-Account Social Video Distribution";
+const APP_DESCRIPTION =
+  "Distribute videos seamlessly to multiple YouTube channels, Facebook pages, and Instagram accounts from a single workspace.";
+
 export const metadata: Metadata = {
-  title: "Social-Hub | Multi-Account Social Video Distribution",
-  description:
-    "Distribute videos seamlessly to multiple YouTube channels, Facebook pages, and Instagram accounts from a single workspace.",
+  metadataBase: resolveMetadataBase(),
+  title: {
+    default: APP_TITLE,
+    template: "%s | Social-Hub",
+  },
+  description: APP_DESCRIPTION,
+  applicationName: "Social-Hub",
+  keywords: [
+    "Social-Hub",
+    "video distribution",
+    "YouTube uploader",
+    "Instagram Reels scheduler",
+    "Facebook Pages publisher",
+    "multi-channel publishing",
+  ],
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: "Social-Hub",
+    title: APP_TITLE,
+    description: APP_DESCRIPTION,
+    locale: "en_IN",
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        alt: "Social-Hub — Multi-Account Video Distribution & Staggered Publishing Studio",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: APP_TITLE,
+    description: APP_DESCRIPTION,
+    images: ["/twitter-image"],
+  },
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,

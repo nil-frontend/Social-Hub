@@ -22,14 +22,14 @@ sequenceDiagram
         Login->>AuthAct: signIn() (IP+Email & Email rate checks)
         AuthAct->>SupaAuth: signInWithPassword()
         SupaAuth-->>AuthAct: Session cookies set
-        AuthAct-->>User: Redirect sanitizeInternalRedirectPath(redirectTo)
+        AuthAct-->>User: If pending/restricted -> /account-status; else sanitizeInternalRedirectPath(redirectTo)
     else Google OAuth
         User->>Login: Click "Continue with Google"
         Login->>AuthAct: signInWithGoogle() -> OAuth URL
         SupaAuth->>User: Redirect -> /auth/callback?code=...&next=/dashboard
         User->>SupaAuth: exchangeCodeForSession()
-        SupaAuth->>Trigger: Upsert public.profiles
-        SupaAuth-->>User: Redirect -> /dashboard
+        SupaAuth->>Trigger: Upsert public.profiles + sync email_confirmed_at
+        SupaAuth-->>User: Gate via evaluateProfileAccess() -> /dashboard or /account-status
     end
 ```
 
@@ -79,7 +79,7 @@ flowchart TD
     I --> F
     J --> F
 
-    F --> YT["YouTube: Direct Browser Resumable PUT\n+ Optional <= 2MB Thumbnail"]
+    F --> YT["YouTube: Direct Browser Resumable PUT\n+ Optional <= 2MB Thumbnail & Playlist Add"]
     F --> FB["Facebook: 4MB Chunks -> Transfer Proxy\n(native publish or 10m-30d schedule)"]
     F --> IG_NOW["Instagram Immediate: Container -> rupload\n-> Poll FINISHED -> media_publish"]
     F --> IG_SCH["Instagram Scheduled: POST /api/meta/instagram/schedule\nstatus='scheduled'"]
@@ -87,15 +87,16 @@ flowchart TD
 
 ---
 
-## 4. Batch Upload Queue Flow (Up to 15 Videos)
+## 4. Batch Upload Queue, Unified Drafts & Preview Flow (Up to 15 Videos)
 
-1. User drops up to **15** videos in `/upload` → **Batch Upload Queue**.
-2. Filenames are cleaned automatically via `cleanVideoFilename()` (e.g., removing `1080x1920`, `FDownloader.Net_`, and extensions).
-3. User sets shared template defaults (e.g., `{{hook}}\n\nFollow for more...`), optionally loads/saves presets in `localStorage`, or pastes titles in bulk.
-4. Optionally runs **Optimize All with AI** (`generateBatchMetadataAction`) to generate per-episode titles, 1-line hooks, and focused tags in one Gemini call.
-5. Chooses start date/time and stagger interval (`4h`, `8h`, `12h`, `24h`, `48h`, `weekly`), or overrides individual row timestamps; drag-and-drop reorders non-custom slots automatically.
-6. Any file `> 50 MB` when Instagram is targeted displays a badge (`>50 MB (Supabase Free cap)`) and accepts a Google Drive/Dropbox/CDN `HostedVideoUrl`.
-7. `BatchUploadProvider` saves drafts (`saveBatchVideoDrafts`) and executes channel uploads in the background with a non-blocking progress tray and **Undo** toast (`cancelBatchDraftsAction`).
+1. User drops up to **15** videos in `/upload` → **Batch Queue (Staggered)** (plus clicking any file icon opens `BatchVideoPreviewModal`).
+2. Filenames are cleaned automatically via `cleanVideoFilename()` (`1080x1920`, `FDownloader.Net_`, extensions stripped) and privacy defaults to **Public (on release)**.
+3. User sets shared template defaults (`{{hook}}`, `{{title}}`, `{{index}}`, `{{date}}`), copies/pastes comma-separated tags, optionally loads/saves presets in `localStorage`, or pastes titles in bulk.
+4. Optionally runs **AI Polish All** (`generateBatchMetadataAction`) to generate per-episode titles, 1-line hooks, and focused tags in one Gemini call (displaying a Settings API key prompt on `40*`/`50*` errors).
+5. Chooses start date/time and stagger interval (`4h`, `8h`, `12h`, `24h`, `48h`, `weekly`): updates apply live across all non-custom items while drag-and-drop reorder maintains sequence cleanly.
+6. User selects target channels and optional per-channel YouTube Playlists (`YouTubePlaylistPicker` shared cache across tabs).
+7. Clicking **Save Batch Draft** saves **one unified Batch Draft** (`saveBatchDraft` with `draft_type='batch'`); opening **Saved Drafts** and clicking **Continue Batch** restores all settings and auto-matches re-dropped local video files (`matchFilesToBatchDraftItems()`).
+8. `BatchUploadProvider` runs channel dispatches sequentially in background (`BatchDispatchModal` dock + `cancelBatchDraftsAction` 10s Undo) and cleans up completed restored batch drafts automatically.
 
 ---
 
@@ -139,4 +140,10 @@ sequenceDiagram
   - **Facebook:** Enforces 10m–30d window and updates `scheduled_publish_time` on Graph API.
   - **Instagram:** Updates `scheduled_publish_at` on `publish_tasks` cleanly while in `scheduled`/`failed`.
 - **Cancel Drop:** Deletes unreleased future external YouTube/Facebook videos via API (refuses deleting already-live videos), sets task `status = 'cancelled'` (including active `'processing'` tasks), and runs `cleanupStorageIfUnused()`.
-- **Settings (`/settings`):** Email users verify `currentPassword` to change passwords or send a password reset link; all users can test & save an encrypted Gemini API key (`saveAndVerifyGeminiKeyAction`) with live validation feedback.
+- **Settings (`/settings`):** Email users verify `currentPassword` to change passwords or send a password reset link; all users can test & save an encrypted Gemini API key (`saveAndVerifyGeminiKeyAction`), install the PWA (`InstallAppButton`), or permanently erase their account and scheduled storage media via **Danger Zone → Delete Account** (`deleteOwnAccountAction`, confirmed by typing exact account email).
+
+---
+
+## 7. Admin Approval & Instagram Tester Onboarding Flow (`/admin`)
+- New sign-ups confirm their email and wait on `/account-status` (`approval_status = 'pending'`) until an allowlisted Super Admin approves or sets a `[access_starts_at, access_expires_at]` UTC window on `/admin` (logged to `admin_audit_logs`).
+- Creators wanting Instagram access submit their handle on `/channels` (`submitInstagramTesterRequestAction`) → Admin invites & marks `invite_sent` → Creator accepts Meta Website Permissions → OAuth callback automatically updates matching requests to `connected`.

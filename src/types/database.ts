@@ -126,6 +126,7 @@ export interface PublishTask {
   platform_video_id: string | null;
   platform_video_url: string | null;
   storage_path?: string | null;
+  hosted_video_url?: string | null;
   container_id?: string | null;
   scheduled_publish_at?: string | null;
   retry_count?: number;

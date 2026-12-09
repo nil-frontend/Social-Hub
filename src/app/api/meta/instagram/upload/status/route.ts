@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     console.error("Error polling Instagram container status:", err);
     return NextResponse.json(
-      { error: err?.message || "Failed to check Instagram container status" },
+      { error: "Failed to check Instagram container status." },
       { status: 500 }
     );
   }

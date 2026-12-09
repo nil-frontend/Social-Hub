@@ -15,8 +15,8 @@ This document details all trust boundaries, cryptographic controls, SSRF/XSS mit
 
 ## 2. Database Security, RLS & Secret Isolation
 - **Row Level Security + Table/Column Grants:** Enforced in [full_production_schema.sql](./database/full_production_schema.sql).
-- `anon` and `authenticated` roles have **zero direct access** (`REVOKE ALL`) to `gemini_api_key_encrypted`, `encrypted_access_token`, `encrypted_refresh_token`, `rate_limit_buckets`, `admin_audit_logs`, and admin/approval/date-window columns (`role`, `approval_status`, `email_confirmed_at`, `access_starts_at`, `access_expires_at`, `restriction_reason`, `approved_by`, `approved_at`) for `UPDATE` operations.
-- Workspace RLS policies (`social_accounts`, `video_drafts`, `publish_tasks`, `instagram_tester_requests`, and `scheduled-videos` storage objects) call `SECURITY INVOKER` `public.current_user_access_allowed()` so direct Supabase REST queries fail closed whenever an account is unverified, pending, suspended, rejected, or outside its active date window.
+- `anon` and `authenticated` roles have **zero direct access** (`REVOKE ALL`) to `gemini_api_key_encrypted`, `encrypted_access_token`, `encrypted_refresh_token`, `rate_limit_buckets`, `admin_audit_logs`, and admin/approval/date-window columns (`role`, `approval_status`, `email_confirmed_at`, `access_starts_at`, `access_expires_at`, `restriction_reason`, `approved_by`, `approved_at`) for `UPDATE` operations (`approved_by` is also excluded from `SELECT`).
+- Workspace RLS policies (`social_accounts`, `video_drafts`, `publish_tasks`, `instagram_tester_requests`, and `scheduled-videos` storage objects) call `SECURITY INVOKER` `public.current_user_access_allowed()` so direct Supabase REST queries fail closed whenever an account is unverified, pending, suspended, rejected, or outside its active date window. `instagram_tester_requests` `INSERT` is restricted to `user_id, instagram_username, submitted_input` with `status = 'pending_admin'`, and `DELETE` is allowed only on `'pending_admin'` rows owned by the caller.
 - Server-only helpers ([user-api-key.ts](../src/lib/ai/user-api-key.ts), [meta/token-manager.ts](../src/lib/meta/token-manager.ts), [youtube/token-manager.ts](../src/lib/youtube/token-manager.ts), [settings.ts](../src/app/actions/settings.ts), and OAuth callbacks) access encrypted columns exclusively via `createAdminClient()` after validating `user.id` and filtering `.eq("user_id", user.id)` + expected platform.
 - Trigger `trg_publish_tasks_tenant_integrity` verifies FK tenant ownership, user-prefixed `storage_path`, HTTPS `hosted_video_url`, and `http(s)` `platform_video_url` directly inside Postgres.
 
@@ -59,16 +59,21 @@ Client IP extraction prioritizes platform-verified headers (`x-vercel-forwarded-
 | `URL_VALIDATE` | `storage:validate_url` | 20 | 60s | Hosted URL probe |
 | `STORAGE_SIGN` | `storage:sign` | 25 | 300s | + max 25 queued tasks |
 | `UPLOAD_INIT` | `upload:init` | 25 | 300s | YT/FB/IG upload init & finish |
-| `UPLOAD_PROXY` | `upload:proxy` | 120 | 60s | Chunks, status, verify, thumbnail |
+| `UPLOAD_PROXY` | `upload:proxy` | 120 | 60s | Chunks, status, verify, thumbnail, playlist add |
 | `DRAFT_MUTATION` | `drafts:mutate` | 40 | 60s | Drafts, tasks, calendar, channels |
 | `ANALYTICS_READ` | `analytics:read` | 20 | 60s | Cross-platform analytics |
+| `YOUTUBE_PLAYLISTS_READ` | `yt:playlists` | 60 | 60s | YouTube channel playlists lookup |
+| `AVATAR_REFRESH` | `channels:avatar_refresh` | 30 | 60s | Channel avatar self-healing proxy |
+| `ACCOUNT_DELETE` | `account:delete` | 3 | 300s | Fail-closed (`user`) Danger Zone deletion |
 
 ---
 
 ## 6. XSS, CSP & Response Headers ([next.config.ts](../next.config.ts))
 - All user/external URLs rendered into `<a href>` or saved via Server Actions are filtered through `sanitizeSafeHttpUrl()` (`http:`/`https:` only).
 - URL query errors are decoded safely via `safeDecodeURIComponent()`.
-- `next.config.ts` emits `Content-Security-Policy` (`object-src 'none'`, `frame-ancestors 'none'`, explicit `connect-src` allowlist for Supabase/YouTube/Meta), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and production HSTS.
+- `next.config.ts` emits `Content-Security-Policy` (`object-src 'none'`, `frame-ancestors 'none'`, `worker-src 'self'`, `manifest-src 'self'`, `media-src 'self' blob: https:`, explicit `connect-src` allowlist for Supabase/YouTube/Meta), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy`, and production HSTS. `/sw.js` is served with `Service-Worker-Allowed: /` and `Cache-Control: no-cache, no-store, must-revalidate`.
+- **Self-Serve Account Deletion (`deleteOwnAccountAction` in [settings.ts](../src/app/actions/settings.ts)):** Enforces `requireApprovedUser()`, fail-closed `RATE_LIMITS.ACCOUNT_DELETE`, Zod validation + case-insensitive account email match, sole-admin protection, user-prefixed `scheduled-videos` Storage cleanup, `auth.admin.deleteUser()`, and `signOut()`.
+- **Service Worker Cache Boundaries ([sw.js](../public/sw.js)):** Restricts interception to same-origin `GET` requests, never caches `/api/`, `/auth/`, `_rsc`, `.hot-update.*`, unhashed localhost `/_next/static/*` dev bundles, or authenticated HTML navigations (network-first with `/offline.html` fallback).
 
 ---
 

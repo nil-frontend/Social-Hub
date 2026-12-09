@@ -22,6 +22,14 @@ erDiagram
         text email
         text full_name
         text avatar_url
+        text role "user | admin"
+        text approval_status "pending | approved | rejected | suspended"
+        timestamptz email_confirmed_at
+        timestamptz access_starts_at
+        timestamptz access_expires_at
+        text restriction_reason
+        uuid approved_by FK "service_role ONLY"
+        timestamptz approved_at
         text gemini_api_key_encrypted "service_role ONLY"
         text gemini_api_key_hint
         timestamptz gemini_api_key_updated_at
@@ -48,6 +56,8 @@ erDiagram
     VIDEO_DRAFTS {
         uuid id PK
         uuid user_id FK
+        text draft_type "single | batch"
+        jsonb batch_payload
         text title
         text description
         text[] tags
@@ -89,6 +99,30 @@ erDiagram
         timestamptz window_start
         int request_count
     }
+
+    INSTAGRAM_TESTER_REQUESTS {
+        uuid id PK
+        uuid user_id FK
+        text instagram_username
+        text submitted_input
+        text status "pending_admin | invite_sent | connected | rejected"
+        text admin_note
+        timestamptz invited_at
+        timestamptz connected_at
+        uuid reviewed_by FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
+    ADMIN_AUDIT_LOGS {
+        uuid id PK
+        uuid admin_id FK
+        text action
+        uuid target_user_id FK
+        uuid target_request_id FK
+        jsonb details
+        timestamptz created_at
+    }
 ```
 
 ---
@@ -99,10 +133,12 @@ Every table in `public` and `storage` has **Row Level Security enabled**. In add
 
 | Table | `anon` Access | `authenticated` Access | `service_role` Access |
 | :--- | :--- | :--- | :--- |
-| `public.profiles` | None | `SELECT` non-secret columns (`id`, `email`, `full_name`, `avatar_url`, `gemini_api_key_hint`, `gemini_api_key_updated_at`, timestamps); `UPDATE` (`full_name`, `avatar_url`, `updated_at`) where `auth.uid() = id` | Full access (writes `gemini_api_key_encrypted`) |
-| `public.social_accounts` | None | `SELECT` non-secret columns (`PUBLIC_CHANNEL_COLUMNS`, excluding `encrypted_*_token`); `UPDATE` (`is_active`, `account_name`, `account_avatar_url`, `platform_metadata`, `updated_at`); `DELETE` where `auth.uid() = user_id` | Full access (OAuth upserts & token reads/refreshes) |
-| `public.video_drafts` | None | `ALL` (`SELECT`, `INSERT`, `UPDATE`, `DELETE`) scoped strictly to `auth.uid() = user_id` | Full access |
-| `public.publish_tasks` | None | `ALL` scoped to `auth.uid() = user_id` + protected by `trg_publish_tasks_tenant_integrity` trigger | Full access (background workers & RPC claims) |
+| `public.profiles` | None | `SELECT` non-secret columns (`id`, `email`, `full_name`, `avatar_url`, `role`, `approval_status`, `email_confirmed_at`, `access_starts_at`, `access_expires_at`, `restriction_reason`, `approved_at`, `gemini_api_key_hint`, `gemini_api_key_updated_at`, timestamps); `UPDATE` (`full_name`, `avatar_url`, `updated_at`) where `auth.uid() = id` | Full access (admin approvals, key encryption) |
+| `public.social_accounts` | None | `SELECT` non-secret columns (`PUBLIC_CHANNEL_COLUMNS`, excluding `encrypted_*_token`); `UPDATE` (`is_active`, `account_name`, `account_avatar_url`, `platform_metadata`, `updated_at`); `DELETE` where `auth.uid() = user_id` and `current_user_access_allowed()` | Full access (OAuth upserts & token reads/refreshes) |
+| `public.video_drafts` | None | `ALL` (`SELECT`, `INSERT`, `UPDATE`, `DELETE`) scoped strictly to `auth.uid() = user_id` and `current_user_access_allowed()` | Full access |
+| `public.publish_tasks` | None | `ALL` scoped to `auth.uid() = user_id` and `current_user_access_allowed()`, protected by `trg_publish_tasks_tenant_integrity` trigger | Full access (background workers & RPC claims) |
+| `public.instagram_tester_requests` | None | `SELECT` own rows; `INSERT` restricted (`user_id, instagram_username, submitted_input`, `status = 'pending_admin'`); `DELETE` own `'pending_admin'` rows only when `current_user_access_allowed()` | Full access (admin invite/reject & OAuth sync) |
+| `public.admin_audit_logs` | None | None (`REVOKE ALL` + RLS enabled with no client policies) | Full access (`admin.ts` audit trail) |
 | `public.rate_limit_buckets` | None | None (`REVOKE ALL` + RLS enabled with no client policies) | Full access via `check_rate_limit()` |
 
 ### Integrity Trigger (`trg_publish_tasks_tenant_integrity`)
@@ -119,12 +155,14 @@ Runs `BEFORE INSERT OR UPDATE` on `public.publish_tasks` via `enforce_publish_ta
 
 | Function | Privilege | Schedule / Caller | Purpose |
 | :--- | :--- | :--- | :--- |
-| `handle_new_user()` | Trigger only (`PUBLIC/anon/authenticated` revoked) | `AFTER INSERT OR UPDATE ON auth.users` | Syncs user profile row into `public.profiles` |
+| `handle_new_user()` | Trigger only (`PUBLIC/anon/authenticated` revoked) | `AFTER INSERT OR UPDATE ON auth.users` | Syncs user profile row & `email_confirmed_at` into `public.profiles` |
 | `enforce_publish_task_tenant_integrity()` | Trigger only (`PUBLIC/anon/authenticated` revoked) | `BEFORE INSERT OR UPDATE ON public.publish_tasks` | Enforces cross-tenant & URL/path safety invariants |
+| `is_user_access_allowed(uuid)` | `service_role` only (`SECURITY DEFINER`) | Claim RPCs & background jobs | Verifies confirmed email, `'approved'` status, and `[access_starts_at, access_expires_at]` UTC bounds |
+| `current_user_access_allowed()` | `authenticated`, `service_role` (`SECURITY INVOKER`) | RLS policies | Gates PostgREST/client DB & Storage access to approved, active-window users |
 | `check_rate_limit(text, int, int)` | `service_role` only | `src/lib/rate-limit.ts` | Atomic fixed-window counter in `rate_limit_buckets` |
-| `claim_due_instagram_initiate_tasks(int)` | `service_role` only | `/api/workers/instagram/initiate` | `FOR UPDATE SKIP LOCKED` claim of due Instagram tasks |
-| `claim_due_instagram_publish_tasks(int)` | `service_role` only | `/api/workers/instagram/publish` | `FOR UPDATE SKIP LOCKED` claim of `processing` containers |
-| `dispatch_due_instagram_jobs()` | `service_role` only | `pg_cron` every minute (`* * * * *`) | Reads Vault `cron_secret` & `app_base_url`, calls worker webhooks via `net.http_post` |
+| `claim_due_instagram_initiate_tasks(int)` | `service_role` only | `/api/workers/instagram/initiate` | `FOR UPDATE SKIP LOCKED` claim of due Instagram tasks for active allowed users |
+| `claim_due_instagram_publish_tasks(int)` | `service_role` only | `/api/workers/instagram/publish` | `FOR UPDATE SKIP LOCKED` claim of `processing` containers for active allowed users |
+| `dispatch_due_instagram_jobs()` | `service_role` only | `pg_cron` every minute (`* * * * *`) | Reads Vault `cron_secret` & `app_base_url`, calls worker webhooks via `net.http_post` for allowed users |
 | `dispatch_storage_cleanup_job()` | `service_role` only | `pg_cron` daily (`30 3 * * *`) | Invokes `/api/workers/storage/cleanup` |
 | *Inline SQL GC* | `postgres` cron | `pg_cron` hourly (`15 * * * *`) (`social_hub_rate_limit_gc`) | Purges expired rows (`window_start < NOW() - INTERVAL '1 day'`) |
 
@@ -134,7 +172,7 @@ Runs `BEFORE INSERT OR UPDATE` on `public.publish_tasks` via `enforce_publish_ta
 - **Visibility:** Private (`public = false`)
 - **Size ceiling:** `1073741824` bytes (`1 GB`) — UI warns when files `> 50 MB` on Supabase Free tier and routes large Reels through Hosted HTTPS URLs.
 - **Allowed MIME types:** `video/mp4`, `video/quicktime`, `video/webm`.
-- **Object RLS Policies:** `authenticated` users can `INSERT`, `SELECT`, and `DELETE` objects only under folder prefix `(storage.foldername(name))[1] = auth.uid()::text`.
+- **Object RLS Policies:** `authenticated` users can `INSERT`, `SELECT`, and `DELETE` objects only under folder prefix `(storage.foldername(name))[1] = auth.uid()::text` AND `public.current_user_access_allowed()`.
 
 ---
 
@@ -148,6 +186,9 @@ Runs `BEFORE INSERT OR UPDATE` on `public.publish_tasks` via `enforce_publish_ta
 | [20261201120000_hosted_video_url.sql](../supabase/migrations/20261201120000_hosted_video_url.sql) | Adds `hosted_video_url` column & updates Instagram claim/dispatch functions for >50 MB URLs |
 | [20261201130000_security_and_ratelimit.sql](../supabase/migrations/20261201130000_security_and_ratelimit.sql) | `rate_limit_buckets`, `check_rate_limit` RPC, locked `search_path` + `service_role` grants, tenant integrity trigger |
 | [20261201140000_privilege_and_rls_lockdown.sql](../supabase/migrations/20261201140000_privilege_and_rls_lockdown.sql) | Table-level `REVOKE ALL` + safe-column `GRANT`s, trigger function privilege revocations, stricter URL trigger rules |
+| [20261208000000_admin_approval_and_ig_tester_queue.sql](../supabase/migrations/20261208000000_admin_approval_and_ig_tester_queue.sql) | User approval/date-window columns (`profiles`), `instagram_tester_requests`, `admin_audit_logs`, worker access checks & admin RLS gates |
+| [20261208000001_current_user_access_invoker.sql](../supabase/migrations/20261208000001_current_user_access_invoker.sql) | Hardens `current_user_access_allowed()` as `SECURITY INVOKER` |
+| [20261209000000_batch_drafts_support.sql](../supabase/migrations/20261209000000_batch_drafts_support.sql) | Adds `draft_type` (`single \| batch`), `batch_payload` (`JSONB`), and batch draft lookup index on `video_drafts` |
 
 ---
 

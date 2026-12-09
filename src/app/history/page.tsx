@@ -202,7 +202,9 @@ export default async function HistoryPage() {
                         )}
                       </div>
 
-                      {isFailed && task.storage_path && (
+                      {isFailed &&
+                        task.platform === "instagram" &&
+                        Boolean(task.storage_path || task.hosted_video_url) && (
                         <RetryTaskButton taskId={task.id} />
                       )}
 

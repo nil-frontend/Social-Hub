@@ -4,13 +4,16 @@
 
 ## 1. Multi-Channel Connection & Management (`/channels`)
 - **Separate OAuth Flows:** Dedicated Connect flows for **YouTube** (`/api/auth/youtube/connect`), **Facebook Pages** (`/api/auth/facebook/connect`), and **Instagram Professional** (`/api/auth/instagram/connect`, pre-guided via `InstagramPreConnectModal`), plus legacy unified `/api/auth/meta/connect`.
+- **Instagram Tester Verification Queue (`instagram_tester_requests`):** Creators submit their Instagram handle via `InstagramTesterCard` (`/channels`) or `InstagramTesterBanner` (`/dashboard`) using `submitInstagramTesterRequestAction` / `cancelInstagramTesterRequestAction`; OAuth callbacks automatically transition `pending_admin` / `invite_sent` requests to `connected` once linked.
 - **8-Tier Instagram Account Discovery (`fetchInstagramAccountsOnly`):** Supports Unified Business Login SUAT (`/me/assigned_instagram_accounts`), `client_business_id`, `/debug_token` `granular_scopes.target_ids`, `graph.instagram.com/v21.0/me`, Page-linked accounts (`/me/accounts`), `/me`, `/me/businesses`, and optional env `INSTAGRAM_ACCOUNT_ID`.
-- **Channel Lifecycle Controls:** Creators can pause/activate accounts (`toggleChannelActive`), disconnect channels (`disconnectChannel`), and automatically receive inactive warnings when Meta returns error `190` or Google returns `invalid_grant`.
+- **Channel Lifecycle, Self-Healing Avatars & Troubleshooting:** Creators can pause/activate accounts (`toggleChannelActive`), disconnect channels (`disconnectChannel`), and receive inactive warnings when Meta returns error `190` or Google returns `invalid_grant`, alongside a Facebook browser-logout troubleshooting notice on Meta OAuth errors. [`ChannelAvatar`](../src/components/ui/channel-avatar.tsx) renders with `no-referrer`, detects broken avatar URLs, triggers one-shot refresh via `POST /api/channels/[channelId]/refresh-avatar`, and falls back cleanly to crisp platform icons.
 
 ---
 
 ## 2. Single Video Distribution Studio (`/upload` → Single Tab)
-- **Browser Video Preflight (`video-preflight.ts`):** Uses an off-screen `<video>` element (`3s` timeout) to extract duration, resolution, aspect ratio, file size (`1 GB` max), and MIME type (`mp4`, `mov`, `webm` recommended), flagging platform rules (e.g., YouTube Shorts duration/aspect tips, Instagram `> 50 MB` Supabase Free cap warning).
+- **Default Privacy = `public` & Release Controls:** Privacy defaults to `Public` (`Public (on release)` when scheduling), while `/api/youtube/upload/initiate` transmits `privacyStatus: "private"` + `publishAt` per YouTube Data API v3 rules. Includes an **8-second Publish Grace Countdown** (`showPublishGraceToast`) for immediate dispatches and a **10-second Undo** toast (`showScheduledUndoToast`) for scheduled drops.
+- **YouTube Playlists & Channel Guardrails:** Platform filter tabs (`All`, `YouTube`, `Facebook`, `Instagram`), disconnected-channel guardrails (`toggleChannel` / `selectAllChannels`), and per-channel [`YouTubePlaylistPicker`](../src/components/upload/youtube-playlist-picker.tsx) backed by shared [`playlist-cache.ts`](../src/lib/youtube/playlist-cache.ts) and [`POST /api/youtube/playlists/add-video`](../src/app/api/youtube/playlists/add-video/route.ts) (non-fatal if playlist insert fails after video upload).
+- **Rich Tags (`TagInput`) & Browser Video Preflight:** Comma-separated paste splitting (`mergeTagsFromRawInput`), one-click **Copy Tags** button, and off-screen `<video>` metadata extraction (`duration`, `resolution`, `1 GB` cap, `> 50 MB` Instagram notice).
 - **Platform Metadata Transformation (`metadata-transformer.ts`):**
   - **YouTube:** Appends `#shorts` automatically when video duration `<= 60s` (within 100-char title limit), trims description `<= 5000` chars, and enforces YouTube's `< 480`-char combined tag byte/character budget.
   - **Facebook:** Appends up to 5 hashtags and enforces title `<= 255` chars.
@@ -24,33 +27,39 @@
 
 ---
 
-## 3. Multi-Video Batch Queue (`/upload` → Batch Tab)
-- **Up to 15 Videos per Batch:** Enforced both in UI and Zod schemas ([batch.ts](../src/app/actions/batch.ts), [ai.ts](../src/app/actions/ai.ts)).
-- **Auto-Clean Filenames:** Strips prefixes (`FDownloader.Net_`), dimensions (`1080x1920`), quality badges (`1080p`, `720p`, `480p`, `4k`, `hd`), and trailing `(1)` copy markers.
-- **Drag-and-Drop Queue (`SortableBatchItem`):** Reorder queue items cleanly and automatically recalculate staggered release slots.
-- **Staggered Timeline Presets (`staggered-scheduler.ts`):** Presets for `4h`, `8h`, `12h`, `24h` (Daily), `48h`, and `weekly` (`168h`), while allowing per-item manual timestamp overrides (`isCustomTime`).
-- **Batch Template System & Local Presets:** Interpolates `{{title}}`, `{{hook}}`, `{{index}}`, `{{date}}`, and `{{filename}}`, plus saveable reusable presets stored in `localStorage` (`social_hub_batch_presets_v1`).
-- **Bulk Paste Titles & Batch AI Rewrite:** Paste newline-separated titles in one modal (`batch-paste-titles-modal.tsx`) or optimize titles, 1-line hooks, and episode-specific tags across all queued clips in one structured Gemini request (`generateBatchMetadataAction`).
-- **Non-Blocking Dispatch & Undo:** Runs background queue uploads in [batch-upload-provider.tsx](../src/components/providers/batch-upload-provider.tsx) and offers a timed Undo toast (`cancelBatchDraftsAction`).
+## 3. Multi-Video Batch Queue (`/upload` → Batch & Saved Drafts Tabs)
+- **Up to 15 Videos per Batch:** Enforced in UI (`handleFilesAdded` + file-reselect reset + extension fallback for `.mp4/.mov/.webm/.m4v/.mkv`) and Zod schemas ([batch.ts](../src/app/actions/batch.ts), [ai.ts](../src/app/actions/ai.ts), [drafts.ts](../src/app/actions/drafts.ts)).
+- **Auto-Clean Filenames & Video Preview Modal:** Strips prefixes (`FDownloader.Net_`), dimensions (`1080x1920`), quality badges (`1080p`, `720p`, `480p`, `4k`, `hd`), and trailing `(1)` copy markers. Clicking any row's file icon opens [`BatchVideoPreviewModal`](../src/components/upload/batch-video-preview-modal.tsx) with object-URL cleanup, playback controls, and `Prev`/`Next`/`Esc` navigation.
+- **Instant Stagger Sync & Drag-and-Drop Reorder:** Changing `First Video Release Date & Time` or clicking a preset (`4h`, `8h`, `12h`, `24h` default, `48h`, `weekly`) recalculates all non-custom items live (`applyStaggerToQueue`) while preserving manual overrides (`isCustomTime`). Reordering or removing rows dynamically recalculates non-custom slots.
+- **Defaults (`Public (on release)`), Templates, Per-Item Drawer & YouTube Playlists:** Defaults to `privacyStatus: "public"`. Supports `{{title}}`, `{{hook}}`, `{{index}}`, `{{date}}`, `{{filename}}` interpolation, reusable `localStorage` presets (`social_hub_batch_presets_v1`), `Part {{index}} | {{title}}` pattern helper, per-item hook/description/tags/Hosted URL overrides, and shared-cache per-channel YouTube Playlist selection.
+- **Unified Batch Drafts & Saved Drafts Tab (`DraftsPanel`):** Clicking **Save Batch Draft** saves **one unified Batch Draft** (`draft_type='batch'`, `batch_payload` JSONB via [`saveBatchDraft`](../src/app/actions/drafts.ts)). Resuming a Batch Draft restores all defaults, stagger cadence, playlists, and matches re-dropped local video files automatically via `matchFilesToBatchDraftItems()`. Completed batch drafts auto-delete upon full success; active dispatches stream via [`BatchUploadProvider`](../src/components/providers/batch-upload-provider.tsx) (`BatchDispatchModal` minimizable dock + `try/finally` deadlock protection + 10s `cancelBatchDraftsAction` Undo).
 
 ---
 
 ## 4. AI Metadata Studio (Gemini)
-- **3 Audience Tones:** `viral`, `educational`, and `storytelling`.
-- **Generated Suite (`generateVideoMetadata`):** 3 distinct titles, recommended `selectedTitle`, formatted multi-paragraph description with timestamps + CTA, structured `chapters` array, SEO search `tags` (`< 480` chars), platform-tailored `hashtags` (`youtube`, `instagram`, `facebook`), and YouTube `recommendedCategoryId`.
-- **Single-Field Regeneration:** Quick actions to regenerate 5 title variants (`regenerateTitlesAction`) or 15 SEO search tags (`regenerateTagsAction`).
+- **Model Fallback Chain (`GEMINI_MODEL_CHAIN`):** `gemini-4-hydrogen` → `gemini-3.5-flash-lite` → `gemini-3.6-flash` → `gemini-3-flash-preview` → `gemini-3.1-flash-lite`.
+- **3 Audience Tones & Structured Suite:** `viral`, `educational`, and `storytelling` tones across `generateVideoMetadata`, `regenerateTitlesAction`, `regenerateTagsAction`, and `generateBatchMetadataAction`.
+- **Actionable 40*/50* Key Fallback CTA:** When upstream AI requests fail (`40*`/`50*` or missing key), `formatGeminiErrorForUser()` returns a user-safe message with a `suggestSettingsKey` prompt linking straight to `/settings`.
 
 ---
 
 ## 5. Content Calendar (`/calendar`), Analytics (`/analytics`) & History (`/history`)
 - **Calendar:** Displays active, scheduled, published, and failed drops by local browser day (`LocalTime`). Clicking a drop opens [reschedule-modal.tsx](../src/components/calendar/reschedule-modal.tsx) to move release dates (syncing live to YouTube `publishAt` and Facebook `scheduled_publish_time` when not yet live) or cancel pending/scheduled/processing drops (deleting unreleased external YouTube/FB videos and freeing Supabase Storage). Also supports clearing orphaned metadata-only target drafts (`clearUnqueuedTargetDraftsAction`).
 - **Analytics:** Aggregates views, likes, comments, shares, engagement rate, daily timeline, platform share breakdown, best release slot insights, and content leaderboard (`ContentLeaderboard`) with `7d`, `30d`, `90d`, and `all` time windows across up to 100 recent published tasks.
-- **Publish History:** Lists per-channel tasks with status badges (`Published`, `Scheduled`, `Processing`, `Queued`, `Failed`, `Cancelled`), live watch links, automatic cleanup of stuck non-scheduled uploads (`> 1 hour`), and one-click retry (`retryScheduledTaskAction`, up to 10 retries) for failed scheduled Instagram tasks backed by Storage or Hosted URL.
+- **Publish History & Effective Status Parity:** Lists per-channel tasks with status badges (`Published`, `Scheduled`, `Processing`, `Queued`, `Failed`, `Cancelled`) using unified `resolveEffectiveTaskStatus()` (showing past-due native YouTube/Facebook schedules as `Live` across Calendar, Dashboard, and History), live watch links, automatic cleanup of stuck non-scheduled uploads (`> 1 hour`), and one-click retry (`retryScheduledTaskAction`, up to 10 retries) for failed scheduled Instagram tasks backed by `storage_path` or `hosted_video_url`.
 
 ---
 
-## 6. Settings & Security (`/settings`) & Navigation (`Cmd/Ctrl+K`)
-- **Profile Display Name:** Updates Supabase Auth `user_metadata.full_name` and `public.profiles.full_name`.
-- **Password Management:** Allows email users to change passwords after verifying `currentPassword` (or trigger a password reset email via `sendPasswordResetEmailAction`).
-- **Personal Gemini API Key (BYOK):** Validates keys live against `GEMINI_MODEL_CHAIN`, encrypts keys with AES-256-GCM before saving (`gemini_api_key_encrypted`), stores only a masked hint (`gemini_api_key_hint`) for display, and includes `GeminiGuideModal` setup walkthrough.
-- **Global Command Palette:** `Cmd/Ctrl + K` shortcut (`CommandPalette`) for keyboard-first navigation across all workspace routes and channel connection dialogs.
+## 6. Settings, Danger Zone, PWA & Navigation (`Cmd/Ctrl+K`)
+- **Profile Display Name & Password Management:** Updates `public.profiles.full_name` and email passwords (or triggers reset link).
+- **Personal Gemini API Key (BYOK):** Live-verifies keys, encrypts with AES-256-GCM, stores masked `gemini_api_key_hint`, and provides `GeminiGuideModal`.
+- **Danger Zone — Permanent Account Deletion:** Below the Gemini Key card, requires typing exact account email (`deleteOwnAccountAction`), cleans up `scheduled-videos` media, deletes auth user cleanly (cascading all rows), and blocks accidental deletion of the sole workspace admin.
+- **Installable PWA & Offline Resilience:** `InstallAppButton` (Chrome/Edge native install + iOS guide), live offline notification banner/toast (`PwaProvider`), offline shell fallback (`public/offline.html`), and `/sw.js` (`social-hub-shell-v2`, bypassing localhost `/_next/static/*` dev bundles).
+- **Global Command Palette:** `Cmd/Ctrl + K` shortcut (`CommandPalette`) for keyboard-first navigation.
+
+---
+
+## 7. Admin Governance, Legal Pages & Social Link Previews
+- **Admin Console (`/admin`) & Access Gate (`/account-status`):** Super Admin approval queue (`approve` / `reject` / `suspend`), `[access_starts_at, access_expires_at]` UTC window assignment, Instagram tester request queue (`invite_sent` / `rejected`), and immutable `admin_audit_logs`.
+- **Indian Legal Compliance Pages:** `/privacy` (standalone DPDP Act 2023 Privacy Notice + Google API Limited Use), `/terms` (IT Rules 2021 Rule 3(1)(b) & Copyright/Platform terms), `/grievance` (Rule 3(2) Grievance Officer + 24h/15d statutory SLAs + DPBI escalation), `/data-deletion` (self-serve & manual erasure), `/cookies` (essential auth/CSRF & PWA storage disclosure), plus DPDP sign-up consent checkbox on `/login`.
+- **Social Link Previews:** Dynamic 1200x630 PNG cards (`opengraph-image.tsx`, `twitter-image.tsx`), `metadataBase` + OpenGraph/Twitter tags (`layout.tsx`), `robots.ts`, and `sitemap.ts` for X, WhatsApp, Telegram, and LinkedIn.
