@@ -26,6 +26,7 @@ export interface StartBatchJobParams {
   queue: BatchItemBase[];
   batchDefaults: BatchDefaultsConfig;
   targetChannels: SocialAccount[];
+  youtubePlaylistByChannel?: Record<string, string>;
   onBatchComplete?: (result: {
     succeededItemIds: string[];
     succeededDraftIds: string[];
@@ -70,6 +71,7 @@ export const BatchUploadProvider: React.FC<{ children: React.ReactNode }> = ({
     queue,
     batchDefaults,
     targetChannels,
+    youtubePlaylistByChannel,
     onBatchComplete,
     onBatchUndo,
   }: StartBatchJobParams) => {
@@ -145,6 +147,7 @@ export const BatchUploadProvider: React.FC<{ children: React.ReactNode }> = ({
             scheduledPublishAt: item.scheduledAt,
             hostedVideoUrl: item.hostedVideoUrl || null,
             draftId: draftRes.draftId,
+            youtubePlaylistByChannel,
           },
           onProgress: (newMap) => {
             latestMap = newMap;

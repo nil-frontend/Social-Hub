@@ -394,7 +394,7 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
                         ? "(Storage → Reel Queue)"
                         : ch.platform === "facebook"
                         ? "(FB Native Schedule)"
-                        : "(YT Scheduled Private)"}
+                        : "(YT Scheduled)"}
                     </span>
                   </div>
 
@@ -442,6 +442,16 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
                   {item.error && (
                     <p className="text-[11px] text-rose-600 truncate">{item.error}</p>
                   )}
+                  {Object.values(item.channelMap)
+                    .filter((c) => Boolean(c.playlistWarning))
+                    .map((c) => (
+                      <p
+                        key={`${item.itemId}-${c.channelId}-plwarn`}
+                        className="text-[11px] text-amber-700 truncate"
+                      >
+                        {c.channelName} playlist note: {c.playlistWarning}
+                      </p>
+                    ))}
                 </div>
               </div>
 

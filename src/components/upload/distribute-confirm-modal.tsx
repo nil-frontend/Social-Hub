@@ -164,19 +164,23 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
                 <AppleBadge
                   size="sm"
                   variant={
-                    (isScheduled ? "private" : privacyStatus) === "public"
+                    privacyStatus === "public"
                       ? "warning"
                       : "neutral"
                   }
                 >
                   <Eye className="w-3 h-3 mr-0.5" />
-                  <span className="capitalize">
+                  <span>
                     Privacy:{" "}
                     {isScheduled
-                      ? `Private until release`
+                      ? privacyStatus === "private"
+                        ? "Private"
+                        : "Public (on release)"
                       : privacyStatus === "public"
                       ? "Public (Immediate)"
-                      : privacyStatus}
+                      : privacyStatus === "unlisted"
+                      ? "Unlisted"
+                      : "Private"}
                   </span>
                 </AppleBadge>
                 {isScheduled && scheduledDateTime ? (

@@ -13,6 +13,7 @@ import { ThumbnailPicker } from "@/components/upload/thumbnail-picker";
 import { TagInput } from "@/components/upload/tag-input";
 import { SchedulePicker } from "@/components/upload/schedule-picker";
 import { HostedUrlField } from "@/components/upload/hosted-url-field";
+import { YouTubePlaylistPicker } from "@/components/upload/youtube-playlist-picker";
 import { UploadProgressModal } from "@/components/upload/upload-progress-modal";
 import { DistributeConfirmModal } from "@/components/upload/distribute-confirm-modal";
 import { AIMetadataModal } from "@/components/upload/ai-metadata-modal";
@@ -80,6 +81,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
   const [isScheduled, setIsScheduled] = useState(false);
   const [scheduledDateTime, setScheduledDateTime] = useState("");
   const [hostedVideoUrl, setHostedVideoUrl] = useState<string | undefined>(undefined);
+  const [youtubePlaylistByChannel, setYoutubePlaylistByChannel] = useState<Record<string, string>>({});
 
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
@@ -258,6 +260,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
           scheduledPublishAt: scheduledTarget,
           hostedVideoUrl: hostedVideoUrl || null,
           draftId,
+          youtubePlaylistByChannel,
         },
         onProgress: (newMap) => {
           latestMap = newMap;
@@ -550,17 +553,21 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                   </label>
                   <select
                     value={privacyStatus}
-                    disabled={isScheduled || isDispatching}
+                    disabled={isDispatching}
                     onChange={(e) => setPrivacyStatus(e.target.value as any)}
                     className="w-full bg-apple-canvas text-apple-ink text-[14px] border border-apple-hairline rounded-xl px-3.5 py-2.5 outline-none focus:border-apple-blue-focus focus:ring-2 focus:ring-apple-blue/20 transition-all cursor-pointer disabled:opacity-60"
                   >
-                    <option value="public">Public (Everyone can watch)</option>
-                    <option value="unlisted">Unlisted (Anyone with link)</option>
+                    <option value="public">
+                      {isScheduled ? "Public (on release)" : "Public (Everyone can watch)"}
+                    </option>
+                    <option value="unlisted">
+                      {isScheduled ? "Unlisted (on release)" : "Unlisted (Anyone with link)"}
+                    </option>
                     <option value="private">Private (Only you)</option>
                   </select>
                   {isScheduled && (
-                    <p className="text-[10px] text-apple-blue">
-                      Visibility is locked to Private until scheduled release.
+                    <p className="text-[11px] text-apple-blue leading-snug">
+                      Scheduled YouTube uploads remain Private until release time, then become Public automatically.
                     </p>
                   )}
                 </div>
@@ -601,10 +608,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
                   <button
                     type="button"
                     disabled={isDispatching}
-                    onClick={() => {
-                      setIsScheduled(!isScheduled);
-                      if (!isScheduled) setPrivacyStatus("private");
-                    }}
+                    onClick={() => setIsScheduled(!isScheduled)}
                     className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${isScheduled ? "bg-apple-blue" : "bg-apple-hairline"
                       }`}
                   >
@@ -831,6 +835,14 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
               </div>
             )}
           </AppleCard>
+
+          <YouTubePlaylistPicker
+            selectedChannels={channels.filter((c) => selectedChannelIds.includes(c.id))}
+            selectedPlaylists={youtubePlaylistByChannel}
+            onChange={setYoutubePlaylistByChannel}
+            disabled={isDispatching}
+            variant="card"
+          />
 
           {/* Upload Dispatch Action (Sidebar Summary) */}
           <AppleCard variant="canvas" className="p-6 shadow-apple-soft space-y-4">

@@ -121,6 +121,11 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
                         {isFailed && `Failed: ${channel.error}`}
                         {channel.status === "pending" && "Waiting..."}
                       </p>
+                      {channel.playlistWarning && (
+                        <p className="text-[11px] text-amber-700 leading-snug mt-0.5">
+                          Playlist note: {channel.playlistWarning}
+                        </p>
+                      )}
                     </div>
                   </div>
 

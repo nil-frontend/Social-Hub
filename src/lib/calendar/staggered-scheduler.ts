@@ -58,3 +58,42 @@ export function calculateStaggeredDates(
 
   return results;
 }
+
+/**
+ * Recalculates scheduledAt for queued items using the given start date & interval preset.
+ * By default preserves items whose timestamp was manually customized (`isCustomTime: true`),
+ * unless `options.resetCustom` is true.
+ */
+export function applyStaggerToQueue<
+  T extends { scheduledAt: string; isCustomTime?: boolean }
+>(
+  items: T[],
+  startDateInput: string | Date,
+  preset: StaggerIntervalPreset,
+  options?: { resetCustom?: boolean }
+): T[] {
+  if (items.length === 0) return items;
+
+  const baseDate =
+    startDateInput instanceof Date ? startDateInput : new Date(startDateInput);
+  if (isNaN(baseDate.getTime())) return items;
+
+  const intervalHours = STAGGER_INTERVAL_HOURS[preset] || 24;
+  const staggeredDates = calculateStaggeredDates(
+    baseDate,
+    intervalHours,
+    items.length
+  );
+  const resetCustom = Boolean(options?.resetCustom);
+
+  return items.map((item, idx) => {
+    if (!resetCustom && item.isCustomTime) {
+      return item;
+    }
+    return {
+      ...item,
+      scheduledAt: staggeredDates[idx],
+      ...(resetCustom ? { isCustomTime: false } : {}),
+    };
+  });
+}

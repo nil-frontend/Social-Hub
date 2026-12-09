@@ -22,6 +22,7 @@ export interface ChannelUploadProgress {
   speedBytesPerSec: number;
   videoId?: string;
   videoUrl?: string;
+  playlistWarning?: string;
   error?: string;
 }
 
@@ -41,6 +42,7 @@ export interface MultiChannelDispatchConfig {
     scheduledPublishAt?: string | null;
     hostedVideoUrl?: string | null;
     draftId?: string | null;
+    youtubePlaylistByChannel?: Record<string, string>;
   };
   onProgress: ProgressListener;
 }
@@ -189,6 +191,31 @@ export async function dispatchMultiChannelUpload(
             });
           } catch (thumbErr) {
             console.warn(`Thumbnail upload failed for channel ${channel.account_name}:`, thumbErr);
+          }
+        }
+
+        // Optional playlist assignment (non-fatal if YouTube rejects playlist insert)
+        const selectedPlaylistId = metadata.youtubePlaylistByChannel?.[channel.id];
+        if (selectedPlaylistId && videoId) {
+          try {
+            const plRes = await fetch("/api/youtube/playlists/add-video", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                socialAccountId: channel.id,
+                playlistId: selectedPlaylistId,
+                videoId,
+              }),
+            });
+            if (!plRes.ok) {
+              const plErr = await plRes.json().catch(() => ({}));
+              progressMap[channel.id].playlistWarning =
+                plErr?.error || "Uploaded, but could not add to selected playlist.";
+            }
+          } catch (plErr) {
+            console.warn(`Playlist insertion failed for channel ${channel.account_name}:`, plErr);
+            progressMap[channel.id].playlistWarning =
+              "Uploaded, but adding to playlist failed.";
           }
         }
 

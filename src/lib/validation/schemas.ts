@@ -197,6 +197,22 @@ export const adminIgRequestActionSchema = z.object({
   note: z.string().trim().max(300).optional().nullable(),
 });
 
+export const youtubeVideoIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9_-]{6,32}$/, "Invalid YouTube videoId.");
+
+export const youtubePlaylistIdSchema = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9_-]{8,64}$/, "Invalid YouTube playlistId.");
+
+export const youtubePlaylistAddSchema = z.object({
+  socialAccountId: uuidSchema,
+  playlistId: youtubePlaylistIdSchema,
+  videoId: youtubeVideoIdSchema,
+});
+
 /**
  * Validates Facebook native scheduling window (10 minutes to 30 days in the future).
  */

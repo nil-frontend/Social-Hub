@@ -14,6 +14,7 @@ import {
 } from "@/components/upload/sortable-batch-item";
 import { BatchDefaultsPanel } from "@/components/upload/batch-defaults-panel";
 import { BatchPasteTitlesModal } from "@/components/upload/batch-paste-titles-modal";
+import { YouTubePlaylistPicker } from "@/components/upload/youtube-playlist-picker";
 import { useBatchUpload } from "@/components/providers/batch-upload-provider";
 import {
   DEFAULT_BATCH_CONFIG,
@@ -24,7 +25,7 @@ import {
 import {
   STAGGER_OPTIONS,
   STAGGER_INTERVAL_HOURS,
-  calculateStaggeredDates,
+  applyStaggerToQueue,
   type StaggerIntervalPreset,
 } from "@/lib/calendar/staggered-scheduler";
 import { generateBatchMetadataAction } from "@/app/actions/ai";
@@ -82,6 +83,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
   const [startDateTime, setStartDateTime] = useState(getDefaultStartDate());
   const [intervalPreset, setIntervalPreset] = useState<StaggerIntervalPreset>("24h");
   const [batchDefaults, setBatchDefaults] = useState<BatchDefaultsConfig>(DEFAULT_BATCH_CONFIG);
+  const [youtubePlaylistByChannel, setYoutubePlaylistByChannel] = useState<Record<string, string>>({});
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false);
 
@@ -118,22 +120,16 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
     setQueue((prev) => [...prev, ...newItems].slice(0, 15)); // Limit to max 15 per batch
   };
 
-  // Auto-recalculate stagger slots for non-custom items whenever order or size changes
-  const recalculateStaggerSlots = (items: BatchQueueItem[]): BatchQueueItem[] => {
-    if (items.length === 0) return items;
-    const baseDate = new Date(startDateTime || Date.now());
-    if (isNaN(baseDate.getTime())) return items;
-
-    const intervalHours = STAGGER_INTERVAL_HOURS[intervalPreset] || 24;
-    const staggeredDates = calculateStaggeredDates(baseDate, intervalHours, items.length);
-
-    return items.map((item, idx) =>
-      item.isCustomTime
-        ? item
-        : {
-            ...item,
-            scheduledAt: staggeredDates[idx],
-          }
+  // Auto-recalculate stagger slots for non-custom items whenever order, size, start time, or interval changes
+  const recalculateStaggerSlots = (
+    items: BatchQueueItem[],
+    nextStart: string = startDateTime,
+    nextPreset: StaggerIntervalPreset = intervalPreset
+  ): BatchQueueItem[] => {
+    return applyStaggerToQueue(
+      items,
+      nextStart || new Date(),
+      nextPreset
     );
   };
 
@@ -273,15 +269,8 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
       return;
     }
 
-    const intervalHours = STAGGER_INTERVAL_HOURS[intervalPreset] || 24;
-    const staggeredDates = calculateStaggeredDates(baseDate, intervalHours, queue.length);
-
     setQueue((prev) =>
-      prev.map((item, idx) => ({
-        ...item,
-        scheduledAt: staggeredDates[idx],
-        isCustomTime: false,
-      }))
+      applyStaggerToQueue(prev, baseDate, intervalPreset, { resetCustom: true })
     );
 
     toast.success("Stagger schedule applied across queue.");
@@ -337,6 +326,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
       queue,
       batchDefaults,
       targetChannels,
+      youtubePlaylistByChannel,
       onBatchComplete: ({ succeededItemIds, totalCount, channelCount }) => {
         const succeededSet = new Set(succeededItemIds);
         setQueue((prev) => prev.filter((item) => !succeededSet.has(item.id)));
@@ -484,7 +474,15 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
                     min={minAttr}
                     max={maxAttr}
                     value={startDateTime}
-                    onChange={(e) => setStartDateTime(e.target.value)}
+                    onChange={(e) => {
+                      const nextStart = e.target.value;
+                      setStartDateTime(nextStart);
+                      if (nextStart) {
+                        setQueue((prev) =>
+                          applyStaggerToQueue(prev, nextStart, intervalPreset)
+                        );
+                      }
+                    }}
                     className="w-full bg-white text-neutral-900 text-[13px] border border-neutral-200 rounded-[4px] px-3 py-2 outline-none focus:border-neutral-900 font-medium tabular-nums"
                   />
                   {hasFacebookLimit && (
@@ -503,7 +501,16 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
                       <button
                         key={opt.id}
                         type="button"
-                        onClick={() => setIntervalPreset(opt.id)}
+                        onClick={() => {
+                          setIntervalPreset(opt.id);
+                          setQueue((prev) =>
+                            applyStaggerToQueue(
+                              prev,
+                              startDateTime || new Date(),
+                              opt.id
+                            )
+                          );
+                        }}
                         className={`px-2 py-2 sm:py-1.5 text-xs font-medium rounded-lg border transition-all text-center cursor-pointer ${
                           intervalPreset === opt.id
                             ? "bg-apple-ink text-white border-apple-ink shadow-2xs"
@@ -632,6 +639,14 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
               })}
             </div>
 
+            <YouTubePlaylistPicker
+              selectedChannels={channels.filter((c) => selectedChannelIds.includes(c.id))}
+              selectedPlaylists={youtubePlaylistByChannel}
+              onChange={setYoutubePlaylistByChannel}
+              disabled={isBatchRunning}
+              variant="embedded"
+            />
+
             {/* Summary details */}
             <div className="p-3.5 rounded-xl bg-apple-parchment/60 border border-apple-hairline space-y-2 text-xs">
               <div className="flex justify-between">
@@ -720,16 +735,14 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
           },
           {
             label: "Privacy / Visibility",
-            value: selectedPlatforms.includes("youtube") && batchDefaults.privacyStatus !== "private"
-              ? `${
-                  batchDefaults.privacyStatus.charAt(0).toUpperCase() +
-                  batchDefaults.privacyStatus.slice(1)
-                } (YT private until release)`
-              : batchDefaults.privacyStatus === "private"
-              ? "Private"
-              : batchDefaults.privacyStatus === "unlisted"
-              ? "Unlisted"
-              : "Public",
+            value:
+              batchDefaults.privacyStatus === "public"
+                ? "Public (on release)"
+                : batchDefaults.privacyStatus === "unlisted"
+                ? selectedPlatforms.includes("youtube")
+                  ? "Unlisted (YT public on release)"
+                  : "Unlisted"
+                : "Private",
           },
           {
             label: "First Release",

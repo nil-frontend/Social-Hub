@@ -27,7 +27,7 @@ export interface BatchItemBase {
 export const DEFAULT_BATCH_CONFIG: BatchDefaultsConfig = {
   descriptionTemplate: "{{hook}}\n\nFollow for more upcoming episodes.",
   defaultTags: [],
-  privacyStatus: "private",
+  privacyStatus: "public",
   categoryId: "22",
 };
 
