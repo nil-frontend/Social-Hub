@@ -169,6 +169,82 @@ function isAuthError(err: any): boolean {
   );
 }
 
+function extractGeminiHttpStatus(err: any): number {
+  const direct = Number(err?.status || err?.statusCode || 0);
+  if (direct >= 400 && direct < 600) return direct;
+
+  const raw = String(err?.message || "");
+  const jsonStart = raw.indexOf("{");
+  if (jsonStart >= 0) {
+    try {
+      const parsed = JSON.parse(raw.slice(jsonStart));
+      const code = Number(parsed?.error?.code || parsed?.code || 0);
+      if (code >= 400 && code < 600) return code;
+    } catch {
+      // Fall through to text match
+    }
+  }
+
+  const statusMatch = raw.match(/\b(4\d\d|5\d\d)\b/);
+  return statusMatch ? Number(statusMatch[1]) : 0;
+}
+
+function summarizeGeminiFailureReason(err: unknown): string {
+  const status = extractGeminiHttpStatus(err);
+  const rawMsg = extractGeminiErrorMessage(err);
+  const lower = rawMsg.toLowerCase();
+
+  if (lower.includes("timed out")) {
+    return "request timed out";
+  }
+  if (isAuthError(err)) {
+    return status ? `HTTP ${status}: invalid or revoked key` : "invalid or revoked key";
+  }
+  if (status === 429 || lower.includes("quota") || lower.includes("resource_exhausted") || lower.includes("rate limit")) {
+    return status ? `HTTP ${status}: quota or rate limit exceeded` : "quota or rate limit exceeded";
+  }
+  if (status >= 500 && status < 600) {
+    return `HTTP ${status}: Google Gemini service error`;
+  }
+  if (status >= 400 && status < 500) {
+    return `HTTP ${status}: request rejected`;
+  }
+  return rawMsg.length > 110 ? `${rawMsg.slice(0, 107)}...` : rawMsg;
+}
+
+/**
+ * Formats any Gemini failure (40*, 50*, invalid/expired key, quota, timeout, or missing key)
+ * into a clear message prompting the user to add their own free Gemini API key in Settings.
+ */
+export function formatGeminiErrorForUser(
+  err: unknown,
+  keySource: "user" | "app_env" | "none"
+): { message: string; suggestSettingsKey: boolean } {
+  const rawMsg = extractGeminiErrorMessage(err);
+  const lower = rawMsg.toLowerCase();
+
+  if (keySource === "none" || lower.includes("no gemini api key configured")) {
+    return {
+      message:
+        "No Gemini API key is configured. Please put your own free Gemini API key in Settings → AI Configuration.",
+      suggestSettingsKey: true,
+    };
+  }
+
+  const reason = summarizeGeminiFailureReason(err);
+
+  if (keySource === "user") {
+    return {
+      message: `Your personal Gemini API key failed (${reason}). Please check or update your API key in Settings → AI Configuration.`,
+      suggestSettingsKey: true,
+    };
+  }
+
+  return {
+    message: `The app's Gemini API key failed (${reason}). Please put your own free Gemini API key in Settings → AI Configuration to continue.`,
+    suggestSettingsKey: true,
+  };
+}
 function extractGeminiErrorMessage(err: any): string {
   const raw = String(err?.message || "").trim();
   if (!raw) return "Gemini API request failed.";
@@ -444,8 +520,12 @@ async function runStructuredInteraction<T>(
       return parseJsonResponse<T>(textOutput);
     } catch (err: any) {
       const msg = extractGeminiErrorMessage(err);
-      lastError = new Error(msg);
-      const status = Number(err?.status || err?.statusCode || 0);
+      const status = extractGeminiHttpStatus(err);
+      const wrappedError = new Error(msg) as Error & { status?: number };
+      if (status) {
+        wrappedError.status = status;
+      }
+      lastError = wrappedError;
       if (isAuthError(err) || status === 400 || err instanceof SyntaxError) {
         throw lastError;
       }

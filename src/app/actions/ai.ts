@@ -1,12 +1,16 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
-import { resolveUserGeminiApiKey } from "@/lib/ai/user-api-key";
+import {
+  resolveGeminiApiKeyWithSource,
+  type GeminiKeySource,
+} from "@/lib/ai/user-api-key";
 import { z } from "zod";
 import { parseBody } from "@/lib/validation/schemas";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { requireApprovedUser } from "@/lib/security/access-control";
 import {
+  formatGeminiErrorForUser,
   generateVideoMetadata,
   generateTitleVariants,
   generateTags,
@@ -21,6 +25,8 @@ export interface AIActionResponse<T> {
   success: boolean;
   data?: T;
   error?: string;
+  suggestSettingsKey?: boolean;
+  keySource?: GeminiKeySource;
 }
 
 const generateMetadataSchema = z.object({
@@ -78,6 +84,7 @@ const regenerateTagsSchema = z.object({
 export async function generateVideoMetadataAction(
   input: GenerateMetadataInput
 ): Promise<AIActionResponse<GeneratedMetadataOutput>> {
+  let keySource: GeminiKeySource = "none";
   try {
     const auth = await requireApprovedUser();
     if (!auth.ok) {
@@ -103,19 +110,21 @@ export async function generateVideoMetadataAction(
       return { success: false, error: parsed.error };
     }
 
-    const apiKey = await resolveUserGeminiApiKey(user.id);
-    const metadata = await generateVideoMetadata(parsed.data, apiKey);
+    const resolvedKey = await resolveGeminiApiKeyWithSource(user.id);
+    keySource = resolvedKey.source;
+    const metadata = await generateVideoMetadata(parsed.data, resolvedKey.apiKey);
     return {
       success: true,
       data: metadata,
     };
   } catch (err: any) {
     console.error("generateVideoMetadataAction error:", err);
+    const formatted = formatGeminiErrorForUser(err, keySource);
     return {
       success: false,
-      error:
-        err?.message ||
-        "An unexpected error occurred while generating metadata with Gemini.",
+      error: formatted.message,
+      suggestSettingsKey: formatted.suggestSettingsKey,
+      keySource,
     };
   }
 }
@@ -127,6 +136,7 @@ export async function regenerateTitlesAction(
   topicOrSummary: string,
   tone: "viral" | "educational" | "storytelling" = "viral"
 ): Promise<AIActionResponse<string[]>> {
+  let keySource: GeminiKeySource = "none";
   try {
     const auth = await requireApprovedUser();
     if (!auth.ok) {
@@ -150,17 +160,21 @@ export async function regenerateTitlesAction(
       return { success: false, error: parsed.error };
     }
 
-    const apiKey = await resolveUserGeminiApiKey(user.id);
-    const titles = await generateTitleVariants(parsed.data.topicOrSummary, parsed.data.tone, apiKey);
+    const resolvedKey = await resolveGeminiApiKeyWithSource(user.id);
+    keySource = resolvedKey.source;
+    const titles = await generateTitleVariants(parsed.data.topicOrSummary, parsed.data.tone, resolvedKey.apiKey);
     return {
       success: true,
       data: titles,
     };
   } catch (err: any) {
     console.error("regenerateTitlesAction error:", err);
+    const formatted = formatGeminiErrorForUser(err, keySource);
     return {
       success: false,
-      error: err?.message || "Failed to generate title variations.",
+      error: formatted.message,
+      suggestSettingsKey: formatted.suggestSettingsKey,
+      keySource,
     };
   }
 }
@@ -172,6 +186,7 @@ export async function regenerateTagsAction(
   title: string,
   description: string
 ): Promise<AIActionResponse<string[]>> {
+  let keySource: GeminiKeySource = "none";
   try {
     const auth = await requireApprovedUser();
     if (!auth.ok) {
@@ -195,17 +210,21 @@ export async function regenerateTagsAction(
       return { success: false, error: parsed.error };
     }
 
-    const apiKey = await resolveUserGeminiApiKey(user.id);
-    const tags = await generateTags(parsed.data.title, parsed.data.description, apiKey);
+    const resolvedKey = await resolveGeminiApiKeyWithSource(user.id);
+    keySource = resolvedKey.source;
+    const tags = await generateTags(parsed.data.title, parsed.data.description, resolvedKey.apiKey);
     return {
       success: true,
       data: tags,
     };
   } catch (err: any) {
     console.error("regenerateTagsAction error:", err);
+    const formatted = formatGeminiErrorForUser(err, keySource);
     return {
       success: false,
-      error: err?.message || "Failed to generate search tags.",
+      error: formatted.message,
+      suggestSettingsKey: formatted.suggestSettingsKey,
+      keySource,
     };
   }
 }
@@ -218,6 +237,7 @@ export async function generateBatchMetadataAction(input: {
   tone?: "viral" | "educational" | "storytelling";
   items: BatchMetadataRequestItem[];
 }): Promise<AIActionResponse<BatchMetadataOutput>> {
+  let keySource: GeminiKeySource = "none";
   try {
     const auth = await requireApprovedUser();
     if (!auth.ok) {
@@ -243,17 +263,21 @@ export async function generateBatchMetadataAction(input: {
       return { success: false, error: parsed.error };
     }
 
-    const apiKey = await resolveUserGeminiApiKey(user.id);
-    const result = await generateBatchMetadata(parsed.data, apiKey);
+    const resolvedKey = await resolveGeminiApiKeyWithSource(user.id);
+    keySource = resolvedKey.source;
+    const result = await generateBatchMetadata(parsed.data, resolvedKey.apiKey);
     return {
       success: true,
       data: result,
     };
   } catch (err: any) {
     console.error("generateBatchMetadataAction error:", err);
+    const formatted = formatGeminiErrorForUser(err, keySource);
     return {
       success: false,
-      error: err?.message || "Failed to generate batch metadata with Gemini.",
+      error: formatted.message,
+      suggestSettingsKey: formatted.suggestSettingsKey,
+      keySource,
     };
   }
 }

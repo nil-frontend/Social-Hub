@@ -88,6 +88,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [suggestSettingsKey, setSuggestSettingsKey] = useState(false);
 
   const hasInstagramSelected = selectedPlatforms.includes("instagram");
 
@@ -209,6 +210,8 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
       return;
     }
     setIsGeneratingAI(true);
+    setErrorMessage(null);
+    setSuggestSettingsKey(false);
     const res = await generateBatchMetadataAction({
       topicContext,
       tone,
@@ -221,7 +224,10 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
     setIsGeneratingAI(false);
 
     if (!res.success || !res.data) {
-      toast.error(res.error || "Failed to generate batch metadata.");
+      const msg = res.error || "Failed to generate batch metadata.";
+      setErrorMessage(msg);
+      setSuggestSettingsKey(Boolean(res.suggestSettingsKey));
+      toast.error(msg);
       return;
     }
 
@@ -386,9 +392,20 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({ channels }
 
       {/* Error Callout */}
       {errorMessage && (
-        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-800 text-xs flex items-center gap-2">
-          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-          <span>{errorMessage}</span>
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-800 text-xs flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2 min-w-0 flex-1">
+            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <span className="leading-snug break-words">{errorMessage}</span>
+          </div>
+          {suggestSettingsKey && (
+            <Link
+              href="/settings"
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-[4px] bg-neutral-900 hover:bg-neutral-800 text-white text-[11.5px] font-medium transition-colors shrink-0"
+            >
+              <span>Put your own API key in Settings</span>
+              <ArrowRight className="w-3 h-3" />
+            </Link>
+          )}
         </div>
       )}
 

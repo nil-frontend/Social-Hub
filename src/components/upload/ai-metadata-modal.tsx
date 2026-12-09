@@ -1,14 +1,11 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleBadge } from "@/components/ui/apple/badge";
-import {
-  generateVideoMetadataAction,
-  regenerateTitlesAction,
-  regenerateTagsAction,
-} from "@/app/actions/ai";
+import { generateVideoMetadataAction } from "@/app/actions/ai";
 import type { GeneratedMetadataOutput } from "@/lib/ai/gemini-client";
 import {
   Sparkles,
@@ -25,6 +22,8 @@ import {
   Flame,
   BookOpen,
   Compass,
+  Settings,
+  ArrowRight,
 } from "lucide-react";
 
 interface AIMetadataModalProps {
@@ -51,6 +50,7 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
   const [tone, setTone] = useState<"viral" | "educational" | "storytelling">("viral");
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [suggestSettingsKey, setSuggestSettingsKey] = useState(false);
 
   const [result, setResult] = useState<GeneratedMetadataOutput | null>(null);
   const [selectedTitleType, setSelectedTitleType] = useState<
@@ -79,6 +79,7 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
     if (!topic.trim()) return;
     setIsGenerating(true);
     setErrorMessage(null);
+    setSuggestSettingsKey(false);
 
     const res = await generateVideoMetadataAction({
       topicOrSummary: topic,
@@ -90,6 +91,7 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
 
     if (!res.success || !res.data) {
       setErrorMessage(res.error || "Failed to generate metadata.");
+      setSuggestSettingsKey(Boolean(res.suggestSettingsKey));
       return;
     }
 
@@ -248,22 +250,20 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
           {errorMessage && (
             <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200/80 text-rose-800 text-xs flex items-start gap-3">
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="font-semibold">{errorMessage}</p>
-                {errorMessage.includes("GEMINI_API_KEY") && (
-                  <p className="text-[11px] text-rose-700 leading-relaxed">
-                    To activate AI features, get a free key at{" "}
-                    <a
-                      href="https://aistudio.google.com/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline font-semibold"
+              <div className="space-y-2 min-w-0 flex-1">
+                <p className="font-semibold leading-relaxed break-words">{errorMessage}</p>
+                {suggestSettingsKey && (
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <Link
+                      href="/settings"
+                      onClick={onClose}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[4px] bg-neutral-900 hover:bg-neutral-800 text-white text-[11.5px] font-medium transition-colors"
                     >
-                      Google AI Studio
-                    </a>{" "}
-                    and set <code className="bg-rose-100 px-1 py-0.5 rounded">GEMINI_API_KEY</code> in{" "}
-                    <code className="bg-rose-100 px-1 py-0.5 rounded">.env.local</code>. (See docs/setup-guides/GEMINI_API_SETUP_GUIDE.md)
-                  </p>
+                      <Settings className="w-3.5 h-3.5" />
+                      <span>Put your own API key in Settings</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </Link>
+                  </div>
                 )}
               </div>
             </div>

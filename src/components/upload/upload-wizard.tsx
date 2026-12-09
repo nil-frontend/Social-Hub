@@ -179,6 +179,36 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({ channels }) => {
     if (res.success && res.data) {
       setTags(res.data);
       toast.success(`Generated ${res.data.length} search tags.`);
+    } else if (res.suggestSettingsKey) {
+      toast.custom(
+        (t) => (
+          <div className="pointer-events-auto max-w-sm w-full bg-white border border-rose-200 rounded-[8px] shadow-apple-card p-3.5 text-xs space-y-2">
+            <div className="flex items-start gap-2 text-rose-800">
+              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              <p className="font-medium leading-snug">
+                {res.error || "Gemini API failed. Add your own free API key in Settings."}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => toast.dismiss(t.id)}
+                className="px-2.5 py-1 text-[11.5px] text-neutral-600 hover:text-neutral-900 cursor-pointer"
+              >
+                Dismiss
+              </button>
+              <Link
+                href="/settings"
+                onClick={() => toast.dismiss(t.id)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-neutral-900 text-white text-[11.5px] font-medium hover:bg-neutral-800"
+              >
+                <span>Open Settings</span>
+              </Link>
+            </div>
+          </div>
+        ),
+        { duration: 7000 }
+      );
     } else {
       toast.error(res.error || "Failed to generate tags.");
     }

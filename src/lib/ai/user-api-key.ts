@@ -9,12 +9,17 @@ export function maskGeminiApiKey(rawKey: string): string {
   return `${trimmed.slice(0, 6)}••••••••${trimmed.slice(-4)}`;
 }
 
+export type GeminiKeySource = "user" | "app_env" | "none";
+
+export interface ResolvedGeminiKey {
+  apiKey: string | undefined;
+  source: GeminiKeySource;
+}
+
 /**
- * Resolves the Gemini API key for an authenticated user:
- * 1. User's encrypted personal key from `profiles` (if saved)
- * 2. Fallback to environment `GEMINI_API_KEY` (ignoring placeholder string)
+ * Resolves the Gemini API key and its origin ("user", "app_env", or "none") for an authenticated user.
  */
-export async function resolveUserGeminiApiKey(userId: string): Promise<string | undefined> {
+export async function resolveGeminiApiKeyWithSource(userId: string): Promise<ResolvedGeminiKey> {
   // profiles.gemini_api_key_encrypted is revoked from anon/authenticated;
   // server-side resolution queries strictly by verified userId via admin client.
   const admin = createAdminClient();
@@ -35,16 +40,24 @@ export async function resolveUserGeminiApiKey(userId: string): Promise<string | 
       );
     }
     if (decrypted?.trim()) {
-      return decrypted.trim();
+      return { apiKey: decrypted.trim(), source: "user" };
     }
   }
 
   const envKey = process.env.GEMINI_API_KEY?.trim();
   if (envKey && envKey !== "placeholder-gemini-api-key") {
-    return envKey;
+    return { apiKey: envKey, source: "app_env" };
   }
 
-  return undefined;
+  return { apiKey: undefined, source: "none" };
+}
+
+/**
+ * Resolves the Gemini API key string for an authenticated user.
+ */
+export async function resolveUserGeminiApiKey(userId: string): Promise<string | undefined> {
+  const resolved = await resolveGeminiApiKeyWithSource(userId);
+  return resolved.apiKey;
 }
 
 export function encryptGeminiApiKey(rawKey: string): {
