@@ -100,7 +100,8 @@ export const BatchUploadProvider: React.FC<{ children: React.ReactNode }> = ({
     const succeededDraftIds: string[] = [];
     const succeededItemIds: string[] = [];
 
-    for (let i = 0; i < queue.length; i++) {
+    try {
+      for (let i = 0; i < queue.length; i++) {
       const item = queue[i];
       if (stopRequestedRef.current) {
         setItemsStatus((prev) =>
@@ -200,9 +201,12 @@ export const BatchUploadProvider: React.FC<{ children: React.ReactNode }> = ({
         );
       }
     }
+    } finally {
+      runningLockRef.current = false;
+      setIsRunning(false);
+      setIsStopping(false);
+    }
 
-    runningLockRef.current = false;
-    setIsRunning(false);
     setIsFinished(true);
 
     onBatchComplete?.({

@@ -185,10 +185,15 @@ export async function dispatchMultiChannelUpload(
             thumbFormData.append("socialAccountId", channel.id);
             thumbFormData.append("thumbnail", thumbnailFile);
 
-            await fetch("/api/youtube/thumbnail/set", {
+            const thumbRes = await fetch("/api/youtube/thumbnail/set", {
               method: "POST",
               body: thumbFormData,
             });
+            if (!thumbRes.ok) {
+              console.warn(
+                `Thumbnail upload returned HTTP ${thumbRes.status} for channel ${channel.account_name}`
+              );
+            }
           } catch (thumbErr) {
             console.warn(`Thumbnail upload failed for channel ${channel.account_name}:`, thumbErr);
           }

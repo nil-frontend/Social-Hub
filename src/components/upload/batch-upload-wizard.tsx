@@ -117,12 +117,16 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
   const [currentBatchDraftId, setCurrentBatchDraftId] = useState<string | null>(null);
   const [pendingDraftItems, setPendingDraftItems] = useState<BatchDraftItemPayload[]>([]);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
+  const lastLoadedDraftKeyRef = useRef<number | null>(null);
 
   const hasInstagramSelected = selectedPlatforms.includes("instagram");
 
-  // Restore saved batch draft into queue settings + file re-attach checklist
+  // Restore saved batch draft once per draft selection (never wipe files on background refreshes)
   useEffect(() => {
     if (!draftToLoad?.draft) return;
+    if (lastLoadedDraftKeyRef.current === draftToLoad.key) return;
+    lastLoadedDraftKeyRef.current = draftToLoad.key;
+
     const { draft } = draftToLoad;
     if (draft.draft_type !== "batch" || !draft.batch_payload) return;
 
@@ -132,8 +136,8 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
     if (payload.intervalPreset) setIntervalPreset(payload.intervalPreset);
     if (payload.batchDefaults) setBatchDefaults(payload.batchDefaults);
     if (Array.isArray(payload.selectedChannelIds)) {
-      const validIds = new Set(channels.map((c) => c.id));
-      const restored = payload.selectedChannelIds.filter((id) => validIds.has(id));
+      const activeIds = new Set(channels.filter((c) => c.is_active).map((c) => c.id));
+      const restored = payload.selectedChannelIds.filter((id) => activeIds.has(id));
       if (restored.length > 0) setSelectedChannelIds(restored);
     }
     setYoutubePlaylistByChannel(payload.youtubePlaylistByChannel || {});
@@ -150,10 +154,22 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
 
   // Handle Multi-File Selection (auto-matches pending items when resuming a batch draft)
   const handleFilesAdded = (newFiles: FileList | File[]) => {
-    const validFiles = Array.from(newFiles).filter((f) => f.type.startsWith("video/"));
-    if (validFiles.length === 0) return;
+    const rawFiles = Array.from(newFiles);
+    if (rawFiles.length === 0) return;
+
+    const validFiles = rawFiles.filter(
+      (f) =>
+        f.size > 0 &&
+        (f.type.startsWith("video/") || /\.(mp4|mov|webm|m4v|mkv)$/i.test(f.name))
+    );
+
+    if (validFiles.length === 0) {
+      toast.error("Please select valid non-empty video files (MP4, MOV, or WebM).");
+      return;
+    }
 
     const baseDate = new Date(startDateTime || Date.now());
+    const safeBaseDate = isNaN(baseDate.getTime()) ? new Date() : baseDate;
     const intervalHours = STAGGER_INTERVAL_HOURS[intervalPreset] || 24;
     const { matchedEntries, remainingPending } = matchFilesToBatchDraftItems(
       validFiles,
@@ -162,6 +178,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
     const matchedCount = matchedEntries.filter((e) => e.draftItem !== null).length;
 
     const existingCount = queue.length;
+    let unmatchedOffset = 0;
     const newItems: BatchQueueItem[] = matchedEntries.map(({ file, draftItem }, idx) => {
       if (draftItem) {
         return {
@@ -179,7 +196,9 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
 
       const cleanTitle = cleanVideoFilename(file.name);
       const scheduledMs =
-        baseDate.getTime() + (existingCount + idx) * intervalHours * 3600 * 1000;
+        safeBaseDate.getTime() +
+        (existingCount + unmatchedOffset) * intervalHours * 3600 * 1000;
+      unmatchedOffset += 1;
 
       return {
         id: `${file.name}-${Date.now()}-${idx}`,
@@ -197,6 +216,10 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
       if (remainingPending.length === 0) {
         setDraftNotice(null);
       }
+    }
+
+    if (existingCount + newItems.length > 15) {
+      toast.error("Queue holds up to 15 videos per batch — extra files were skipped.");
     }
 
     setQueue((prev) => [...prev, ...newItems].slice(0, 15)); // Limit to max 15 per batch
@@ -359,8 +382,13 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
     setErrorMessage(null);
   };
 
-  // Channel toggling
+  // Channel toggling (guards against disconnected/inactive accounts)
   const toggleChannel = (id: string) => {
+    const ch = channels.find((c) => c.id === id);
+    if (ch && !ch.is_active && !selectedChannelIds.includes(id)) {
+      toast.error(`"${ch.account_name}" is disconnected. Reconnect it in Channels first.`);
+      return;
+    }
     setSelectedChannelIds((prev) =>
       prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
     );
@@ -394,6 +422,14 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
           : `${firstTitle} (+${combinedItems.length - 1} more)`;
       const totalBytes = combinedItems.reduce((sum, i) => sum + (i.fileSizeBytes || 0), 0);
 
+      const selectedSet = new Set(selectedChannelIds);
+      const cleanPlaylists: Record<string, string> = {};
+      for (const [chId, plId] of Object.entries(youtubePlaylistByChannel)) {
+        if (selectedSet.has(chId) && plId && plId.trim().length >= 8) {
+          cleanPlaylists[chId] = plId.trim();
+        }
+      }
+
       const res = await saveBatchDraft({
         id: currentBatchDraftId,
         title: summaryTitle.slice(0, 140),
@@ -409,7 +445,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
           intervalPreset,
           batchDefaults,
           selectedChannelIds,
-          youtubePlaylistByChannel,
+          youtubePlaylistByChannel: cleanPlaylists,
           items: combinedItems,
         },
       });
@@ -595,6 +631,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
                 className="hidden"
                 onChange={(e) => {
                   if (e.target.files) handleFilesAdded(e.target.files);
+                  e.target.value = "";
                 }}
               />
 
@@ -882,13 +919,16 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
             <div className="space-y-2 max-h-[300px] overflow-y-auto pr-0.5">
               {channels.map((channel) => {
                 const isSelected = selectedChannelIds.includes(channel.id);
+                const isInactive = !channel.is_active;
                 return (
                   <div
                     key={channel.id}
                     onClick={() => toggleChannel(channel.id)}
-                    className={`p-3 rounded-xl border flex items-center justify-between cursor-pointer transition-all ${isSelected
-                        ? "bg-apple-parchment border-apple-ink/20"
-                        : "bg-apple-canvas border-apple-hairline opacity-60"
+                    className={`p-3 rounded-xl border flex items-center justify-between transition-all ${isInactive
+                        ? "bg-amber-50/40 border-amber-200/80 opacity-75 cursor-not-allowed"
+                        : isSelected
+                        ? "bg-apple-parchment border-apple-ink/20 cursor-pointer"
+                        : "bg-apple-canvas border-apple-hairline opacity-60 cursor-pointer"
                       }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -899,9 +939,16 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
                       ) : (
                         <Instagram className="w-4 h-4 text-pink-600 shrink-0" />
                       )}
-                      <span className="text-xs font-medium text-apple-ink truncate">
-                        {channel.account_name}
-                      </span>
+                      <div className="min-w-0">
+                        <span className="text-xs font-medium text-apple-ink truncate block">
+                          {channel.account_name}
+                        </span>
+                        {isInactive && (
+                          <span className="text-[10px] text-amber-700 font-medium block">
+                            Disconnected • Reconnect in Channels
+                          </span>
+                        )}
+                      </div>
                     </div>
 
                     <div

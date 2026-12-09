@@ -25,6 +25,7 @@ export class ResumableUploader {
   private isAborted: boolean = false;
   private lastLoaded: number = 0;
   private lastTime: number = 0;
+  private lastSpeed: number = 0;
 
   /**
    * Uploads a video file directly to the Google Resumable Session URI.
@@ -38,6 +39,7 @@ export class ResumableUploader {
     this.isAborted = false;
     this.lastLoaded = 0;
     this.lastTime = Date.now();
+    this.lastSpeed = 0;
 
     return new Promise<UploadResult>((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -52,11 +54,10 @@ export class ResumableUploader {
           if (event.lengthComputable) {
             const now = Date.now();
             const timeDiff = (now - this.lastTime) / 1000; // in seconds
-            let speed = 0;
 
             if (timeDiff > 0.5) {
               const loadedDiff = event.loaded - this.lastLoaded;
-              speed = Math.round(loadedDiff / timeDiff);
+              this.lastSpeed = Math.max(0, Math.round(loadedDiff / timeDiff));
               this.lastLoaded = event.loaded;
               this.lastTime = now;
             }
@@ -70,7 +71,7 @@ export class ResumableUploader {
               percentage,
               loaded: event.loaded,
               total: event.total,
-              speedBytesPerSec: speed,
+              speedBytesPerSec: this.lastSpeed,
             });
           }
         };
@@ -174,6 +175,10 @@ export class ResumableUploader {
 
       xhr.onabort = () => {
         reject(new Error("Upload was cancelled."));
+      };
+
+      xhr.ontimeout = () => {
+        reject(new Error("Network timeout during video upload."));
       };
 
       // Stream file directly to Google

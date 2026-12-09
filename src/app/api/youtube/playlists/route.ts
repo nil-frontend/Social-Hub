@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
     const { user } = auth;
 
     const rl = await checkRateLimit(
-      RATE_LIMITS.ANALYTICS_READ,
+      RATE_LIMITS.YOUTUBE_PLAYLISTS_READ,
       `user:${user.id}:yt_playlists`
     );
     if (!rl.allowed) {

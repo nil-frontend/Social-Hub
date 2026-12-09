@@ -93,9 +93,13 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
 
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const [currentDraftId, setCurrentDraftId] = useState<string | null>(null);
+  const lastLoadedDraftKeyRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!draftToLoad) return;
+    if (lastLoadedDraftKeyRef.current === draftToLoad.key) return;
+    lastLoadedDraftKeyRef.current = draftToLoad.key;
+
     const { draft } = draftToLoad;
 
     setCurrentDraftId(draft.id);
@@ -143,6 +147,11 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
 
   const toggleChannel = (channelId: string) => {
     if (isDispatching) return;
+    const target = channels.find((c) => c.id === channelId);
+    if (target && !target.is_active && !selectedChannelIds.includes(channelId)) {
+      toast.error(`"${target.account_name}" is disconnected. Reconnect it in Channels first.`);
+      return;
+    }
     setSelectedChannelIds((prev) =>
       prev.includes(channelId)
         ? prev.filter((id) => id !== channelId)
@@ -152,7 +161,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
 
   const selectAllChannels = () => {
     if (isDispatching) return;
-    setSelectedChannelIds(channels.map((c) => c.id));
+    setSelectedChannelIds(channels.filter((c) => c.is_active).map((c) => c.id));
   };
 
   const deselectAllChannels = () => {
@@ -828,6 +837,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
               <div className="space-y-2">
                 {filteredChannels.map((channel) => {
                   const isSelected = selectedChannelIds.includes(channel.id);
+                  const isInactive = !channel.is_active;
                   const isYouTube = channel.platform === "youtube";
                   const isFacebook = channel.platform === "facebook";
                   const isInstagram = channel.platform === "instagram";
@@ -836,9 +846,11 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
                     <div
                       key={channel.id}
                       onClick={() => toggleChannel(channel.id)}
-                      className={`p-2.5 rounded-[6px] border flex items-center justify-between cursor-pointer transition-colors select-none ${isSelected
-                          ? "border-neutral-900 bg-neutral-50"
-                          : "border-neutral-200 hover:bg-neutral-50/70"
+                      className={`p-2.5 rounded-[6px] border flex items-center justify-between transition-colors select-none ${isInactive
+                          ? "border-amber-200 bg-amber-50/40 opacity-75 cursor-not-allowed"
+                          : isSelected
+                          ? "border-neutral-900 bg-neutral-50 cursor-pointer"
+                          : "border-neutral-200 hover:bg-neutral-50/70 cursor-pointer"
                         } ${isDispatching ? "opacity-75 cursor-not-allowed" : ""}`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
@@ -854,8 +866,10 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
                           <p className="text-[13px] font-medium text-apple-ink truncate">
                             {channel.account_name}
                           </p>
-                          <p className="text-[11px] text-apple-ink-muted">
-                            {isYouTube
+                          <p className={`text-[11px] ${isInactive ? "text-amber-700 font-medium" : "text-apple-ink-muted"}`}>
+                            {isInactive
+                              ? "Disconnected • Reconnect in Channels"
+                              : isYouTube
                               ? "YouTube Channel"
                               : isFacebook
                                 ? "Facebook Page"
