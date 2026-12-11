@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useRef, useState, useTransition } from "react";
+import React, { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { MetricSummaryCard } from "@/components/analytics/metric-summary-card";
 import { PerformanceChart } from "@/components/analytics/performance-chart";
@@ -10,6 +10,10 @@ import { ReleaseSlotInsights } from "@/components/analytics/release-slot-insight
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { AppleButton } from "@/components/ui/apple/button";
 import { getCrossPlatformAnalyticsAction } from "@/app/actions/analytics";
+import {
+  buildDailyTimeline,
+  computeOptimalReleaseSlots,
+} from "@/lib/analytics/time-buckets";
 import type { AnalyticsSummary, TimeRangeOption } from "@/types/analytics";
 import { Eye, Heart, TrendingUp, Award } from "lucide-react";
 
@@ -20,23 +24,47 @@ interface AnalyticsViewProps {
 export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ initialSummary }) => {
   const [summary, setSummary] = useState<AnalyticsSummary>(initialSummary);
   const [timeRange, setTimeRange] = useState<TimeRangeOption>("30d");
+  const [clientTz, setClientTz] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const requestIdRef = useRef(0);
+
+  // Align daily buckets and optimal release hours to the viewer's local clock after hydration
+  useEffect(() => {
+    try {
+      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      if (tz && tz !== "UTC") {
+        setClientTz(tz);
+      }
+    } catch {
+      // Keep UTC fallback
+    }
+  }, []);
 
   const handleTimeRangeChange = (range: TimeRangeOption) => {
     setTimeRange(range);
     const reqId = ++requestIdRef.current;
     startTransition(async () => {
-      const browserTz =
-        typeof Intl !== "undefined"
-          ? Intl.DateTimeFormat().resolvedOptions().timeZone
-          : undefined;
-      const updated = await getCrossPlatformAnalyticsAction(range, browserTz);
+      const updated = await getCrossPlatformAnalyticsAction(range, clientTz || undefined);
       if (reqId === requestIdRef.current) {
         setSummary(updated);
       }
     });
   };
+
+  const localizedTimeline = useMemo(() => {
+    if (!clientTz) return summary.dailyTimeline;
+    return buildDailyTimeline(summary.topVideos, timeRange, clientTz);
+  }, [clientTz, summary.dailyTimeline, summary.topVideos, timeRange]);
+
+  const localizedSlots = useMemo(() => {
+    if (!clientTz) {
+      return {
+        slots: summary.bestReleaseSlots,
+        derivedFromData: summary.slotsDerivedFromData,
+      };
+    }
+    return computeOptimalReleaseSlots(summary.topVideos, clientTz);
+  }, [clientTz, summary.bestReleaseSlots, summary.slotsDerivedFromData, summary.topVideos]);
 
   const engagementSubtitle = `${summary.totalLikes.toLocaleString()} likes • ${summary.totalComments.toLocaleString()} comments${
     summary.totalShares > 0 ? ` • ${summary.totalShares.toLocaleString()} shares` : ""
@@ -108,7 +136,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ initialSummary }) 
 
       {/* Main Interactive SVG Comparison Chart */}
       <PerformanceChart
-        timeline={summary.dailyTimeline}
+        timeline={localizedTimeline}
         timeRange={timeRange}
         onTimeRangeChange={handleTimeRangeChange}
       />
@@ -121,8 +149,8 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ initialSummary }) 
         />
 
         <ReleaseSlotInsights
-          slots={summary.bestReleaseSlots}
-          derivedFromData={summary.slotsDerivedFromData}
+          slots={localizedSlots.slots}
+          derivedFromData={localizedSlots.derivedFromData}
         />
       </div>
 

@@ -43,7 +43,15 @@ export const ReleaseSlotInsights: React.FC<ReleaseSlotInsightsProps> = ({
         </Link>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+      <div
+        className={`grid grid-cols-1 ${
+          slots.length === 1
+            ? "sm:grid-cols-1"
+            : slots.length === 2
+            ? "sm:grid-cols-2"
+            : "sm:grid-cols-3"
+        } gap-3 pt-1`}
+      >
         {slots.map((slot, idx) => (
           <div
             key={idx}

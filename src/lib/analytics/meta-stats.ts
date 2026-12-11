@@ -37,7 +37,7 @@ function isMetaPermissionError(payload: any, httpStatus: number): boolean {
   if (httpStatus === 403 || code === 10 || code === 200 || code === 299) {
     return true;
   }
-  if (subcode === 33 || /permission|insights|authorized|capability/i.test(msg)) {
+  if (subcode === 33 || /permission|authorized|capability/i.test(msg)) {
     return true;
   }
   return false;
