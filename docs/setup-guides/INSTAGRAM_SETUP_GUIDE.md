@@ -107,3 +107,6 @@ NEXT_PUBLIC_APP_URL=https://social-hub.nilstudio.dpdns.org
 3. Authorize your verified Instagram Professional account.
 4. Social-Hub imports and securely encrypts your token, redirecting back to `/channels?status=instagram_connected`.
 5. You can now publish Reels directly to Instagram alongside YouTube and Facebook!
+
+> [!NOTE]
+> **Real Reels Views & Shares in Analytics:** `instagram_basic` + `instagram_content_publish` provide live Reel Likes, Comments, Permalinks, and Thumbnails. To also unlock live Instagram **Views** and **Shares** on `/analytics`, enable `instagram_manage_insights` in your Meta App / Unified Login Configuration and reconnect your Instagram account in `/channels`. Without that permission, Social-Hub displays `0` views (alongside a notice banner) rather than showing fake estimates.

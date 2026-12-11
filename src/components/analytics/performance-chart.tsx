@@ -55,26 +55,52 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({
     return padding.top + chartHeight - (clamped / maxVal) * chartHeight;
   };
 
-  // Generate smooth SVG cubic Bézier path
+  // Generate monotone cubic Bézier path (prevents curve overshoot below y=0 baseline)
   const buildSmoothPath = (values: number[]) => {
     if (values.length === 0) return "";
-    const points = values.map((val, idx) => ({ x: getX(idx), y: getY(val) }));
+    const pts = values.map((val, idx) => ({ x: getX(idx), y: getY(val) }));
+    const n = pts.length;
+    if (n === 1) return `M ${pts[0].x} ${pts[0].y}`;
+    if (n === 2) return `M ${pts[0].x} ${pts[0].y} L ${pts[1].x} ${pts[1].y}`;
 
-    if (points.length === 1) return `M ${points[0].x} ${points[0].y}`;
+    const dxs: number[] = [];
+    const ms: number[] = [];
+    for (let i = 0; i < n - 1; i++) {
+      const dx = pts[i + 1].x - pts[i].x;
+      const dy = pts[i + 1].y - pts[i].y;
+      dxs.push(dx);
+      ms.push(dx !== 0 ? dy / dx : 0);
+    }
 
-    let d = `M ${points[0].x} ${points[0].y}`;
-    for (let i = 0; i < points.length - 1; i++) {
-      const p0 = i > 0 ? points[i - 1] : points[i];
-      const p1 = points[i];
-      const p2 = points[i + 1];
-      const p3 = i < points.length - 2 ? points[i + 2] : p2;
+    const tangents: number[] = new Array(n).fill(0);
+    tangents[0] = ms[0];
+    tangents[n - 1] = ms[n - 2];
 
-      const cp1x = p1.x + (p2.x - p0.x) / 6;
-      const cp1y = p1.y + (p2.y - p0.y) / 6;
-      const cp2x = p2.x - (p3.x - p1.x) / 6;
-      const cp2y = p2.y - (p3.y - p1.y) / 6;
+    for (let i = 1; i < n - 1; i++) {
+      const m0 = ms[i - 1];
+      const m1 = ms[i];
+      if (m0 * m1 <= 0) {
+        tangents[i] = 0;
+      } else {
+        const dx0 = dxs[i - 1];
+        const dx1 = dxs[i];
+        const common = dx0 + dx1;
+        tangents[i] = (3 * common) / ((common + dx1) / m0 + (common + dx0) / m1);
+      }
+    }
 
-      d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${p2.x} ${p2.y}`;
+    const minY = padding.top;
+    const maxY = padding.top + chartHeight;
+    const clampY = (y: number) => Math.max(minY, Math.min(maxY, y));
+
+    let d = `M ${pts[0].x} ${pts[0].y}`;
+    for (let i = 0; i < n - 1; i++) {
+      const dx = dxs[i] / 3;
+      const cp1x = pts[i].x + dx;
+      const cp1y = clampY(pts[i].y + tangents[i] * dx);
+      const cp2x = pts[i + 1].x - dx;
+      const cp2y = clampY(pts[i + 1].y - tangents[i + 1] * dx);
+      d += ` C ${cp1x} ${cp1y}, ${cp2x} ${cp2y}, ${pts[i + 1].x} ${pts[i + 1].y}`;
     }
     return d;
   };

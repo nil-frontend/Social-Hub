@@ -48,7 +48,14 @@ export const MetricSummaryCard: React.FC<MetricSummaryCardProps> = ({
 
       <div className="space-y-1">
         <div className="flex items-baseline gap-2.5">
-          <span className="text-2xl sm:text-3xl font-bold tracking-tight text-neutral-900 tabular-nums">
+          <span
+            className={`${
+              typeof formattedValue === "string" && formattedValue.length > 14
+                ? "text-lg sm:text-xl truncate"
+                : "text-2xl sm:text-3xl"
+            } font-bold tracking-tight text-neutral-900 tabular-nums max-w-full`}
+            title={typeof value === "string" ? value : undefined}
+          >
             {formattedValue}
           </span>
 

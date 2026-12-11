@@ -146,9 +146,9 @@ Located in [gemini-client.ts](../src/lib/ai/gemini-client.ts) and [user-api-key.
 - [channels.ts](../src/app/actions/channels.ts): `getConnectedChannels`, `disconnectChannel`, `toggleChannelActive`.
 - [drafts.ts](../src/app/actions/drafts.ts): `saveVideoDraft`, `saveBatchDraft`, `getVideoDrafts` (filters out already-dispatched rows), `deleteVideoDraft`.
 - [batch.ts](../src/app/actions/batch.ts): `saveBatchVideoDrafts`, `cancelBatchDraftsAction` (max 15 items/request).
-- [tasks.ts](../src/app/actions/tasks.ts): `createPublishTasks`, `updatePublishTask`, `getPublishHistory` (with stale task cleanup), `getPublishStats`, `retryScheduledTaskAction`.
+- [tasks.ts](../src/app/actions/tasks.ts): `createPublishTasks`, `updatePublishTask`, `getPublishHistory` (with stale task cleanup), `getPublishStats` (effective published/scheduled parity), `retryScheduledTaskAction`.
 - [calendar.ts](../src/app/actions/calendar.ts): `getScheduledDrops`, `rescheduleDropAction`, `cancelScheduledDropAction`, `clearUnqueuedTargetDraftsAction`.
-- [analytics.ts](../src/app/actions/analytics.ts): `getCrossPlatformAnalyticsAction` (up to 100 recent published tasks, batched platform lookups).
+- [analytics.ts](../src/app/actions/analytics.ts): `getCrossPlatformAnalyticsAction` (resolves immediate + past-due native YouTube/Facebook schedules via `resolveEffectiveTaskStatus`, up to 100 recent live tasks with batched platform stats & real Insights lookup).
 - [ai.ts](../src/app/actions/ai.ts): `generateVideoMetadataAction`, `regenerateTitlesAction`, `regenerateTagsAction`, `generateBatchMetadataAction`.
 - [settings.ts](../src/app/actions/settings.ts): `getUserSettingsData`, `updateDisplayNameAction`, `updatePasswordAction`, `sendPasswordResetEmailAction`, `saveAndVerifyGeminiKeyAction`, `removeGeminiKeyAction`, `deleteOwnAccountAction`.
 

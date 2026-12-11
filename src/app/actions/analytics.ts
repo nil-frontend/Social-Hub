@@ -5,6 +5,8 @@ import { requireApprovedUser } from "@/lib/security/access-control";
 import { fetchYouTubeVideoStats } from "@/lib/analytics/youtube-stats";
 import { fetchFacebookVideoStats, fetchInstagramReelStats } from "@/lib/analytics/meta-stats";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { resolveEffectiveTaskStatus } from "@/lib/utils/task-status";
+import { sanitizeSafeHttpUrl, sanitizeSafeHttpsUrl } from "@/lib/storage/hosted-url";
 import type {
   AnalyticsSummary,
   VideoAnalyticsItem,
@@ -15,35 +17,88 @@ import type {
 } from "@/types/analytics";
 import type { Platform } from "@/types/database";
 
+const STARTER_RELEASE_SLOTS: ReleaseSlot[] = [
+  {
+    day: "Tuesday",
+    timeSlot: "6:00 PM - 8:30 PM",
+    score: 94,
+    recommended: true,
+    isEstimated: true,
+  },
+  {
+    day: "Thursday",
+    timeSlot: "7:00 PM - 9:00 PM",
+    score: 88,
+    recommended: true,
+    isEstimated: true,
+  },
+  {
+    day: "Saturday",
+    timeSlot: "11:00 AM - 1:30 PM",
+    score: 82,
+    recommended: false,
+    isEstimated: true,
+  },
+];
+
+interface ResolvedLiveTask {
+  id: string;
+  platform: Platform;
+  videoId: string;
+  title: string;
+  channelName: string;
+  channelAvatarUrl: string | null;
+  draftThumbnailUrl: string | null;
+  socialAccountId: string;
+  publishedAt: string;
+  publishedMs: number;
+  platformVideoUrl: string | null;
+}
+
+function unwrapSingle<T>(val: T | T[] | null | undefined): T | null {
+  if (!val) return null;
+  return Array.isArray(val) ? val[0] ?? null : val;
+}
+
+function sanitizeTimeZone(rawTimeZone?: string): string {
+  if (!rawTimeZone || typeof rawTimeZone !== "string" || rawTimeZone.length > 64) {
+    return "UTC";
+  }
+  try {
+    Intl.DateTimeFormat("en-US", { timeZone: rawTimeZone });
+    return rawTimeZone;
+  } catch {
+    return "UTC";
+  }
+}
+
 /**
  * Server action to fetch comprehensive cross-platform metrics, view trajectories,
  * and leaderboard rankings for the authenticated creator.
  */
 export async function getCrossPlatformAnalyticsAction(
-  timeRange: TimeRangeOption = "30d"
+  timeRange: TimeRangeOption = "30d",
+  requestedTimeZone?: string
 ): Promise<AnalyticsSummary> {
+  const timeZone = sanitizeTimeZone(requestedTimeZone);
+
   const defaultSummary: AnalyticsSummary = {
     totalViews: 0,
     totalLikes: 0,
     totalComments: 0,
     totalShares: 0,
     averageEngagementRate: 0,
-    topPlatform: "youtube",
-    topChannel: "No connected channels",
-    viewsTrendPercentage: 0,
-    engagementTrendPercentage: 0,
-    dailyTimeline: generateEmptyTimeline(timeRange),
+    topPlatform: null,
+    topChannel: "No published videos",
+    dailyTimeline: generateEmptyTimeline(timeRange, timeZone),
     platformShares: [
       { platform: "youtube", views: 0, percentage: 0 },
       { platform: "facebook", views: 0, percentage: 0 },
       { platform: "instagram", views: 0, percentage: 0 },
     ],
     topVideos: [],
-    bestReleaseSlots: [
-      { day: "Tuesday", timeSlot: "6:00 PM - 8:30 PM", score: 94, recommended: true },
-      { day: "Thursday", timeSlot: "7:00 PM - 9:00 PM", score: 88, recommended: true },
-      { day: "Saturday", timeSlot: "11:00 AM - 1:30 PM", score: 82, recommended: false },
-    ],
+    bestReleaseSlots: STARTER_RELEASE_SLOTS,
+    slotsDerivedFromData: false,
   };
 
   try {
@@ -53,16 +108,31 @@ export async function getCrossPlatformAnalyticsAction(
 
     const rl = await checkRateLimit(RATE_LIMITS.ANALYTICS_READ, `user:${user.id}:analytics`);
     if (!rl.allowed) {
-      return defaultSummary;
+      return {
+        ...defaultSummary,
+        syncWarnings: [
+          `Analytics refresh rate limit reached — please wait ${rl.retryAfterSeconds}s and retry.`,
+        ],
+      };
     }
 
     const supabase = await createClient();
 
-    // 1. Fetch recent published tasks (bounded to prevent fan-out amplification)
-    const { data: tasks, error: tasksError } = await supabase
+    // 1. Fetch published & scheduled tasks with an external platform_video_id.
+    //    YouTube and Facebook natively publish scheduled drops without updating `status`
+    //    back to `published` in Postgres, so we resolve effective live state identically
+    //    to History and Calendar via `resolveEffectiveTaskStatus`.
+    const { data: rawTasks, error: tasksError } = await supabase
       .from("publish_tasks")
       .select(`
-        *,
+        id,
+        social_account_id,
+        status,
+        platform_video_id,
+        platform_video_url,
+        scheduled_publish_at,
+        completed_at,
+        created_at,
         social_accounts (
           id,
           account_name,
@@ -72,99 +142,183 @@ export async function getCrossPlatformAnalyticsAction(
         video_drafts (
           title,
           thumbnail_url,
-          created_at
+          created_at,
+          scheduled_publish_at
         )
       `)
       .eq("user_id", user.id)
-      .eq("status", "published")
-      .order("completed_at", { ascending: false })
-      .limit(100);
+      .in("status", ["published", "scheduled"])
+      .not("platform_video_id", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(250);
 
-    if (tasksError || !tasks || tasks.length === 0) {
+    if (tasksError || !rawTasks || rawTasks.length === 0) {
       return defaultSummary;
     }
 
-    // 2. Separate by platform for live statistics fetching
+    const nowMs = Date.now();
+    const liveTasks: ResolvedLiveTask[] = [];
+
+    for (const row of rawTasks as any[]) {
+      const vid = typeof row.platform_video_id === "string" ? row.platform_video_id.trim() : "";
+      if (!vid) continue;
+
+      const account = unwrapSingle<any>(row.social_accounts);
+      const draft = unwrapSingle<any>(row.video_drafts);
+      const platform = (account?.platform as Platform) || "youtube";
+
+      const effectiveScheduledAt: string | null =
+        row.scheduled_publish_at || draft?.scheduled_publish_at || null;
+
+      const effectiveStatus = resolveEffectiveTaskStatus({
+        status: row.status,
+        platform,
+        scheduledPublishAt: effectiveScheduledAt,
+        nowMs,
+      });
+
+      if (effectiveStatus !== "published") {
+        continue;
+      }
+
+      const publishedAt: string =
+        row.completed_at || effectiveScheduledAt || row.created_at;
+      const parsedMs = new Date(publishedAt).getTime();
+      const publishedMs = Number.isNaN(parsedMs) ? nowMs : parsedMs;
+
+      liveTasks.push({
+        id: row.id,
+        platform,
+        videoId: vid,
+        title: draft?.title || "Untitled Video",
+        channelName: account?.account_name || "Connected Channel",
+        channelAvatarUrl: account?.account_avatar_url || null,
+        draftThumbnailUrl: draft?.thumbnail_url || null,
+        socialAccountId: row.social_account_id,
+        publishedAt,
+        publishedMs,
+        platformVideoUrl: row.platform_video_url || null,
+      });
+    }
+
+    if (liveTasks.length === 0) {
+      return defaultSummary;
+    }
+
+    // Sort newest live release first
+    liveTasks.sort((a, b) => b.publishedMs - a.publishedMs);
+
+    // 2. Partition into current period + optional prior period (for honest % deltas)
+    const daysLimit =
+      timeRange === "7d" ? 7 : timeRange === "30d" ? 30 : timeRange === "90d" ? 90 : null;
+    const periodMs = daysLimit ? daysLimit * 24 * 3600 * 1000 : null;
+    const cutoffTime = periodMs ? nowMs - periodMs : 0;
+    const priorCutoffTime = periodMs ? nowMs - 2 * periodMs : 0;
+
+    const currentRows =
+      timeRange === "all"
+        ? liveTasks
+        : liveTasks.filter((t) => t.publishedMs >= cutoffTime);
+
+    const priorRows =
+      timeRange === "all"
+        ? []
+        : liveTasks.filter(
+            (t) => t.publishedMs >= priorCutoffTime && t.publishedMs < cutoffTime
+          );
+
+    // Prioritize current window inside bounded 100-item upstream fan-out
+    const boundedCurrentRows = currentRows.slice(0, 100);
+    const remainingBudget = Math.max(0, 100 - boundedCurrentRows.length);
+    const boundedPriorRows = priorRows.slice(0, remainingBudget);
+    const rowsToFetch = [...boundedCurrentRows, ...boundedPriorRows];
+
+    // 3. Separate by platform for live statistics fetching
     const ytItems: { videoId: string; socialAccountId: string }[] = [];
     const fbItems: { videoId: string; socialAccountId: string }[] = [];
     const igItems: { mediaId: string; socialAccountId: string }[] = [];
 
-    for (const t of tasks) {
-      if (!t.platform_video_id) continue;
-      const platform = t.social_accounts?.platform;
-      if (platform === "youtube") {
-        ytItems.push({ videoId: t.platform_video_id, socialAccountId: t.social_account_id });
-      } else if (platform === "facebook") {
-        fbItems.push({ videoId: t.platform_video_id, socialAccountId: t.social_account_id });
-      } else if (platform === "instagram") {
-        igItems.push({ mediaId: t.platform_video_id, socialAccountId: t.social_account_id });
+    for (const t of rowsToFetch) {
+      if (t.platform === "youtube") {
+        ytItems.push({ videoId: t.videoId, socialAccountId: t.socialAccountId });
+      } else if (t.platform === "facebook") {
+        fbItems.push({ videoId: t.videoId, socialAccountId: t.socialAccountId });
+      } else if (t.platform === "instagram") {
+        igItems.push({ mediaId: t.videoId, socialAccountId: t.socialAccountId });
       }
     }
 
-    // 3. Batch fetch live statistics across platforms in parallel
-    const [ytStats, fbStats, igStats] = await Promise.all([
+    // 4. Batch fetch live statistics across all 3 platforms in parallel
+    const [ytResult, fbResult, igResult] = await Promise.all([
       fetchYouTubeVideoStats(ytItems, user.id),
       fetchFacebookVideoStats(fbItems, user.id),
       fetchInstagramReelStats(igItems, user.id),
     ]);
 
-    // 4. Map tasks into VideoAnalyticsItems
-    const now = Date.now();
-    const daysLimit =
-      timeRange === "7d" ? 7 : timeRange === "30d" ? 30 : timeRange === "90d" ? 90 : 3650;
-    const cutoffTime = now - daysLimit * 24 * 3600 * 1000;
+    const ytStats = ytResult.stats;
+    const fbStats = fbResult.stats;
+    const igStats = igResult.stats;
 
-    const videoItems: VideoAnalyticsItem[] = [];
-
-    for (const t of tasks) {
-      const platform = (t.social_accounts?.platform as Platform) || "youtube";
-      const vid = t.platform_video_id || "";
-      const completedTime = t.completed_at ? new Date(t.completed_at).getTime() : now;
-
-      // Filter by time range if specified
-      if (timeRange !== "all" && completedTime < cutoffTime) {
-        continue;
-      }
-
+    const mapTaskToItem = (t: ResolvedLiveTask): VideoAnalyticsItem => {
       let views = 0;
       let likes = 0;
       let comments = 0;
       let shares = 0;
+      let remoteThumb: string | null = null;
+      let remoteUrl: string | null = null;
 
-      if (platform === "youtube" && ytStats[vid]) {
-        views = ytStats[vid].views;
-        likes = ytStats[vid].likes;
-        comments = ytStats[vid].comments;
-      } else if (platform === "facebook" && fbStats[vid]) {
-        views = fbStats[vid].views;
-        likes = fbStats[vid].likes;
-        comments = fbStats[vid].comments;
-        shares = fbStats[vid].shares;
-      } else if (platform === "instagram" && igStats[vid]) {
-        views = igStats[vid].views;
-        likes = igStats[vid].likes;
-        comments = igStats[vid].comments;
+      if (t.platform === "youtube" && ytStats[t.videoId]) {
+        views = ytStats[t.videoId].views;
+        likes = ytStats[t.videoId].likes;
+        comments = ytStats[t.videoId].comments;
+        remoteThumb = ytStats[t.videoId].thumbnailUrl;
+        remoteUrl = `https://youtu.be/${encodeURIComponent(t.videoId)}`;
+      } else if (t.platform === "facebook" && fbStats[t.videoId]) {
+        views = fbStats[t.videoId].views;
+        likes = fbStats[t.videoId].likes;
+        comments = fbStats[t.videoId].comments;
+        shares = fbStats[t.videoId].shares;
+        remoteThumb = fbStats[t.videoId].thumbnailUrl;
+        remoteUrl = fbStats[t.videoId].permalink;
+      } else if (t.platform === "instagram" && igStats[t.videoId]) {
+        views = igStats[t.videoId].views;
+        likes = igStats[t.videoId].likes;
+        comments = igStats[t.videoId].comments;
+        shares = igStats[t.videoId].shares;
+        remoteThumb = igStats[t.videoId].thumbnailUrl;
+        remoteUrl = igStats[t.videoId].permalink;
       }
 
-      videoItems.push({
+      const safeDraftThumb = sanitizeSafeHttpsUrl(t.draftThumbnailUrl);
+      const safePlatformUrl =
+        sanitizeSafeHttpUrl(t.platformVideoUrl) ||
+        remoteUrl ||
+        (t.platform === "youtube"
+          ? `https://youtu.be/${encodeURIComponent(t.videoId)}`
+          : null);
+
+      return {
         id: t.id,
-        videoId: vid,
-        title: t.video_drafts?.title || "Untitled Video",
-        platform,
-        channelName: t.social_accounts?.account_name || "Connected Channel",
-        channelAvatarUrl: t.social_accounts?.account_avatar_url || null,
-        thumbnailUrl: t.video_drafts?.thumbnail_url || null,
-        publishedAt: t.completed_at || t.created_at,
+        videoId: t.videoId,
+        title: t.title,
+        platform: t.platform,
+        channelName: t.channelName,
+        channelAvatarUrl: t.channelAvatarUrl,
+        thumbnailUrl: safeDraftThumb || remoteThumb,
+        publishedAt: t.publishedAt,
         views,
         likes,
         comments,
         shares,
         watchTimeMinutes: Math.round(views * 1.8),
-        platformUrl: t.platform_video_url || null,
-      });
-    }
+        platformUrl: safePlatformUrl,
+      };
+    };
 
-    // 5. Aggregate overall metrics
+    const videoItems = boundedCurrentRows.map(mapTaskToItem);
+    const priorItems = boundedPriorRows.map(mapTaskToItem);
+
+    // 5. Aggregate current period totals
     let totalViews = 0;
     let totalLikes = 0;
     let totalComments = 0;
@@ -175,8 +329,13 @@ export async function getCrossPlatformAnalyticsAction(
       facebook: 0,
       instagram: 0,
     };
+    const scoreByPlatform: Record<Platform, number> = {
+      youtube: 0,
+      facebook: 0,
+      instagram: 0,
+    };
 
-    const viewsByChannel: Record<string, number> = {};
+    const scoreByChannel: Record<string, { views: number; engagement: number }> = {};
 
     for (const v of videoItems) {
       totalViews += v.views;
@@ -184,27 +343,69 @@ export async function getCrossPlatformAnalyticsAction(
       totalComments += v.comments;
       totalShares += v.shares;
 
-      viewsByPlatform[v.platform] = (viewsByPlatform[v.platform] || 0) + v.views;
-      viewsByChannel[v.channelName] = (viewsByChannel[v.channelName] || 0) + v.views;
+      const engagement = v.likes + v.comments + v.shares;
+      viewsByPlatform[v.platform] += v.views;
+      scoreByPlatform[v.platform] += v.views * 1000 + engagement + 1;
+
+      if (!scoreByChannel[v.channelName]) {
+        scoreByChannel[v.channelName] = { views: 0, engagement: 0 };
+      }
+      scoreByChannel[v.channelName].views += v.views;
+      scoreByChannel[v.channelName].engagement += engagement;
     }
 
-    const engagementCount = totalLikes + totalComments + totalShares;
+    const totalEngagement = totalLikes + totalComments + totalShares;
     const averageEngagementRate =
       totalViews > 0
-        ? parseFloat(((engagementCount / totalViews) * 100).toFixed(1))
+        ? parseFloat(((totalEngagement / totalViews) * 100).toFixed(1))
         : 0;
 
-    // Determine Top Platform & Top Channel
-    const topPlatform = (Object.keys(viewsByPlatform) as Platform[]).reduce((a, b) =>
-      viewsByPlatform[a] >= viewsByPlatform[b] ? a : b
-    );
+    // Real period-over-period comparisons (omitted when prior window lacks data)
+    let viewsTrendPercentage: number | undefined;
+    let engagementTrendPercentage: number | undefined;
+    let engagementRateTrendPercentage: number | undefined;
+
+    if (priorItems.length > 0 && timeRange !== "all") {
+      let priorViews = 0;
+      let priorEngagement = 0;
+      for (const p of priorItems) {
+        priorViews += p.views;
+        priorEngagement += p.likes + p.comments + p.shares;
+      }
+
+      if (priorViews > 0) {
+        viewsTrendPercentage = parseFloat(
+          (((totalViews - priorViews) / priorViews) * 100).toFixed(1)
+        );
+        const priorRate = (priorEngagement / priorViews) * 100;
+        engagementRateTrendPercentage = parseFloat(
+          (averageEngagementRate - priorRate).toFixed(1)
+        );
+      }
+
+      if (priorEngagement > 0) {
+        engagementTrendPercentage = parseFloat(
+          (((totalEngagement - priorEngagement) / priorEngagement) * 100).toFixed(1)
+        );
+      }
+    }
+
+    // Determine Top Platform & Top Channel cleanly
+    const topPlatform: Platform | null =
+      videoItems.length > 0
+        ? (Object.keys(scoreByPlatform) as Platform[]).reduce((a, b) =>
+            scoreByPlatform[a] >= scoreByPlatform[b] ? a : b
+          )
+        : null;
 
     const topChannel =
-      Object.keys(viewsByChannel).length > 0
-        ? Object.entries(viewsByChannel).sort((a, b) => b[1] - a[1])[0][0]
-        : "Connected Channel";
+      Object.keys(scoreByChannel).length > 0
+        ? Object.entries(scoreByChannel).sort((a, b) => {
+            if (b[1].views !== a[1].views) return b[1].views - a[1].views;
+            return b[1].engagement - a[1].engagement;
+          })[0][0]
+        : "No published videos";
 
-    // Platform share percentages
     const platformShares: PlatformShare[] = [
       {
         platform: "youtube",
@@ -232,11 +433,37 @@ export async function getCrossPlatformAnalyticsAction(
       },
     ];
 
-    // 6. Build Daily Timeline
-    const timeline = buildDailyTimeline(videoItems, timeRange);
+    // 6. Build Daily Timeline & Release Slots
+    const timeline = buildDailyTimeline(videoItems, timeRange, timeZone);
+    const { slots, derivedFromData } = computeOptimalReleaseSlots(videoItems, timeZone);
 
-    // Sort Top Videos by views descending
-    const topVideos = [...videoItems].sort((a, b) => b.views - a.views);
+    // Sort Top Videos by views descending, breaking ties by engagement
+    const topVideos = [...videoItems].sort((a, b) => {
+      if (b.views !== a.views) return b.views - a.views;
+      return b.likes + b.comments + b.shares - (a.likes + a.comments + a.shares);
+    });
+
+    // 7. Collect actionable sync diagnostics cleanly
+    const syncWarningsSet = new Set<string>([
+      ...ytResult.warnings,
+      ...fbResult.warnings,
+      ...igResult.warnings,
+    ]);
+    const insightsLimitedPlatforms: Platform[] = [];
+
+    if (igResult.missingInsightsPermission) {
+      insightsLimitedPlatforms.push("instagram");
+      syncWarningsSet.add(
+        "Instagram Likes & Comments are live, while Instagram Reel Views & Shares require the instagram_manage_insights permission in Meta Login Config (reconnect Instagram in Channels after enabling it)."
+      );
+    }
+
+    if (fbResult.missingInsightsPermission) {
+      insightsLimitedPlatforms.push("facebook");
+      syncWarningsSet.add(
+        "Facebook Likes & Comments are live, while deep Page video insights require read_insights Page access."
+      );
+    }
 
     return {
       totalViews,
@@ -246,12 +473,17 @@ export async function getCrossPlatformAnalyticsAction(
       averageEngagementRate,
       topPlatform,
       topChannel,
-      viewsTrendPercentage: 14.2, // Simulated positive growth trajectory
-      engagementTrendPercentage: 8.5,
+      viewsTrendPercentage,
+      engagementTrendPercentage,
+      engagementRateTrendPercentage,
       dailyTimeline: timeline,
       platformShares,
       topVideos,
-      bestReleaseSlots: defaultSummary.bestReleaseSlots,
+      bestReleaseSlots: slots,
+      slotsDerivedFromData: derivedFromData,
+      syncWarnings: syncWarningsSet.size > 0 ? Array.from(syncWarningsSet) : undefined,
+      insightsLimitedPlatforms:
+        insightsLimitedPlatforms.length > 0 ? insightsLimitedPlatforms : undefined,
     };
   } catch (err) {
     console.error("Exception in getCrossPlatformAnalyticsAction:", err);
@@ -260,28 +492,59 @@ export async function getCrossPlatformAnalyticsAction(
 }
 
 /* -------------------------------------------------------------------------- */
-/* Timeline Helper Functions                                                  */
+/* Timeline & Release Slot Helpers                                            */
 /* -------------------------------------------------------------------------- */
+
+function getDayKey(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function getShortDayLabel(date: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+  }).format(date);
+}
+
+function resolveTimelineDaysCount(
+  videos: VideoAnalyticsItem[],
+  timeRange: TimeRangeOption
+): number {
+  if (timeRange === "7d") return 7;
+  if (timeRange === "30d") return 30;
+  if (timeRange === "90d") return 90;
+
+  let earliestMs = Date.now();
+  for (const v of videos) {
+    const ms = new Date(v.publishedAt).getTime();
+    if (!Number.isNaN(ms) && ms < earliestMs) {
+      earliestMs = ms;
+    }
+  }
+  const spanDays = Math.ceil((Date.now() - earliestMs) / (24 * 3600 * 1000)) + 1;
+  return Math.min(365, Math.max(30, spanDays));
+}
 
 function buildDailyTimeline(
   videos: VideoAnalyticsItem[],
-  timeRange: TimeRangeOption
+  timeRange: TimeRangeOption,
+  timeZone: string
 ): TimelinePoint[] {
-  const daysCount = timeRange === "7d" ? 7 : timeRange === "30d" ? 30 : 90;
-  const now = new Date();
+  const daysCount = resolveTimelineDaysCount(videos, timeRange);
+  const now = Date.now();
   const timeline: TimelinePoint[] = [];
 
-  // Initialize empty days array
   for (let i = daysCount - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - i);
-    const dateStr = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-    const pad = (n: number) => n.toString().padStart(2, "0");
-    const rawDate = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-
+    const d = new Date(now - i * 24 * 3600 * 1000);
     timeline.push({
-      date: dateStr,
-      rawDate,
+      date: getShortDayLabel(d, timeZone),
+      rawDate: getDayKey(d, timeZone),
       youtube: 0,
       facebook: 0,
       instagram: 0,
@@ -289,7 +552,6 @@ function buildDailyTimeline(
     });
   }
 
-  // Populate views by published date
   const byRawDate: Record<string, TimelinePoint> = {};
   for (const pt of timeline) {
     byRawDate[pt.rawDate] = pt;
@@ -297,9 +559,8 @@ function buildDailyTimeline(
 
   for (const v of videos) {
     const d = new Date(v.publishedAt);
-    if (isNaN(d.getTime())) continue;
-    const pad = (n: number) => n.toString().padStart(2, "0");
-    const rawKey = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    if (Number.isNaN(d.getTime())) continue;
+    const rawKey = getDayKey(d, timeZone);
 
     if (byRawDate[rawKey]) {
       byRawDate[rawKey][v.platform] += v.views;
@@ -310,27 +571,91 @@ function buildDailyTimeline(
   return timeline;
 }
 
-function generateEmptyTimeline(timeRange: TimeRangeOption): TimelinePoint[] {
-  const daysCount = timeRange === "7d" ? 7 : timeRange === "30d" ? 30 : 90;
-  const now = new Date();
-  const timeline: TimelinePoint[] = [];
+function generateEmptyTimeline(
+  timeRange: TimeRangeOption,
+  timeZone: string
+): TimelinePoint[] {
+  return buildDailyTimeline([], timeRange, timeZone);
+}
 
-  for (let i = daysCount - 1; i >= 0; i--) {
-    const d = new Date(now);
-    d.setDate(d.getDate() - i);
-    const dateStr = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-    const pad = (n: number) => n.toString().padStart(2, "0");
-    const rawDate = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const RELEASE_WINDOWS: { label: string; match: (hour: number) => boolean }[] = [
+  { label: "6:00 AM - 9:00 AM", match: (h) => h >= 6 && h < 9 },
+  { label: "9:00 AM - 12:00 PM", match: (h) => h >= 9 && h < 12 },
+  { label: "12:00 PM - 3:00 PM", match: (h) => h >= 12 && h < 15 },
+  { label: "3:00 PM - 6:00 PM", match: (h) => h >= 15 && h < 18 },
+  { label: "6:00 PM - 9:00 PM", match: (h) => h >= 18 && h < 21 },
+  { label: "9:00 PM - 12:00 AM", match: (h) => h >= 21 || h < 6 },
+];
 
-    timeline.push({
-      date: dateStr,
-      rawDate,
-      youtube: 0,
-      facebook: 0,
-      instagram: 0,
-      total: 0,
-    });
+function computeOptimalReleaseSlots(
+  videos: VideoAnalyticsItem[],
+  timeZone: string
+): { slots: ReleaseSlot[]; derivedFromData: boolean } {
+  const scoredVideos = videos.filter(
+    (v) => v.views > 0 || v.likes > 0 || v.comments > 0 || v.shares > 0
+  );
+
+  if (scoredVideos.length < 3) {
+    return { slots: STARTER_RELEASE_SLOTS, derivedFromData: false };
   }
 
-  return timeline;
+  const dayFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    weekday: "long",
+  });
+  const hourFormatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour: "numeric",
+    hour12: false,
+  });
+
+  const buckets = new Map<
+    string,
+    { day: string; timeSlot: string; totalWeight: number; count: number }
+  >();
+
+  for (const v of scoredVideos) {
+    const d = new Date(v.publishedAt);
+    if (Number.isNaN(d.getTime())) continue;
+
+    const day = dayFormatter.format(d);
+    const hourNum = Number(hourFormatter.format(d)) % 24;
+    const windowObj =
+      RELEASE_WINDOWS.find((w) => w.match(hourNum)) || RELEASE_WINDOWS[2];
+
+    const key = `${day}|${windowObj.label}`;
+    const weight = v.views + v.likes * 6 + v.comments * 12 + v.shares * 15;
+    const existing = buckets.get(key) || {
+      day,
+      timeSlot: windowObj.label,
+      totalWeight: 0,
+      count: 0,
+    };
+    existing.totalWeight += weight;
+    existing.count += 1;
+    buckets.set(key, existing);
+  }
+
+  const ranked = Array.from(buckets.values())
+    .map((b) => ({
+      day: b.day,
+      timeSlot: b.timeSlot,
+      avgWeight: b.totalWeight / b.count,
+    }))
+    .sort((a, b) => b.avgWeight - a.avgWeight);
+
+  if (ranked.length === 0) {
+    return { slots: STARTER_RELEASE_SLOTS, derivedFromData: false };
+  }
+
+  const topWeight = Math.max(ranked[0].avgWeight, 1);
+  const top3: ReleaseSlot[] = ranked.slice(0, 3).map((entry, idx) => ({
+    day: entry.day,
+    timeSlot: entry.timeSlot,
+    score: Math.max(55, Math.min(99, Math.round((entry.avgWeight / topWeight) * 96))),
+    recommended: idx < 2,
+    isEstimated: false,
+  }));
+
+  return { slots: top3, derivedFromData: true };
 }

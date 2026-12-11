@@ -21,6 +21,34 @@ interface ContentLeaderboardProps {
   videos: VideoAnalyticsItem[];
 }
 
+function VideoThumb({
+  src,
+  alt,
+  fallback,
+}: {
+  src: string | null;
+  alt: string;
+  fallback: React.ReactNode;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  if (!src || failed) {
+    return <>{fallback}</>;
+  }
+
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      fill
+      className="object-cover"
+      unoptimized
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }) => {
   const [sortBy, setSortBy] = useState<"views" | "likes" | "comments">("views");
 
@@ -114,17 +142,11 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
 
                   {/* Thumbnail Preview */}
                   <div className="w-12 h-12 rounded-lg bg-apple-parchment border border-apple-hairline overflow-hidden shrink-0 flex items-center justify-center relative">
-                    {item.thumbnailUrl ? (
-                      <Image
-                        src={item.thumbnailUrl}
-                        alt={item.title}
-                        fill
-                        className="object-cover"
-                        unoptimized
-                      />
-                    ) : (
-                      platformBadge(item.platform)
-                    )}
+                    <VideoThumb
+                      src={item.thumbnailUrl}
+                      alt={item.title}
+                      fallback={platformBadge(item.platform)}
+                    />
                   </div>
 
                   {/* Title & Channel details */}

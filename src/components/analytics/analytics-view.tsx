@@ -1,14 +1,17 @@
 "use client";
 
-import React, { useState, useTransition } from "react";
+import React, { useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { MetricSummaryCard } from "@/components/analytics/metric-summary-card";
 import { PerformanceChart } from "@/components/analytics/performance-chart";
 import { PlatformDistributionChart } from "@/components/analytics/platform-distribution-chart";
 import { ContentLeaderboard } from "@/components/analytics/content-leaderboard";
 import { ReleaseSlotInsights } from "@/components/analytics/release-slot-insights";
+import { AlertBanner } from "@/components/ui/alert-banner";
+import { AppleButton } from "@/components/ui/apple/button";
 import { getCrossPlatformAnalyticsAction } from "@/app/actions/analytics";
 import type { AnalyticsSummary, TimeRangeOption } from "@/types/analytics";
-import { Eye, Heart, TrendingUp, Award, Layers } from "lucide-react";
+import { Eye, Heart, TrendingUp, Award } from "lucide-react";
 
 interface AnalyticsViewProps {
   initialSummary: AnalyticsSummary;
@@ -18,17 +21,53 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ initialSummary }) 
   const [summary, setSummary] = useState<AnalyticsSummary>(initialSummary);
   const [timeRange, setTimeRange] = useState<TimeRangeOption>("30d");
   const [isPending, startTransition] = useTransition();
+  const requestIdRef = useRef(0);
 
   const handleTimeRangeChange = (range: TimeRangeOption) => {
     setTimeRange(range);
+    const reqId = ++requestIdRef.current;
     startTransition(async () => {
-      const updated = await getCrossPlatformAnalyticsAction(range);
-      setSummary(updated);
+      const browserTz =
+        typeof Intl !== "undefined"
+          ? Intl.DateTimeFormat().resolvedOptions().timeZone
+          : undefined;
+      const updated = await getCrossPlatformAnalyticsAction(range, browserTz);
+      if (reqId === requestIdRef.current) {
+        setSummary(updated);
+      }
     });
   };
 
+  const engagementSubtitle = `${summary.totalLikes.toLocaleString()} likes • ${summary.totalComments.toLocaleString()} comments${
+    summary.totalShares > 0 ? ` • ${summary.totalShares.toLocaleString()} shares` : ""
+  }`;
+
+  const topPlatformLabel = summary.topPlatform
+    ? `Primary Network: ${summary.topPlatform.toUpperCase()}`
+    : "Publish across connected channels";
+
   return (
     <div className={`space-y-6 ${isPending ? "opacity-75 transition-opacity" : ""}`}>
+      {summary.syncWarnings && summary.syncWarnings.length > 0 && (
+        <AlertBanner
+          variant="warning"
+          title="Some platform insights require attention"
+          action={
+            <Link href="/channels">
+              <AppleButton size="sm" variant="secondary">
+                Check Channels
+              </AppleButton>
+            </Link>
+          }
+        >
+          <ul className="list-disc pl-4 space-y-1 text-xs">
+            {summary.syncWarnings.map((warn, idx) => (
+              <li key={idx}>{warn}</li>
+            ))}
+          </ul>
+        </AlertBanner>
+      )}
+
       {/* 4 Primary KPI Summary Tiles */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Views */}
@@ -44,7 +83,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ initialSummary }) 
         <MetricSummaryCard
           title="Total Audience Engagement"
           value={summary.totalLikes + summary.totalComments + summary.totalShares}
-          subtitle={`${summary.totalLikes} likes • ${summary.totalComments} comments`}
+          subtitle={engagementSubtitle}
           trend={summary.engagementTrendPercentage}
           icon={<Heart className="w-4 h-4 text-rose-500" />}
         />
@@ -54,7 +93,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ initialSummary }) 
           title="Avg Engagement Rate"
           value={`${summary.averageEngagementRate}%`}
           subtitle="Interaction per view ratio"
-          trend={3.2}
+          trend={summary.engagementRateTrendPercentage}
           icon={<TrendingUp className="w-4 h-4 text-purple-600" />}
         />
 
@@ -62,7 +101,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ initialSummary }) 
         <MetricSummaryCard
           title="Top Performing Channel"
           value={summary.topChannel}
-          subtitle={`Primary Network: ${summary.topPlatform.toUpperCase()}`}
+          subtitle={topPlatformLabel}
           icon={<Award className="w-4 h-4 text-amber-500" />}
         />
       </div>
@@ -81,7 +120,10 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ initialSummary }) 
           totalViews={summary.totalViews}
         />
 
-        <ReleaseSlotInsights slots={summary.bestReleaseSlots} />
+        <ReleaseSlotInsights
+          slots={summary.bestReleaseSlots}
+          derivedFromData={summary.slotsDerivedFromData}
+        />
       </div>
 
       {/* Viral Content Performance Leaderboard */}

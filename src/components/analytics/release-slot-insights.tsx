@@ -8,9 +8,13 @@ import { Sparkles, Calendar, Clock, ArrowRight, Zap } from "lucide-react";
 
 interface ReleaseSlotInsightsProps {
   slots: ReleaseSlot[];
+  derivedFromData?: boolean;
 }
 
-export const ReleaseSlotInsights: React.FC<ReleaseSlotInsightsProps> = ({ slots }) => {
+export const ReleaseSlotInsights: React.FC<ReleaseSlotInsightsProps> = ({
+  slots,
+  derivedFromData = false,
+}) => {
   return (
     <AppleCard variant="canvas" className="p-4 sm:p-6 space-y-4 shadow-apple-soft">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -23,7 +27,9 @@ export const ReleaseSlotInsights: React.FC<ReleaseSlotInsightsProps> = ({ slots 
               Optimal Audience Drop Windows
             </h3>
             <p className="text-xs text-apple-ink-muted">
-              AI-driven release time recommendations to maximize initial 24h algorithm velocity.
+              {derivedFromData
+                ? "Ranked from your highest-performing published release windows."
+                : "Starter creator benchmarks (auto-calibrates after 3+ videos with activity)."}
             </p>
           </div>
         </div>

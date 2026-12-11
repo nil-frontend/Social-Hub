@@ -18,8 +18,8 @@ export interface VideoAnalyticsItem {
 }
 
 export interface TimelinePoint {
-  date: string; // Formatted date e.g. "Nov 24" or "YYYY-MM-DD"
-  rawDate: string; // ISO or YYYY-MM-DD for sorting
+  date: string; // Formatted date e.g. "Nov 24"
+  rawDate: string; // YYYY-MM-DD for sorting/keying
   youtube: number;
   facebook: number;
   instagram: number;
@@ -37,6 +37,7 @@ export interface ReleaseSlot {
   timeSlot: string; // e.g. "6:00 PM - 8:30 PM"
   score: number; // 0 - 100 efficiency score
   recommended: boolean;
+  isEstimated?: boolean;
 }
 
 export interface AnalyticsSummary {
@@ -45,14 +46,18 @@ export interface AnalyticsSummary {
   totalComments: number;
   totalShares: number;
   averageEngagementRate: number; // Percentage e.g. 8.4%
-  topPlatform: Platform;
+  topPlatform: Platform | null;
   topChannel: string;
-  viewsTrendPercentage: number; // e.g. +14.2%
-  engagementTrendPercentage: number; // e.g. +8.7%
+  viewsTrendPercentage?: number;
+  engagementTrendPercentage?: number;
+  engagementRateTrendPercentage?: number;
   dailyTimeline: TimelinePoint[];
   platformShares: PlatformShare[];
   topVideos: VideoAnalyticsItem[];
   bestReleaseSlots: ReleaseSlot[];
+  slotsDerivedFromData?: boolean;
+  syncWarnings?: string[];
+  insightsLimitedPlatforms?: Platform[];
 }
 
 export type TimeRangeOption = "7d" | "30d" | "90d" | "all";

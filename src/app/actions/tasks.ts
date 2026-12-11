@@ -8,6 +8,7 @@ import { parseBody, uuidSchema } from "@/lib/validation/schemas";
 import { validateSafeStoragePath } from "@/lib/security/url-safety";
 import { normalizeHostedVideoUrl, sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { resolveEffectiveTaskStatus } from "@/lib/utils/task-status";
 import type { PublishTask, PublishTaskStatus } from "@/types/database";
 
 const createTasksSchema = z.object({
@@ -289,7 +290,7 @@ export async function getPublishHistory(): Promise<PublishTaskWithDetails[]> {
 }
 
 /**
- * Fetches overview metrics for the dashboard in parallel using header count.
+ * Fetches overview metrics for the dashboard using effective publish/schedule status parity.
  */
 export async function getPublishStats(): Promise<{
   totalPublished: number;
@@ -301,23 +302,49 @@ export async function getPublishStats(): Promise<{
     const { user } = auth;
 
     const supabase = await createClient();
+    const { data, error } = await supabase
+      .from("publish_tasks")
+      .select(`
+        id,
+        status,
+        scheduled_publish_at,
+        social_accounts ( platform ),
+        video_drafts ( scheduled_publish_at )
+      `)
+      .eq("user_id", user.id)
+      .in("status", ["published", "scheduled", "processing", "uploading", "pending"]);
 
-    const [publishedRes, scheduledRes] = await Promise.all([
-      supabase
-        .from("publish_tasks")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user.id)
-        .eq("status", "published"),
-      supabase
-        .from("video_drafts")
-        .select("id", { count: "exact", head: true })
-        .eq("user_id", user.id)
-        .not("scheduled_publish_at", "is", null),
-    ]);
+    if (error) throw error;
+
+    const nowMs = Date.now();
+    let totalPublished = 0;
+    let totalScheduled = 0;
+
+    for (const row of (data || []) as any[]) {
+      const account = Array.isArray(row.social_accounts)
+        ? row.social_accounts[0]
+        : row.social_accounts;
+      const draft = Array.isArray(row.video_drafts)
+        ? row.video_drafts[0]
+        : row.video_drafts;
+
+      const effectiveStatus = resolveEffectiveTaskStatus({
+        status: row.status,
+        platform: account?.platform,
+        scheduledPublishAt: row.scheduled_publish_at || draft?.scheduled_publish_at || null,
+        nowMs,
+      });
+
+      if (effectiveStatus === "published") {
+        totalPublished += 1;
+      } else if (effectiveStatus === "scheduled") {
+        totalScheduled += 1;
+      }
+    }
 
     return {
-      totalPublished: publishedRes.count ?? 0,
-      totalScheduled: scheduledRes.count ?? 0,
+      totalPublished,
+      totalScheduled,
     };
   } catch (err) {
     console.error("Error fetching publish stats:", err);
