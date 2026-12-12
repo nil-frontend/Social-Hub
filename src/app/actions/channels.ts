@@ -1,7 +1,9 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireApprovedUser } from "@/lib/security/access-control";
+import { cleanupStorageIfUnused } from "@/lib/workers/cron-auth";
 import { revalidatePath } from "next/cache";
 import { uuidSchema } from "@/lib/validation/schemas";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
@@ -57,6 +59,13 @@ export async function disconnectChannel(channelId: string) {
 
   const supabase = await createClient();
 
+  const { data: storageTasks } = await supabase
+    .from("publish_tasks")
+    .select("id, storage_path")
+    .eq("social_account_id", parsedId.data)
+    .eq("user_id", user.id)
+    .not("storage_path", "is", null);
+
   const { error } = await supabase
     .from("social_accounts")
     .delete()
@@ -66,6 +75,17 @@ export async function disconnectChannel(channelId: string) {
   if (error) {
     console.error("Error disconnecting channel:", error);
     throw new Error("Failed to disconnect channel");
+  }
+
+  if (storageTasks && storageTasks.length > 0) {
+    const admin = createAdminClient();
+    const seenPaths = new Set<string>();
+    for (const row of storageTasks) {
+      if (row.storage_path && !seenPaths.has(row.storage_path)) {
+        seenPaths.add(row.storage_path);
+        await cleanupStorageIfUnused(admin, row.storage_path);
+      }
+    }
   }
 
   revalidatePath("/channels");

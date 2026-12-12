@@ -57,7 +57,7 @@ export async function POST(request: NextRequest) {
       signal: AbortSignal.timeout(20_000),
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
       await deactivateMetaAccountIfRevoked(socialAccountId, data);
@@ -68,8 +68,10 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: errorMsg }, { status: res.status });
     }
 
-    const mediaId = data.id;
-    const mediaUrl = mediaId ? `https://www.instagram.com/p/${mediaId}/` : undefined;
+    const mediaId = typeof data?.id === "string" ? data.id : undefined;
+    const mediaUrl = mediaId
+      ? `https://www.instagram.com/p/${encodeURIComponent(mediaId)}/`
+      : undefined;
 
     // Update task record in Supabase (scoped to authenticated user)
     if (taskId && mediaId) {

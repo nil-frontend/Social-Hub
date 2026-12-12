@@ -26,7 +26,10 @@ export async function POST(request: NextRequest) {
       return rateLimitExceededResponse(rl);
     }
 
-    const formData = await request.formData();
+    const formData = await request.formData().catch(() => null);
+    if (!formData) {
+      return NextResponse.json({ error: "Invalid multipart form upload." }, { status: 400 });
+    }
     const rawAccountId = ((formData.get("socialAccountId") as string) || "").trim();
     const uploadSessionId = ((formData.get("uploadSessionId") as string) || "").trim();
     const startOffset = ((formData.get("startOffset") as string) || "0").trim();
@@ -78,7 +81,7 @@ export async function POST(request: NextRequest) {
       signal: AbortSignal.timeout(30_000),
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
       await deactivateMetaAccountIfRevoked(accountParse.data, data);

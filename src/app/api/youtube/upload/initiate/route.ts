@@ -64,6 +64,15 @@ export async function POST(request: NextRequest) {
 
     // 3. Construct YouTube Data API v3 metadata payload
     const isScheduled = Boolean(scheduledPublishAt);
+    if (isScheduled && scheduledPublishAt) {
+      const schedMs = new Date(scheduledPublishAt).getTime();
+      if (Number.isNaN(schedMs) || schedMs <= Date.now()) {
+        return NextResponse.json(
+          { error: "Scheduled release time must be in the future." },
+          { status: 400 }
+        );
+      }
+    }
     const videoStatus: Record<string, any> = {
       privacyStatus: isScheduled ? "private" : privacyStatus,
       selfDeclaredMadeForKids: Boolean(madeForKids),

@@ -45,6 +45,9 @@ export async function uploadToInstagramReels(
   }
 
   const { containerId, uploadUrl } = await initRes.json();
+  if (!containerId || !uploadUrl) {
+    throw new Error("Instagram did not return a valid upload container URI.");
+  }
 
   if (onProgress) {
     onProgress(10, 0, "Container created. Streaming video bytes...");
@@ -110,7 +113,7 @@ export async function uploadToInstagramReels(
     });
 
     if (statusRes.ok) {
-      const statusData = await statusRes.json();
+      const statusData = await statusRes.json().catch(() => ({}));
       const code = statusData.statusCode;
 
       if (code === "FINISHED") {
@@ -119,6 +122,11 @@ export async function uploadToInstagramReels(
       } else if (code === "ERROR" || code === "EXPIRED") {
         throw new Error(`Instagram media processing failed: ${statusData.status || code}`);
       }
+    } else if (statusRes.status >= 400 && statusRes.status < 500 && statusRes.status !== 429) {
+      const errData = await statusRes.json().catch(() => ({}));
+      throw new Error(
+        errData?.error || `Instagram container status check failed (${statusRes.status})`
+      );
     }
 
     if (onProgress) {

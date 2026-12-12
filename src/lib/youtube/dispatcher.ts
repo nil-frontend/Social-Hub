@@ -105,9 +105,23 @@ export async function dispatchMultiChannelUpload(
     return sharedIgStoragePromise;
   };
 
+  // Throttle DB progress syncs to once per 20% bucket (avoids flooding Server Actions during XHR)
+  const createProgressBucketTracker = (id?: string) => {
+    let lastBucket = -1;
+    return (percent: number) => {
+      if (!id) return;
+      const bucket = Math.floor(percent / 20) * 20;
+      if (bucket > lastBucket && bucket < 100) {
+        lastBucket = bucket;
+        void updatePublishTask(id, { progress_percent: bucket });
+      }
+    };
+  };
+
   // 2. Upload to all target channels across platforms in parallel
   const uploadPromises = targetChannels.map(async (channel) => {
     const taskId = taskIdMap[channel.id];
+    const syncProgressBucket = createProgressBucketTracker(taskId);
 
     try {
       progressMap[channel.id].status = "initiating";
@@ -163,10 +177,7 @@ export async function dispatchMultiChannelUpload(
             progressMap[channel.id].percentage = prog.percentage;
             progressMap[channel.id].speedBytesPerSec = prog.speedBytesPerSec;
             onProgress({ ...progressMap });
-
-            if (taskId && prog.percentage % 20 === 0) {
-              updatePublishTask(taskId, { progress_percent: prog.percentage });
-            }
+            syncProgressBucket(prog.percentage);
           },
           taskId
         );
@@ -284,10 +295,7 @@ export async function dispatchMultiChannelUpload(
             progressMap[channel.id].percentage = percent;
             progressMap[channel.id].speedBytesPerSec = speed;
             onProgress({ ...progressMap });
-
-            if (taskId && percent % 20 === 0) {
-              updatePublishTask(taskId, { progress_percent: percent });
-            }
+            syncProgressBucket(percent);
           },
         });
 
@@ -402,10 +410,7 @@ export async function dispatchMultiChannelUpload(
             progressMap[channel.id].percentage = percent;
             progressMap[channel.id].speedBytesPerSec = speed;
             onProgress({ ...progressMap });
-
-            if (taskId && percent % 20 === 0) {
-              updatePublishTask(taskId, { progress_percent: percent });
-            }
+            syncProgressBucket(percent);
           },
         });
 

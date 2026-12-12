@@ -47,11 +47,11 @@ Social-Hub follows a high-contrast monochrome **Crisp Studio / Daylight Canvas**
 RootLayout (src/app/layout.tsx)
 ├── PublicNavGate -> GlobalNav (#0a0a0a sticky 48px header, user menu / Sign In)
 ├── BatchUploadProvider (non-blocking background batch queue state)
-│   ├── Public Pages (/, /login, /privacy, /terms, /data-deletion)
+│   ├── Public Pages (/, /login, /account-status, /privacy, /terms, /grievance, /data-deletion, /cookies)
 │   └── WorkspaceShell (src/components/layout/workspace-shell.tsx)
 │       ├── Frosted Sub-Nav / Workspace Sidebar & Tab Links
 │       ├── SubNavFrosted (sticky page title + action bar)
-│       └── Page Content (Dashboard, Upload, Calendar, Channels, Analytics, History, Settings)
+│       └── Page Content (Dashboard, Upload, Calendar, Channels, Analytics, History, Settings, Admin)
 ├── CommandPalette (Cmd/Ctrl+K modal for G+D/U/C/H/A/L/S navigation & quick connect)
 └── ToastProvider (react-hot-toast studio styling + UndoToast)
 ```

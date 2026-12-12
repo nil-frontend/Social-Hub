@@ -98,14 +98,52 @@ export async function getAdminDashboardDataAction(): Promise<{
   try {
     const admin = createAdminClient();
 
-    const [profilesRes, requestsRes, logsRes, authUsersRes] = await Promise.all([
-      admin
-        .from("profiles")
-        .select(
-          "id, email, full_name, avatar_url, role, approval_status, email_confirmed_at, access_starts_at, access_expires_at, restriction_reason, approved_by, approved_at, created_at, updated_at"
-        )
-        .order("created_at", { ascending: false })
-        .limit(1000),
+    const PAGE_SIZE = 1000;
+    const MAX_ADMIN_PAGES = 10;
+
+    const fetchAllProfiles = async (): Promise<Profile[]> => {
+      const all: Profile[] = [];
+      for (let page = 0; page < MAX_ADMIN_PAGES; page++) {
+        const from = page * PAGE_SIZE;
+        const { data, error } = await admin
+          .from("profiles")
+          .select(
+            "id, email, full_name, avatar_url, role, approval_status, email_confirmed_at, access_starts_at, access_expires_at, restriction_reason, approved_by, approved_at, created_at, updated_at"
+          )
+          .order("created_at", { ascending: false })
+          .range(from, from + PAGE_SIZE - 1);
+        if (error) throw error;
+        const batch = (data as Profile[]) || [];
+        all.push(...batch);
+        if (batch.length < PAGE_SIZE) break;
+      }
+      return all;
+    };
+
+    const fetchAllAuthUsers = async () => {
+      const all: Array<{
+        id: string;
+        app_metadata?: Record<string, unknown>;
+        identities?: Array<{ provider?: string }>;
+      }> = [];
+      for (let page = 1; page <= MAX_ADMIN_PAGES; page++) {
+        const { data, error } = await admin.auth.admin.listUsers({
+          page,
+          perPage: PAGE_SIZE,
+        });
+        if (error) {
+          console.error("Failed to list Supabase auth users page:", page, error);
+          break;
+        }
+        const batch = data?.users || [];
+        all.push(...batch);
+        if (batch.length < PAGE_SIZE) break;
+      }
+      return all;
+    };
+
+    const [profilesList, requestsRes, logsRes, authUsersList] = await Promise.all([
+      fetchAllProfiles(),
       admin
         .from("instagram_tester_requests")
         .select(
@@ -118,23 +156,24 @@ export async function getAdminDashboardDataAction(): Promise<{
         .select("id, admin_id, action, target_user_id, target_request_id, details, created_at")
         .order("created_at", { ascending: false })
         .limit(100),
-      admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
+      fetchAllAuthUsers(),
     ]);
 
-    if (profilesRes.error) throw profilesRes.error;
     if (requestsRes.error) throw requestsRes.error;
     if (logsRes.error) throw logsRes.error;
 
     const providerMap = new Map<string, string[]>();
-    for (const authUser of authUsersRes.data?.users || []) {
+    for (const authUser of authUsersList) {
       const providers = Array.isArray(authUser.app_metadata?.providers)
         ? (authUser.app_metadata.providers as string[])
-        : authUser.identities?.map((i) => i.provider).filter(Boolean) || [];
+        : authUser.identities
+            ?.map((i) => i.provider)
+            .filter((p): p is string => Boolean(p)) || [];
       providerMap.set(authUser.id, Array.from(new Set(providers)));
     }
 
     const profileMap = new Map<string, Profile>();
-    const users: AdminUserRow[] = ((profilesRes.data as Profile[]) || []).map((p) => {
+    const users: AdminUserRow[] = profilesList.map((p) => {
       profileMap.set(p.id, p);
       return {
         ...p,

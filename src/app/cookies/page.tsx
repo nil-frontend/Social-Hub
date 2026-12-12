@@ -51,7 +51,7 @@ export default function CookiesPage() {
                 Required to keep you authenticated across workspace routes and Server Actions. Automatically cleared when you sign out or delete your account.
               </li>
               <li>
-                <strong>OAuth CSRF State Cookies (<code>yt_oauth_state</code>, <code>fb_oauth_state</code>, <code>ig_oauth_state</code>, <code>meta_oauth_state</code>):</strong>{" "}
+                <strong>OAuth CSRF State Cookies (<code>youtube_oauth_state</code>, <code>fb_oauth_state</code>, <code>ig_oauth_state</code>, <code>meta_oauth_state</code>):</strong>{" "}
                 Short-lived (10-minute), <code>HttpOnly</code>, <code>SameSite=Lax</code> HMAC-signed cookies bound to your user ID while connecting YouTube, Facebook, or Instagram. Deleted immediately after callback verification.
               </li>
             </ul>

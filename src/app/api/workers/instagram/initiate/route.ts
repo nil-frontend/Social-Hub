@@ -100,9 +100,9 @@ export async function POST(request: NextRequest) {
           signal: AbortSignal.timeout(20_000),
         });
 
-        const data = await res.json();
+        const data = await res.json().catch(() => ({}));
 
-        if (!res.ok || !data.id) {
+        if (!res.ok || !data?.id) {
           await deactivateMetaAccountIfRevoked(task.social_account_id, data);
           throw new Error(
             formatMetaApiError(data, `Instagram container initiation failed (${res.status})`)
@@ -124,16 +124,26 @@ export async function POST(request: NextRequest) {
         const message = taskErr?.message || "Instagram scheduled initiation failed.";
         console.error(`[Worker IG Initiate] Task ${task.id} failed:`, message);
 
+        const { data: curRow } = await admin
+          .from("publish_tasks")
+          .select("retry_count")
+          .eq("id", task.id)
+          .maybeSingle();
+        const exhaustedRetries = (curRow?.retry_count ?? 0) >= 10;
+
         await admin
           .from("publish_tasks")
           .update({
             status: "failed",
             error_message: message,
             completed_at: new Date().toISOString(),
+            ...(exhaustedRetries ? { storage_path: null } : {}),
           })
           .eq("id", task.id);
 
-        await cleanupStorageIfUnused(admin, task.storage_path, task.id);
+        if (exhaustedRetries) {
+          await cleanupStorageIfUnused(admin, task.storage_path, task.id);
+        }
         results.push({ taskId: task.id, status: "failed", detail: message });
       }
     }

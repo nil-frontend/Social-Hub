@@ -60,7 +60,7 @@ export async function POST(request: NextRequest) {
           headers: { Authorization: `Bearer ${accessToken}` },
           signal: AbortSignal.timeout(15_000),
         });
-        const statusData = await statusRes.json();
+        const statusData = await statusRes.json().catch(() => ({}));
 
         if (!statusRes.ok) {
           await deactivateMetaAccountIfRevoked(task.social_account_id, statusData);
@@ -119,9 +119,9 @@ export async function POST(request: NextRequest) {
             body: JSON.stringify({ creation_id: task.container_id }),
             signal: AbortSignal.timeout(20_000),
           });
-          const pubData = await pubRes.json();
+          const pubData = await pubRes.json().catch(() => ({}));
 
-          if (!pubRes.ok || !pubData.id) {
+          if (!pubRes.ok || !pubData?.id) {
             await deactivateMetaAccountIfRevoked(task.social_account_id, pubData);
             throw new Error(
               formatMetaApiError(pubData, `Instagram media_publish failed (${pubRes.status})`)
@@ -129,7 +129,7 @@ export async function POST(request: NextRequest) {
           }
 
           const mediaId = pubData.id as string;
-          const mediaUrl = `https://www.instagram.com/p/${mediaId}/`;
+          const mediaUrl = `https://www.instagram.com/p/${encodeURIComponent(mediaId)}/`;
 
           await admin
             .from("publish_tasks")
@@ -168,16 +168,21 @@ export async function POST(request: NextRequest) {
         const message = taskErr?.message || "Instagram scheduled publish failed.";
         console.error(`[Worker IG Publish] Task ${task.id} failed:`, message);
 
+        const exhaustedRetries = task.retry_count >= MAX_ENCODING_RETRIES;
+
         await admin
           .from("publish_tasks")
           .update({
             status: "failed",
             error_message: message,
             completed_at: new Date().toISOString(),
+            ...(exhaustedRetries ? { storage_path: null } : {}),
           })
           .eq("id", task.id);
 
-        await cleanupStorageIfUnused(admin, task.storage_path, task.id);
+        if (exhaustedRetries) {
+          await cleanupStorageIfUnused(admin, task.storage_path, task.id);
+        }
         results.push({ taskId: task.id, status: "failed", detail: message });
       }
     }

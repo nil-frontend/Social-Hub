@@ -26,7 +26,10 @@ export async function POST(request: NextRequest) {
       return rateLimitExceededResponse(rl);
     }
 
-    const formData = await request.formData();
+    const formData = await request.formData().catch(() => null);
+    if (!formData) {
+      return NextResponse.json({ error: "Invalid multipart form payload." }, { status: 400 });
+    }
     const rawVideoId = ((formData.get("videoId") as string) || "").trim();
     const rawAccountId = ((formData.get("socialAccountId") as string) || "").trim();
     const thumbnailFile = formData.get("thumbnail") as File | null;

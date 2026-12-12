@@ -1,6 +1,7 @@
 "use server";
 
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireApprovedUser } from "@/lib/security/access-control";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -429,6 +430,29 @@ export async function retryScheduledTaskAction(
         success: false,
         error: "No valid backed-up storage file or Hosted URL exists for this upload. Please upload again.",
       };
+    }
+
+    if (hasValidStorage && !hasValidHostedUrl && task.storage_path) {
+      const admin = createAdminClient();
+      const lastSlash = task.storage_path.lastIndexOf("/");
+      const folder = task.storage_path.slice(0, lastSlash);
+      const fileName = task.storage_path.slice(lastSlash + 1);
+      const { data: listed, error: listErr } = await admin.storage
+        .from("scheduled-videos")
+        .list(folder, { limit: 100, search: fileName });
+
+      if (!listErr && (!listed || !listed.some((f) => f.name === fileName && f.id !== null))) {
+        await admin
+          .from("publish_tasks")
+          .update({ storage_path: null })
+          .eq("id", parsedId.data)
+          .eq("user_id", user.id);
+
+        return {
+          success: false,
+          error: "The temporary scheduled video is no longer in storage. Please upload again.",
+        };
+      }
     }
 
     const retryAt = new Date(Date.now() + 15_000).toISOString();

@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
       signal: AbortSignal.timeout(12_000),
     });
 
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
 
     if (!res.ok) {
       await deactivateMetaAccountIfRevoked(socialAccountId, data);

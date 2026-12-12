@@ -10,7 +10,7 @@ import {
 } from "@/lib/validation/schemas";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { requireApprovedUser } from "@/lib/security/access-control";
-import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
+import { sanitizeSafeHttpUrl, sanitizeSafeHttpsUrl } from "@/lib/storage/hosted-url";
 import type { BatchDraftPayload, VideoDraft } from "@/types/database";
 
 const saveDraftSchema = z.object({
@@ -44,7 +44,7 @@ const batchDraftItemSchema = z.object({
     .string()
     .max(1000)
     .optional()
-    .transform((val) => sanitizeSafeHttpUrl(val) || undefined),
+    .transform((val) => sanitizeSafeHttpsUrl(val) || undefined),
   scheduledAt: z.string().datetime({ offset: true }),
   isCustomTime: z.boolean().optional(),
 });

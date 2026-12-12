@@ -101,9 +101,14 @@ export async function getValidAccessToken(
     throw new Error(`Google token refresh failed: ${errorText}`);
   }
 
-  const tokenData = await refreshResponse.json();
-  const newAccessToken = tokenData.access_token;
-  const newExpiresIn = tokenData.expires_in || 3600;
+  const tokenData = await refreshResponse.json().catch(() => null);
+  const newAccessToken =
+    typeof tokenData?.access_token === "string" ? tokenData.access_token : "";
+  if (!newAccessToken) {
+    throw new Error("Google token refresh returned no access token.");
+  }
+  const newExpiresIn =
+    typeof tokenData?.expires_in === "number" ? tokenData.expires_in : 3600;
 
   // 4. Encrypt new access token and save updated expiry
   const newEncryptedAccessToken = encryptToken(newAccessToken);

@@ -87,8 +87,12 @@ export class ResumableUploader {
         if (xhr.status === 200 || xhr.status === 201) {
           try {
             const response = JSON.parse(xhr.responseText);
-            const videoId = response.id;
-            const videoUrl = `https://youtu.be/${videoId}`;
+            const videoId = typeof response?.id === "string" ? response.id : "";
+            if (!videoId) {
+              reject(new Error("Upload finished but YouTube response omitted video ID."));
+              return;
+            }
+            const videoUrl = `https://youtu.be/${encodeURIComponent(videoId)}`;
 
             if (onProgress) {
               onProgress({

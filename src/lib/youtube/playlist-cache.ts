@@ -76,7 +76,7 @@ async function fetchAndStoreChannelPlaylists(channelId: string): Promise<void> {
           playlists: prev?.playlists || [],
           error: data?.error || "Could not load playlists.",
           needsReconnect: Boolean(data?.needsReconnect),
-          fetchedAt: Date.now(),
+          fetchedAt: 0,
         });
         return;
       }

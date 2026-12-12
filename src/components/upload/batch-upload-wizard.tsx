@@ -118,6 +118,38 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
   const [pendingDraftItems, setPendingDraftItems] = useState<BatchDraftItemPayload[]>([]);
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
   const lastLoadedDraftKeyRef = useRef<number | null>(null);
+  const latestStateRef = useRef({
+    queue,
+    pendingDraftItems,
+    currentBatchDraftId,
+    startDateTime,
+    intervalPreset,
+    batchDefaults,
+    selectedChannelIds,
+    youtubePlaylistByChannel,
+  });
+
+  useEffect(() => {
+    latestStateRef.current = {
+      queue,
+      pendingDraftItems,
+      currentBatchDraftId,
+      startDateTime,
+      intervalPreset,
+      batchDefaults,
+      selectedChannelIds,
+      youtubePlaylistByChannel,
+    };
+  }, [
+    queue,
+    pendingDraftItems,
+    currentBatchDraftId,
+    startDateTime,
+    intervalPreset,
+    batchDefaults,
+    selectedChannelIds,
+    youtubePlaylistByChannel,
+  ]);
 
   const hasInstagramSelected = selectedPlatforms.includes("instagram");
 
@@ -154,6 +186,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
 
   // Handle Multi-File Selection (auto-matches pending items when resuming a batch draft)
   const handleFilesAdded = (newFiles: FileList | File[]) => {
+    if (isBatchRunning) return;
     const rawFiles = Array.from(newFiles);
     if (rawFiles.length === 0) return;
 
@@ -239,14 +272,17 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
   };
 
   const handleReorder = (newOrder: BatchQueueItem[]) => {
+    if (isBatchRunning) return;
     setQueue(recalculateStaggerSlots(newOrder));
   };
 
   const handleRemoveItem = (id: string) => {
+    if (isBatchRunning) return;
     setQueue((prev) => recalculateStaggerSlots(prev.filter((item) => item.id !== id)));
   };
 
   const handleTitleChange = (id: string, newTitle: string) => {
+    if (isBatchRunning) return;
     setQueue((prev) =>
       prev.map((item) => (item.id === id ? { ...item, title: newTitle } : item))
     );
@@ -258,6 +294,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
       Pick<BatchQueueItem, "hook" | "customDescription" | "customTags" | "hostedVideoUrl">
     >
   ) => {
+    if (isBatchRunning) return;
     setQueue((prev) =>
       prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
     );
@@ -357,6 +394,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
   };
 
   const handleTimeConfirm = (id: string, isoString: string) => {
+    if (isBatchRunning) return;
     setQueue((prev) =>
       prev.map((item) =>
         item.id === id ? { ...item, scheduledAt: isoString, isCustomTime: true } : item
@@ -366,7 +404,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
 
   // Recalculate all Staggered Schedules (resets custom times cleanly)
   const handleApplyStagger = () => {
-    if (queue.length === 0) return;
+    if (isBatchRunning || queue.length === 0) return;
 
     const baseDate = new Date(startDateTime);
     if (isNaN(baseDate.getTime())) {
@@ -384,6 +422,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
 
   // Channel toggling (guards against disconnected/inactive accounts)
   const toggleChannel = (id: string) => {
+    if (isBatchRunning) return;
     const ch = channels.find((c) => c.id === id);
     if (ch && !ch.is_active && !selectedChannelIds.includes(id)) {
       toast.error(`"${ch.account_name}" is disconnected. Reconnect it in Channels first.`);
@@ -394,9 +433,8 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
     );
   };
 
-  // Save entire Bulk Upload session as ONE unified Batch Draft
-  const handleSaveBatchDrafts = async () => {
-    const liveItems: BatchDraftItemPayload[] = queue.map((item) => ({
+  const toBatchDraftItems = (items: BatchQueueItem[]): BatchDraftItemPayload[] =>
+    items.map((item) => ({
       title: item.title.trim() || cleanVideoFilename(item.file.name),
       filename: item.file.name,
       fileSizeBytes: item.file.size,
@@ -408,6 +446,56 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
       isCustomTime: item.isCustomTime,
     }));
 
+  const buildBatchDraftPayload = (
+    combinedItems: BatchDraftItemPayload[],
+    stateSnapshot: {
+      currentBatchDraftId: string | null;
+      startDateTime: string;
+      intervalPreset: StaggerIntervalPreset;
+      batchDefaults: BatchDefaultsConfig;
+      selectedChannelIds: string[];
+      youtubePlaylistByChannel: Record<string, string>;
+    }
+  ) => {
+    const firstTitle = combinedItems[0].title;
+    const summaryTitle =
+      combinedItems.length === 1
+        ? `${firstTitle} (Batch Draft)`
+        : `${firstTitle} (+${combinedItems.length - 1} more)`;
+    const totalBytes = combinedItems.reduce((sum, i) => sum + (i.fileSizeBytes || 0), 0);
+
+    const selectedSet = new Set(stateSnapshot.selectedChannelIds);
+    const cleanPlaylists: Record<string, string> = {};
+    for (const [chId, plId] of Object.entries(stateSnapshot.youtubePlaylistByChannel)) {
+      if (selectedSet.has(chId) && plId && plId.trim().length >= 8) {
+        cleanPlaylists[chId] = plId.trim();
+      }
+    }
+
+    return {
+      id: stateSnapshot.currentBatchDraftId,
+      title: summaryTitle.slice(0, 140),
+      description: stateSnapshot.batchDefaults.descriptionTemplate,
+      tags: stateSnapshot.batchDefaults.defaultTags,
+      category_id: stateSnapshot.batchDefaults.categoryId,
+      privacy_status: stateSnapshot.batchDefaults.privacyStatus,
+      scheduled_publish_at: combinedItems[0].scheduledAt || null,
+      original_filename: `${combinedItems.length} videos (${stateSnapshot.intervalPreset} stagger)`,
+      file_size_bytes: totalBytes,
+      batch_payload: {
+        startDateTime: stateSnapshot.startDateTime,
+        intervalPreset: stateSnapshot.intervalPreset,
+        batchDefaults: stateSnapshot.batchDefaults,
+        selectedChannelIds: stateSnapshot.selectedChannelIds,
+        youtubePlaylistByChannel: cleanPlaylists,
+        items: combinedItems,
+      },
+    };
+  };
+
+  // Save entire Bulk Upload session as ONE unified Batch Draft
+  const handleSaveBatchDrafts = async () => {
+    const liveItems = toBatchDraftItems(queue);
     const combinedItems = [...liveItems, ...pendingDraftItems].slice(0, 15);
     if (combinedItems.length === 0 || isSavingDrafts) return;
 
@@ -415,40 +503,15 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
     setErrorMessage(null);
 
     try {
-      const firstTitle = combinedItems[0].title;
-      const summaryTitle =
-        combinedItems.length === 1
-          ? `${firstTitle} (Batch Draft)`
-          : `${firstTitle} (+${combinedItems.length - 1} more)`;
-      const totalBytes = combinedItems.reduce((sum, i) => sum + (i.fileSizeBytes || 0), 0);
-
-      const selectedSet = new Set(selectedChannelIds);
-      const cleanPlaylists: Record<string, string> = {};
-      for (const [chId, plId] of Object.entries(youtubePlaylistByChannel)) {
-        if (selectedSet.has(chId) && plId && plId.trim().length >= 8) {
-          cleanPlaylists[chId] = plId.trim();
-        }
-      }
-
-      const res = await saveBatchDraft({
-        id: currentBatchDraftId,
-        title: summaryTitle.slice(0, 140),
-        description: batchDefaults.descriptionTemplate,
-        tags: batchDefaults.defaultTags,
-        category_id: batchDefaults.categoryId,
-        privacy_status: batchDefaults.privacyStatus,
-        scheduled_publish_at: combinedItems[0].scheduledAt || null,
-        original_filename: `${combinedItems.length} videos (${intervalPreset} stagger)`,
-        file_size_bytes: totalBytes,
-        batch_payload: {
-          startDateTime,
-          intervalPreset,
-          batchDefaults,
-          selectedChannelIds,
-          youtubePlaylistByChannel: cleanPlaylists,
-          items: combinedItems,
-        },
+      const payload = buildBatchDraftPayload(combinedItems, {
+        currentBatchDraftId,
+        startDateTime,
+        intervalPreset,
+        batchDefaults,
+        selectedChannelIds,
+        youtubePlaylistByChannel,
       });
+      const res = await saveBatchDraft(payload);
 
       if (res.error) {
         toast.error(res.error);
@@ -514,17 +577,28 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
       youtubePlaylistByChannel,
       onBatchComplete: ({ succeededItemIds, totalCount, channelCount }) => {
         const succeededSet = new Set(succeededItemIds);
+        const snap = latestStateRef.current;
+        const remainingQueue = snap.queue.filter((item) => !succeededSet.has(item.id));
         setQueue((prev) => prev.filter((item) => !succeededSet.has(item.id)));
-        if (
-          currentBatchDraftId &&
-          succeededItemIds.length === totalCount &&
-          pendingDraftItems.length === 0
-        ) {
-          const completedDraftId = currentBatchDraftId;
-          setCurrentBatchDraftId(null);
-          void deleteVideoDraft(completedDraftId).then((ok) => {
-            if (ok) onDraftDeleted?.(completedDraftId);
-          });
+
+        if (snap.currentBatchDraftId && succeededItemIds.length > 0) {
+          const activeDraftId = snap.currentBatchDraftId;
+          const remainingCombined = [
+            ...toBatchDraftItems(remainingQueue),
+            ...snap.pendingDraftItems,
+          ].slice(0, 15);
+
+          if (remainingCombined.length === 0) {
+            setCurrentBatchDraftId(null);
+            void deleteVideoDraft(activeDraftId).then((ok) => {
+              if (ok) onDraftDeleted?.(activeDraftId);
+            });
+          } else {
+            const updatedPayload = buildBatchDraftPayload(remainingCombined, snap);
+            void saveBatchDraft(updatedPayload).then((res) => {
+              if (res.draft) onDraftSaved?.(res.draft);
+            });
+          }
         }
         setSuccessMessage(
           `Scheduled ${succeededItemIds.length} of ${totalCount} videos across ${channelCount} channel${channelCount !== 1 ? "s" : ""
@@ -606,8 +680,9 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
               {queue.length > 0 && (
                 <button
                   type="button"
+                  disabled={isBatchRunning}
                   onClick={() => setQueue([])}
-                  className="text-xs text-rose-600 hover:underline cursor-pointer"
+                  className="text-xs text-rose-600 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   Clear All
                 </button>
@@ -615,18 +690,29 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
             </div>
 
             <div
-              onClick={() => fileInputRef.current?.click()}
-              onDragOver={(e) => e.preventDefault()}
+              onClick={() => {
+                if (!isBatchRunning) fileInputRef.current?.click();
+              }}
+              onDragOver={(e) => {
+                if (!isBatchRunning) e.preventDefault();
+              }}
               onDrop={(e) => {
                 e.preventDefault();
-                if (e.dataTransfer.files) handleFilesAdded(e.dataTransfer.files);
+                if (!isBatchRunning && e.dataTransfer.files) {
+                  handleFilesAdded(e.dataTransfer.files);
+                }
               }}
-              className="border-2 border-dashed border-apple-hairline hover:border-apple-blue/50 rounded-2xl p-8 text-center bg-apple-canvas hover:bg-apple-parchment/30 transition-all cursor-pointer group shadow-2xs"
+              className={`border-2 border-dashed border-apple-hairline rounded-2xl p-8 text-center bg-apple-canvas transition-all group shadow-2xs ${
+                isBatchRunning
+                  ? "opacity-60 cursor-not-allowed"
+                  : "hover:border-apple-blue/50 hover:bg-apple-parchment/30 cursor-pointer"
+              }`}
             >
               <input
                 ref={fileInputRef}
                 type="file"
                 multiple
+                disabled={isBatchRunning}
                 accept="video/mp4,video/quicktime,video/webm"
                 className="hidden"
                 onChange={(e) => {
