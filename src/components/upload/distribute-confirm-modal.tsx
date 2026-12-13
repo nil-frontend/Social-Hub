@@ -91,12 +91,9 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
   const hasInstagramSelected = channels.some(
     (c) => selectedChannelIds.includes(c.id) && c.platform === "instagram"
   );
+  const isOver50Mb = Boolean(videoFile && videoFile.size > 50 * 1024 * 1024);
   const showIgOver50MbWarning = Boolean(
-    isScheduled &&
-      hasInstagramSelected &&
-      videoFile &&
-      videoFile.size > 50 * 1024 * 1024 &&
-      !verifiedHostedUrl
+    hasInstagramSelected && isOver50Mb && !verifiedHostedUrl
   );
 
   return (
@@ -312,14 +309,34 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
                 <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
                 <div className="space-y-1">
                   <p className="font-semibold text-amber-950">
-                    Instagram Scheduled Upload &gt; 50 MB Warning
+                    {isScheduled
+                      ? "Instagram Scheduled Upload > 50 MB Warning"
+                      : "Instagram > 50 MB Direct Stream Warning"}
                   </p>
                   <p className="leading-snug">
-                    <span className="font-mono font-medium">{videoFile.name}</span> ({formattedFileSize}) exceeds Supabase Free&apos;s 50 MB storage cap. Upload and verify a{" "}
-                    <strong>Hosted Video URL</strong> (Google Drive / Dropbox / CDN) before confirming, or{" "}
-                    <strong>{videoFile.name}</strong> will NOT be scheduled on Instagram.
+                    {isScheduled ? (
+                      <>
+                        <span className="font-mono font-medium">{videoFile.name}</span> ({formattedFileSize}) exceeds Supabase Free&apos;s 50 MB storage cap. Close this dialog and verify a{" "}
+                        <strong>Hosted Video URL</strong> (Google Drive / Dropbox / CDN) under Step 1, or{" "}
+                        <strong>{videoFile.name}</strong> will NOT be scheduled on Instagram.
+                      </>
+                    ) : (
+                      <>
+                        <span className="font-mono font-medium">{videoFile.name}</span> ({formattedFileSize}) exceeds 50 MB — direct browser upload to Instagram often fails or times out on large files. Adding a{" "}
+                        <strong>Hosted Video URL</strong> under Step 1 lets Instagram fetch it reliably without streaming from your browser.
+                      </>
+                    )}
                   </p>
                 </div>
+              </div>
+            )}
+
+            {hasInstagramSelected && verifiedHostedUrl && (
+              <div className="p-3 rounded-[6px] bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
+                <Check className="w-4 h-4 shrink-0 text-emerald-600" />
+                <span>
+                  Instagram will use your verified <strong>Hosted Video URL</strong> instead of {isScheduled ? "Supabase Storage" : "browser rupload"}.
+                </span>
               </div>
             )}
           </div>

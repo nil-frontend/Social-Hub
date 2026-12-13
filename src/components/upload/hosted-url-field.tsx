@@ -18,6 +18,7 @@ interface HostedUrlFieldProps {
   onVerifiedUrlChange: (url: string | undefined) => void;
   fileName?: string;
   fileSizeBytes?: number;
+  isScheduled?: boolean;
   compact?: boolean;
 }
 
@@ -26,6 +27,7 @@ export const HostedUrlField: React.FC<HostedUrlFieldProps> = ({
   onVerifiedUrlChange,
   fileName,
   fileSizeBytes,
+  isScheduled = true,
   compact = false,
 }) => {
   const [inputUrl, setInputUrl] = useState(verifiedUrl || "");
@@ -109,7 +111,7 @@ export const HostedUrlField: React.FC<HostedUrlFieldProps> = ({
         <div className="flex items-center gap-1.5 min-w-0">
           <Link2 className="w-3.5 h-3.5 text-[#111827] shrink-0" />
           <span className="text-[12px] font-semibold text-[#111827]">
-            Hosted Video URL (Instagram &gt;50 MB bypass)
+            Hosted Video URL (Instagram {fileSizeBytes && fileSizeBytes > 50 * 1024 * 1024 ? ">50 MB" : "Reels"})
           </span>
           {sizeMb && !verifiedUrl && (
             <span className="text-[11px] font-mono text-amber-800 tabular-nums">
@@ -130,7 +132,15 @@ export const HostedUrlField: React.FC<HostedUrlFieldProps> = ({
 
       {!verifiedUrl && fileName && (
         <p className="text-[11.5px] text-amber-900 leading-snug">
-          <strong className="font-semibold">{fileName}</strong> exceeds Supabase Free&apos;s 50 MB storage cap. Paste & verify a public Google Drive, Dropbox, or CDN MP4 URL — otherwise this video will not be scheduled on Instagram.
+          {isScheduled ? (
+            <>
+              <strong className="font-semibold">{fileName}</strong> exceeds Supabase Free&apos;s 50 MB storage cap. Paste &amp; verify a public Google Drive, Dropbox, or CDN MP4 URL — otherwise this video will not be scheduled on Instagram.
+            </>
+          ) : (
+            <>
+              <strong className="font-semibold">{fileName}</strong> exceeds 50 MB — direct browser streaming to Instagram frequently fails or times out on large files. Paste &amp; verify a public Google Drive, Dropbox, or CDN MP4 URL so Meta fetches the Reel reliably.
+            </>
+          )}
         </p>
       )}
 
@@ -179,7 +189,9 @@ export const HostedUrlField: React.FC<HostedUrlFieldProps> = ({
             {verifiedInfo?.sizeBytes
               ? ` • ${(verifiedInfo.sizeBytes / (1024 * 1024)).toFixed(1)} MB`
               : ""}
-            {" — skips Supabase Storage."}
+            {isScheduled
+              ? " — skips Supabase Storage."
+              : " — ready for direct Instagram Reels fetch."}
           </span>
         </div>
       )}

@@ -414,6 +414,7 @@ export async function dispatchMultiChannelUpload(
             title: metadata.title,
             description: igPayload.caption,
             tags: metadata.tags || [],
+            hostedVideoUrl: metadata.hostedVideoUrl || null,
           },
           taskId,
           onProgress: (percent, speed) => {

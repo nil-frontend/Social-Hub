@@ -79,18 +79,19 @@ flowchart TD
     B --> C{"Select Target Channels\n& Metadata / AI Assist"}
     C -->|"Click Generate with AI"| D["generateVideoMetadataAction()\nBYOK Gemini Key or ENV Fallback"]
     D --> C
-    C --> E{"Immediate or Schedule?"}
-    E -->|"Immediate"| F["DistributeConfirmModal -> dispatchMultiChannelUpload()"]
-    E -->|"Scheduled"| G{"Instagram selected\n& file > 50 MB?"}
-    G -->|"Yes, no Hosted URL"| H["Warning in DistributeConfirmModal:\nProvide Hosted URL or skip IG"]
-    G -->|"Yes + Hosted URL provided"| I["POST /api/storage/validate-url\n(DNS-pinned HTTPS probe)"]
-    G -->|"<= 50 MB"| J["Signed Upload -> Supabase Storage\n(scheduled-videos)"]
-    I --> F
+    C --> E{"Instagram selected\n& file > 50 MB?"}
+    E -->|"Yes, Hosted URL verified"| I["POST /api/storage/validate-url\n(DNS-pinned HTTPS probe)"]
+    E -->|"Yes, no Hosted URL"| H["Warning in DistributeConfirmModal:\nRecommended (Immediate) / Required (Scheduled)"]
+    E -->|"No (<= 50 MB)"| M{"Immediate or Schedule?"}
+    I --> F["DistributeConfirmModal -> dispatchMultiChannelUpload()"]
+    H --> F
+    M -->|"Immediate"| F
+    M -->|"Scheduled"| J["Signed Upload -> Supabase Storage\n(scheduled-videos)"]
     J --> F
 
     F --> YT["YouTube: Direct Browser Resumable PUT\n+ Optional <= 2MB Thumbnail & Playlist Add"]
     F --> FB["Facebook: 4MB Chunks -> Transfer Proxy\n(native publish or 10m-30d schedule)"]
-    F --> IG_NOW["Instagram Immediate: Container -> rupload\n-> Poll FINISHED -> media_publish"]
+    F --> IG_NOW["Instagram Immediate: Container (video_url or rupload)\n-> Poll FINISHED -> media_publish"]
     F --> IG_SCH["Instagram Scheduled: POST /api/meta/instagram/schedule\nstatus='scheduled'"]
 ```
 

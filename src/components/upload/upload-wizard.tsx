@@ -29,7 +29,7 @@ import {
 } from "@/lib/youtube/dispatcher";
 import { validatePreflightSync, type SocialPlatform } from "@/lib/validation/video-preflight";
 import type { SocialAccount, VideoDraft } from "@/types/database";
-import { Tv, Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, AlertTriangle, Share2, Instagram, Sparkles, Wand2, Loader2 } from "lucide-react";
+import { Tv, Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, AlertTriangle, Share2, Instagram, Sparkles, Wand2, Loader2, Link2 } from "lucide-react";
 
 interface UploadWizardProps {
   channels: SocialAccount[];
@@ -89,6 +89,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
   const [isScheduled, setIsScheduled] = useState(false);
   const [scheduledDateTime, setScheduledDateTime] = useState("");
   const [hostedVideoUrl, setHostedVideoUrl] = useState<string | undefined>(undefined);
+  const [showOptionalHostedUrl, setShowOptionalHostedUrl] = useState(false);
   const [youtubePlaylistByChannel, setYoutubePlaylistByChannel] = useState<Record<string, string>>({});
 
   const [draftNotice, setDraftNotice] = useState<string | null>(null);
@@ -116,6 +117,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
     setVideoMetadata(null);
     setThumbnailFile(null);
     setHostedVideoUrl(undefined);
+    setShowOptionalHostedUrl(false);
 
     setDraftNotice(
       draft.original_filename
@@ -173,6 +175,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
     setVideoFile(file);
     setVideoMetadata(meta);
     setHostedVideoUrl(undefined);
+    setShowOptionalHostedUrl(false);
     if (!title) {
       const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
       setTitle(cleanName.charAt(0).toUpperCase() + cleanName.slice(1));
@@ -183,6 +186,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
     setVideoFile(null);
     setVideoMetadata(null);
     setHostedVideoUrl(undefined);
+    setShowOptionalHostedUrl(false);
   };
 
   const handleSaveDraft = () => {
@@ -460,6 +464,52 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
               onFileRemove={handleVideoRemove}
               disabled={isDispatching}
             />
+
+            {selectedPlatforms.includes("instagram") && videoFile && (
+              <div id="single-hosted-url-section" className="pt-1">
+                {videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES ||
+                hostedVideoUrl ||
+                showOptionalHostedUrl ? (
+                  <div className="space-y-1.5">
+                    <HostedUrlField
+                      key={`${videoFile.name}-${videoFile.size}`}
+                      verifiedUrl={hostedVideoUrl}
+                      onVerifiedUrlChange={setHostedVideoUrl}
+                      fileName={
+                        videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES
+                          ? videoFile.name
+                          : undefined
+                      }
+                      fileSizeBytes={
+                        videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES
+                          ? videoFile.size
+                          : undefined
+                      }
+                      isScheduled={isScheduled}
+                    />
+                    {videoFile.size <= SUPABASE_FREE_FILE_LIMIT_BYTES && !hostedVideoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setShowOptionalHostedUrl(false)}
+                        className="text-[11px] text-neutral-500 hover:text-neutral-800 underline cursor-pointer"
+                      >
+                        Hide optional Hosted Video URL
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={isDispatching}
+                    onClick={() => setShowOptionalHostedUrl(true)}
+                    className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-600 hover:text-neutral-900 underline underline-offset-2 disabled:opacity-50 cursor-pointer"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    <span>Optional: Use a Hosted Video URL for Instagram Reels</span>
+                  </button>
+                )}
+              </div>
+            )}
           </section>
 
           {/* Step 2: Thumbnail Picker */}
@@ -693,12 +743,33 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
                   selectedPlatforms.includes("instagram") &&
                   videoFile &&
                   videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES && (
-                    <HostedUrlField
-                      verifiedUrl={hostedVideoUrl}
-                      onVerifiedUrlChange={setHostedVideoUrl}
-                      fileName={videoFile.name}
-                      fileSizeBytes={videoFile.size}
-                    />
+                    <div
+                      className={`p-3 rounded-[6px] border text-xs flex flex-wrap items-center justify-between gap-2 ${
+                        hostedVideoUrl
+                          ? "bg-emerald-50/70 border-emerald-200 text-emerald-900"
+                          : "bg-amber-50/70 border-amber-200 text-amber-900"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Link2 className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {hostedVideoUrl
+                            ? "Verified Hosted Video URL attached in Step 1 for >50 MB Instagram scheduling."
+                            : "This video exceeds 50 MB. Verify a Hosted Video URL in Step 1 above to schedule on Instagram."}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          document
+                            .getElementById("single-hosted-url-section")
+                            ?.scrollIntoView({ behavior: "smooth", block: "center" });
+                        }}
+                        className="text-[11.5px] font-semibold underline cursor-pointer shrink-0"
+                      >
+                        {hostedVideoUrl ? "Edit URL ↑" : "Add Hosted URL ↑"}
+                      </button>
+                    </div>
                   )}
               </div>
             </AppleCard>
@@ -942,6 +1013,20 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
                   {isScheduled ? "Scheduled Release" : "Instant Upload"}
                 </span>
               </div>
+              {selectedPlatforms.includes("instagram") &&
+                videoFile &&
+                videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES && (
+                  <div className="flex justify-between items-center">
+                    <span>Instagram (&gt;50 MB):</span>
+                    <span
+                      className={`font-semibold ${
+                        hostedVideoUrl ? "text-emerald-700" : "text-amber-700"
+                      }`}
+                    >
+                      {hostedVideoUrl ? "Hosted URL Ready" : "Hosted URL Recommended"}
+                    </span>
+                  </div>
+                )}
             </div>
 
             {preflight && preflight.errors.length > 0 && (

@@ -75,6 +75,7 @@ export const instagramInitiateSchema = z.object({
   socialAccountId: uuidSchema,
   caption: z.string().max(2200).optional().default(""),
   scheduledPublishAt: z.string().datetime({ offset: true }).nullable().optional().default(null),
+  hostedVideoUrl: z.string().url("Valid hostedVideoUrl is required.").nullable().optional().default(null),
 });
 
 const metaContainerIdSchema = z

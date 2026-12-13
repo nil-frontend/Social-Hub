@@ -20,7 +20,8 @@
   - **Instagram:** Combines title + body + up to 15 formatted hashtags inside Instagram's `2,200`-character caption limit.
 - **Custom Thumbnail Picker:** Supports image upload (`<= 2 MB`, JPG/PNG/WebP) applied via YouTube `thumbnails.set` API immediately after resumable completion.
 - **Schedule Bounds (`schedule-bounds.ts`):** Dynamically sets HTML `datetime-local` `min` (`+11 min` when Facebook is selected, `+5 min` otherwise) and `max` (`+30 days - 5 min` when Facebook is selected).
-- **Hosted Video URL (> 50 MB Instagram Fallback):**
+- **Hosted Video URL (> 50 MB Instagram Bypass — Immediate & Scheduled):**
+  - Renders `<HostedUrlField>` directly under **Step 1 (Video File)** whenever Instagram is selected and a `> 50 MB` file is chosen (or optionally via toggle for smaller clips), supporting both **Immediate** Reel publishing (`POST /api/meta/instagram/upload/initiate` via Meta `video_url` without browser `rupload` XHR limits) and **Scheduled** drops (`> 50 MB` Supabase Storage cap bypass).
   - Normalizes Google Drive share URLs (`/file/d/<id>/view` or `?id=<id>`) into `drive.usercontent.google.com/download?id=...&export=download&confirm=t` and Dropbox URLs to `?raw=1`.
   - Runs live SSRF-safe Range probe (`POST /api/storage/validate-url`) confirming public streamability, non-HTML `video/*` or binary octet-stream `Content-Type`, and size `<= 1 GB`.
   - Includes `HostedUrlGuideModal` walkthrough and confirmation warning in `DistributeConfirmModal` alerting the creator if a `> 50 MB` video has no hosted URL when Instagram is selected.

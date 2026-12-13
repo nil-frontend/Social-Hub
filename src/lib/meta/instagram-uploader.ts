@@ -5,6 +5,7 @@ export interface InstagramUploadOptions {
     title: string;
     description: string;
     tags: string[];
+    hostedVideoUrl?: string | null;
   };
   taskId?: string;
   onProgress?: (percent: number, speedBytesPerSec: number, statusMessage?: string) => void;
@@ -36,6 +37,7 @@ export async function uploadToInstagramReels(
     body: JSON.stringify({
       socialAccountId,
       caption,
+      hostedVideoUrl: metadata.hostedVideoUrl?.trim() || null,
     }),
   });
 
@@ -44,51 +46,57 @@ export async function uploadToInstagramReels(
     throw new Error(errData.error || `Instagram container creation failed (${initRes.status})`);
   }
 
-  const { containerId, uploadUrl } = await initRes.json();
-  if (!containerId || !uploadUrl) {
+  const { containerId, uploadUrl, mode } = await initRes.json();
+  if (!containerId || (mode !== "hosted_url" && !uploadUrl)) {
     throw new Error("Instagram did not return a valid upload container URI.");
   }
 
-  if (onProgress) {
-    onProgress(10, 0, "Container created. Streaming video bytes...");
+  if (mode === "hosted_url") {
+    if (onProgress) {
+      onProgress(65, 0, "Hosted video submitted. Instagram is fetching video...");
+    }
+  } else {
+    if (onProgress) {
+      onProgress(10, 0, "Container created. Streaming video bytes...");
+    }
+
+    // 2. Stream video bytes to Meta rupload endpoint
+    await new Promise<void>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", uploadUrl);
+      xhr.setRequestHeader("offset", "0");
+      xhr.setRequestHeader("file_size", String(fileSize));
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+
+      let lastTime = Date.now();
+      let lastLoaded = 0;
+
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && onProgress) {
+          const now = Date.now();
+          const timeDelta = (now - lastTime) / 1000;
+          const speed = timeDelta > 0 ? (event.loaded - lastLoaded) / timeDelta : 0;
+          // Map upload progress from 10% to 85%
+          const percent = 10 + Math.round((event.loaded / event.total) * 75);
+          onProgress(percent, speed, "Uploading video stream to Instagram...");
+
+          lastTime = now;
+          lastLoaded = event.loaded;
+        }
+      };
+
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve();
+        } else {
+          reject(new Error(`Instagram byte stream failed with HTTP ${xhr.status}: ${xhr.responseText}`));
+        }
+      };
+
+      xhr.onerror = () => reject(new Error("Network error during Instagram video streaming."));
+      xhr.send(videoFile);
+    });
   }
-
-  // 2. Stream video bytes to Meta rupload endpoint
-  await new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", uploadUrl);
-    xhr.setRequestHeader("offset", "0");
-    xhr.setRequestHeader("file_size", String(fileSize));
-    xhr.setRequestHeader("Content-Type", "application/octet-stream");
-
-    let lastTime = Date.now();
-    let lastLoaded = 0;
-
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && onProgress) {
-        const now = Date.now();
-        const timeDelta = (now - lastTime) / 1000;
-        const speed = timeDelta > 0 ? (event.loaded - lastLoaded) / timeDelta : 0;
-        // Map upload progress from 10% to 85%
-        const percent = 10 + Math.round((event.loaded / event.total) * 75);
-        onProgress(percent, speed, "Uploading video stream to Instagram...");
-
-        lastTime = now;
-        lastLoaded = event.loaded;
-      }
-    };
-
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve();
-      } else {
-        reject(new Error(`Instagram byte stream failed with HTTP ${xhr.status}: ${xhr.responseText}`));
-      }
-    };
-
-    xhr.onerror = () => reject(new Error("Network error during Instagram video streaming."));
-    xhr.send(videoFile);
-  });
 
   if (onProgress) {
     onProgress(88, 0, "Instagram processing video container...");
@@ -97,7 +105,7 @@ export async function uploadToInstagramReels(
   // 3. Poll container readiness until FINISHED
   let isReady = false;
   let attempts = 0;
-  const maxAttempts = 30; // 30 * 3s = 90 seconds max wait
+  const maxAttempts = mode === "hosted_url" || fileSize > 50 * 1024 * 1024 ? 60 : 35; // Up to 180s for large/hosted Reels
 
   while (!isReady && attempts < maxAttempts) {
     await new Promise((r) => setTimeout(r, 3000));
