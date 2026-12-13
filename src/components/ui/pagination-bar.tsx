@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 interface PaginationBarProps {
@@ -9,8 +10,11 @@ interface PaginationBarProps {
   pageSize: number;
   totalCount: number;
   onPageChange?: (nextPage: number) => void;
+  onPageSizeChange?: (nextPageSize: number) => void;
   getPageHref?: (targetPage: number) => string;
   basePath?: string;
+  defaultPageSize?: number;
+  pageSizeOptions?: number[];
   itemLabel?: string;
   className?: string;
 }
@@ -39,15 +43,34 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
   pageSize,
   totalCount,
   onPageChange,
+  onPageSizeChange,
   getPageHref,
   basePath,
+  defaultPageSize = 20,
+  pageSizeOptions,
   itemLabel = "items",
   className = "",
 }) => {
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
-  if (totalCount === 0 || totalPages <= 1) {
+  const router = useRouter();
+  if (totalCount === 0) {
     return null;
   }
+
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const rawOptions =
+    pageSizeOptions && pageSizeOptions.length > 0 ? pageSizeOptions : [10, 20, 50, 100];
+  const normalizedOptions = Array.from(new Set([...rawOptions, pageSize])).sort(
+    (a, b) => a - b
+  );
+
+  const buildBaseHref = (targetPage: number, targetPageSize: number): string => {
+    if (!basePath) return "";
+    const params = new URLSearchParams();
+    if (targetPage > 1) params.set("page", String(targetPage));
+    if (targetPageSize !== defaultPageSize) params.set("pageSize", String(targetPageSize));
+    const qs = params.toString();
+    return qs ? `${basePath}?${qs}` : basePath;
+  };
 
   const safePage = Math.min(Math.max(1, page), totalPages);
   const startIdx = (safePage - 1) * pageSize + 1;
@@ -72,9 +95,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
     const href = getPageHref
       ? getPageHref(targetPage)
       : basePath
-      ? targetPage <= 1
-        ? basePath
-        : `${basePath}?page=${targetPage}`
+      ? buildBaseHref(targetPage, pageSize)
       : null;
 
     if (href && !disabled && !isActive) {
@@ -110,7 +131,34 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
         <strong className="text-neutral-900">{totalCount}</strong> {itemLabel}
       </p>
 
-      <div className="flex flex-wrap items-center justify-center gap-1">
+      <div className="flex flex-wrap items-center justify-center sm:justify-end gap-3">
+        {(onPageSizeChange || basePath) && (
+          <label className="inline-flex items-center gap-1.5 text-xs text-neutral-500">
+            <span>Rows:</span>
+            <select
+              aria-label={`Rows per page for ${itemLabel}`}
+              value={pageSize}
+              onChange={(e) => {
+                const nextSize = Number(e.target.value);
+                if (!Number.isFinite(nextSize) || nextSize <= 0) return;
+                if (onPageSizeChange) {
+                  onPageSizeChange(nextSize);
+                } else if (basePath) {
+                  router.push(buildBaseHref(1, nextSize));
+                }
+              }}
+              className="h-8 px-2 rounded-[4px] border border-neutral-200 bg-white text-xs font-medium text-neutral-800 hover:border-neutral-300 focus:outline-none focus:ring-2 focus:ring-neutral-900/10 cursor-pointer tabular-nums"
+            >
+              {normalizedOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+
+        <div className="flex flex-wrap items-center justify-center gap-1">
         {renderControl(
           safePage - 1,
           safePage <= 1,
@@ -148,6 +196,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
           false,
           "Next page"
         )}
+        </div>
       </div>
     </nav>
   );

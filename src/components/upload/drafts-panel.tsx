@@ -31,8 +31,6 @@ interface DraftsPanelProps {
   onStartNewUpload: () => void;
 }
 
-const DRAFTS_PAGE_SIZE = 12;
-
 export const DraftsPanel: React.FC<DraftsPanelProps> = ({
   drafts,
   onLoadDraft,
@@ -42,11 +40,12 @@ export const DraftsPanel: React.FC<DraftsPanelProps> = ({
 }) => {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
 
-  const totalPages = Math.max(1, Math.ceil(drafts.length / DRAFTS_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(drafts.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const startIdx = (safePage - 1) * DRAFTS_PAGE_SIZE;
-  const visibleDrafts = drafts.slice(startIdx, startIdx + DRAFTS_PAGE_SIZE);
+  const startIdx = (safePage - 1) * pageSize;
+  const visibleDrafts = drafts.slice(startIdx, startIdx + pageSize);
 
   const handleDelete = async (draft: VideoDraft) => {
     if (deletingId) return;
@@ -274,9 +273,14 @@ export const DraftsPanel: React.FC<DraftsPanelProps> = ({
 
       <PaginationBar
         page={safePage}
-        pageSize={DRAFTS_PAGE_SIZE}
+        pageSize={pageSize}
         totalCount={drafts.length}
         onPageChange={setPage}
+        onPageSizeChange={(nextSize) => {
+          setPageSize(nextSize);
+          setPage(1);
+        }}
+        pageSizeOptions={[12, 24, 48]}
         itemLabel="drafts"
       />
     </div>

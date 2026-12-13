@@ -98,10 +98,17 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
   const [igFilter, setIgFilter] = useState<IgFilter>("pending_admin");
   const [search, setSearch] = useState("");
 
-  const ADMIN_PAGE_SIZE = 20;
+  const [adminPageSize, setAdminPageSize] = useState(20);
   const [userPage, setUserPage] = useState(1);
   const [igPage, setIgPage] = useState(1);
   const [auditPage, setAuditPage] = useState(1);
+
+  const handleAdminPageSizeChange = (nextSize: number) => {
+    setAdminPageSize(nextSize);
+    setUserPage(1);
+    setIgPage(1);
+    setAuditPage(1);
+  };
 
   // Access Window Modal State
   const [windowModalUser, setWindowModalUser] = useState<AdminUserRow | null>(null);
@@ -196,29 +203,29 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
 
   const safeUserPage = Math.min(
     userPage,
-    Math.max(1, Math.ceil(filteredUsers.length / ADMIN_PAGE_SIZE))
+    Math.max(1, Math.ceil(filteredUsers.length / adminPageSize))
   );
   const paginatedUsers = filteredUsers.slice(
-    (safeUserPage - 1) * ADMIN_PAGE_SIZE,
-    safeUserPage * ADMIN_PAGE_SIZE
+    (safeUserPage - 1) * adminPageSize,
+    safeUserPage * adminPageSize
   );
 
   const safeIgPage = Math.min(
     igPage,
-    Math.max(1, Math.ceil(filteredIgRequests.length / ADMIN_PAGE_SIZE))
+    Math.max(1, Math.ceil(filteredIgRequests.length / adminPageSize))
   );
   const paginatedIgRequests = filteredIgRequests.slice(
-    (safeIgPage - 1) * ADMIN_PAGE_SIZE,
-    safeIgPage * ADMIN_PAGE_SIZE
+    (safeIgPage - 1) * adminPageSize,
+    safeIgPage * adminPageSize
   );
 
   const safeAuditPage = Math.min(
     auditPage,
-    Math.max(1, Math.ceil(auditLogs.length / ADMIN_PAGE_SIZE))
+    Math.max(1, Math.ceil(auditLogs.length / adminPageSize))
   );
   const paginatedAuditLogs = auditLogs.slice(
-    (safeAuditPage - 1) * ADMIN_PAGE_SIZE,
-    safeAuditPage * ADMIN_PAGE_SIZE
+    (safeAuditPage - 1) * adminPageSize,
+    safeAuditPage * adminPageSize
   );
 
   const refreshData = () => {
@@ -682,9 +689,11 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
               </div>
               <PaginationBar
                 page={safeUserPage}
-                pageSize={ADMIN_PAGE_SIZE}
+                pageSize={adminPageSize}
                 totalCount={filteredUsers.length}
                 onPageChange={setUserPage}
+                onPageSizeChange={handleAdminPageSizeChange}
+                pageSizeOptions={[10, 20, 50, 100]}
                 itemLabel="users"
               />
             </>
@@ -850,9 +859,11 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
               </div>
               <PaginationBar
                 page={safeIgPage}
-                pageSize={ADMIN_PAGE_SIZE}
+                pageSize={adminPageSize}
                 totalCount={filteredIgRequests.length}
                 onPageChange={setIgPage}
+                onPageSizeChange={handleAdminPageSizeChange}
+                pageSizeOptions={[10, 20, 50, 100]}
                 itemLabel="requests"
               />
             </>
@@ -903,9 +914,11 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
               </div>
               <PaginationBar
                 page={safeAuditPage}
-                pageSize={ADMIN_PAGE_SIZE}
+                pageSize={adminPageSize}
                 totalCount={auditLogs.length}
                 onPageChange={setAuditPage}
+                onPageSizeChange={handleAdminPageSizeChange}
+                pageSizeOptions={[10, 20, 50, 100]}
                 itemLabel="audit events"
               />
             </>

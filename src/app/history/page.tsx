@@ -24,18 +24,26 @@ import {
 
 export const dynamic = "force-dynamic";
 
+const ALLOWED_HISTORY_PAGE_SIZES = [10, 20, 50, 100] as const;
+
 export default async function HistoryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ page?: string }>;
+  searchParams: Promise<{ page?: string; pageSize?: string }>;
 }) {
   const resolvedParams = await searchParams;
   const parsedPage = Number.parseInt(resolvedParams?.page || "1", 10);
   const currentPage = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+  const parsedSize = Number.parseInt(resolvedParams?.pageSize || "20", 10);
+  const currentPageSize = ALLOWED_HISTORY_PAGE_SIZES.includes(
+    parsedSize as (typeof ALLOWED_HISTORY_PAGE_SIZES)[number]
+  )
+    ? parsedSize
+    : 20;
 
   const { tasks, totalCount, page, pageSize } = await getPublishHistoryPage({
     page: currentPage,
-    pageSize: 20,
+    pageSize: currentPageSize,
   });
 
   return (
@@ -255,6 +263,8 @@ export default async function HistoryPage({
               totalCount={totalCount}
               itemLabel="tasks"
               basePath="/history"
+              defaultPageSize={20}
+              pageSizeOptions={[10, 20, 50, 100]}
               className="rounded-[6px] border border-neutral-200 bg-white mt-3"
             />
           </div>

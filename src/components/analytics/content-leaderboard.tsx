@@ -50,11 +50,10 @@ function VideoThumb({
   );
 }
 
-const LEADERBOARD_PAGE_SIZE = 15;
-
 export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }) => {
   const [sortBy, setSortBy] = useState<"views" | "likes" | "comments">("views");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(15);
 
   useEffect(() => {
     setPage(1);
@@ -71,10 +70,10 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
     return b.views - a.views;
   });
 
-  const totalPages = Math.max(1, Math.ceil(sortedVideos.length / LEADERBOARD_PAGE_SIZE));
+  const totalPages = Math.max(1, Math.ceil(sortedVideos.length / pageSize));
   const safePage = Math.min(page, totalPages);
-  const startIdx = (safePage - 1) * LEADERBOARD_PAGE_SIZE;
-  const visibleVideos = sortedVideos.slice(startIdx, startIdx + LEADERBOARD_PAGE_SIZE);
+  const startIdx = (safePage - 1) * pageSize;
+  const visibleVideos = sortedVideos.slice(startIdx, startIdx + pageSize);
 
   const platformBadge = (p: string) => {
     if (p === "youtube") return <Tv className="w-3.5 h-3.5 text-red-600" />;
@@ -231,9 +230,14 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
 
           <PaginationBar
             page={safePage}
-            pageSize={LEADERBOARD_PAGE_SIZE}
+            pageSize={pageSize}
             totalCount={sortedVideos.length}
             onPageChange={setPage}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPage(1);
+            }}
+            pageSizeOptions={[10, 15, 30, 50, 100]}
             itemLabel="videos"
           />
         </>
