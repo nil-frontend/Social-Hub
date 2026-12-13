@@ -30,6 +30,15 @@ sequenceDiagram
         User->>SupaAuth: exchangeCodeForSession()
         SupaAuth->>Trigger: Upsert public.profiles + sync email_confirmed_at
         SupaAuth-->>User: Gate via evaluateProfileAccess() -> /dashboard or /account-status
+    else Forgot Password & Recovery
+        User->>Login: Click "Forgot password?" -> enter email
+        Login->>AuthAct: requestPasswordReset() (IP + Email rate checks)
+        AuthAct->>SupaAuth: resetPasswordForEmail(redirectTo=/auth/callback?next=/reset-password)
+        AuthAct-->>User: Neutral non-enumerating confirmation message
+        User->>SupaAuth: Click email link -> /auth/callback (PKCE code or token_hash recovery)
+        SupaAuth-->>User: Verify recovery session + set 10m HMAC sh_pw_recovery cookie -> /reset-password
+        User->>AuthAct: completePasswordReset() (updatePasswordSchema + verify proof cookie)
+        AuthAct-->>User: Update password, consume cookie -> /dashboard or /account-status
     end
 ```
 
@@ -140,7 +149,7 @@ sequenceDiagram
   - **Facebook:** Enforces 10m–30d window and updates `scheduled_publish_time` on Graph API.
   - **Instagram:** Updates `scheduled_publish_at` on `publish_tasks` cleanly while in `scheduled`/`failed`.
 - **Cancel Drop:** Deletes unreleased future external YouTube/Facebook videos via API (refuses deleting already-live videos), sets task `status = 'cancelled'` (including active `'processing'` tasks), and runs `cleanupStorageIfUnused()`.
-- **Settings (`/settings`):** Email users verify `currentPassword` to change passwords or send a password reset link; all users can test & save an encrypted Gemini API key (`saveAndVerifyGeminiKeyAction`), install the PWA (`InstallAppButton`), or permanently erase their account and scheduled storage media via **Danger Zone → Delete Account** (`deleteOwnAccountAction`, confirmed by typing exact account email).
+- **Settings (`/settings`):** Email users verify `currentPassword` to change passwords or trigger `sendPasswordResetEmailAction` (which routes through `/auth/callback?next=/reset-password`); all users can test & save an encrypted Gemini API key (`saveAndVerifyGeminiKeyAction`), install the PWA (`InstallAppButton`), or permanently erase their account and scheduled storage media via **Danger Zone → Delete Account** (`deleteOwnAccountAction`, confirmed by typing exact account email).
 
 ---
 

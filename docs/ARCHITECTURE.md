@@ -100,18 +100,19 @@ Located in [gemini-client.ts](../src/lib/ai/gemini-client.ts) and [user-api-key.
 | Route | Auth | Purpose |
 | :--- | :--- | :--- |
 | `/` | Public | Product landing page ([page.tsx](../src/app/page.tsx)) + OG/Twitter link preview cards |
-| `/login` | Public (approved users redirect to `/dashboard`) | Email/password & Google Sign-In / Sign-Up + DPDP consent checkbox ([login/page.tsx](../src/app/login/page.tsx)) |
-| `/auth/callback` | Public OAuth Exchange | Supabase session code exchange, verified-email check + safe internal redirect |
+| `/login` | Public (approved users redirect to `/dashboard`) | Email/password Sign-In, Sign-Up (DPDP consent), **Forgot Password** email request (`?mode=forgot`), and Google OAuth ([login/page.tsx](../src/app/login/page.tsx)) |
+| `/auth/callback` | Public Auth / OAuth Exchange | Supabase PKCE `code` & OTP `token_hash` verification, verified-email check, recovery proof cookie minting & safe redirect |
+| `/reset-password` | Authenticated (Recovery Proof) | Password reset completion form guarded by one-time `sh_pw_recovery` HMAC proof cookie ([reset-password/page.tsx](../src/app/reset-password/page.tsx)) |
 | `/account-status` | Authenticated (Pending/Restricted) | Shows verification/approval/window restriction state & Sign Out |
 | `/privacy`, `/terms`, `/grievance`, `/data-deletion`, `/cookies` | Public | Indian DPDP Act 2023, IT Rules 2021, Meta/Google API & storage compliance pages |
 | `/dashboard` | Protected (Approved) | Workspace metrics, IG tester notice, connected channel summary & recent tasks |
-| `/upload` | Protected (Approved) | Single Studio, 15-video Batch Queue, Saved Drafts (`single` & `batch`), YouTube playlists |
+| `/upload` | Protected (Approved) | Single Studio, 15-video Batch Queue, paginated Saved Drafts (`12/page`), YouTube playlists with tab-switch error retry |
 | `/calendar` | Protected (Approved) | Monthly schedule grid with live reschedule/cancel sync |
-| `/channels` | Protected (Approved) | Connect/pause/disconnect channels, self-healing avatars & IG tester queue |
-| `/analytics` | Protected (Approved) | Cross-platform engagement KPIs, timelines & content leaderboard |
-| `/history` | Protected (Approved) | Task log (`published`, `scheduled`, `processing`, `failed`, `cancelled`) + retry |
-| `/settings` | Protected (Approved) | Display name, password reset, BYOK Gemini key, Danger Zone account delete & PWA card |
-| `/admin` | Protected (Super Admin) | User approval/date-window console, IG tester queue & audit logs |
+| `/channels` | Protected (Approved) | Connect/pause/disconnect (`ConfirmModal`) channels, self-healing avatars & IG tester queue |
+| `/analytics` | Protected (Approved) | Cross-platform engagement KPIs, timelines & paginated Content Leaderboard (`15/page`) |
+| `/history` | Protected (Approved) | Server-paginated task log (`20/page`, `?page=`) with status badges & scheduled IG retry |
+| `/settings` | Protected (Approved) | Display name, password change/reset email, BYOK Gemini key, Danger Zone account delete & PWA card |
+| `/admin` | Protected (Super Admin) | Paginated (`20/page`) user approval/date-window console, IG tester queue & audit logs |
 
 ### API Routes (`src/app/api/**/route.ts`)
 | Route | Method | Auth / Rate Limit | Purpose |
@@ -140,13 +141,13 @@ Located in [gemini-client.ts](../src/lib/ai/gemini-client.ts) and [user-api-key.
 | `/api/workers/storage/cleanup` | `POST` | Timing-safe `CRON_SECRET` | Fail-closed purge of expired task files & >2h orphaned objects |
 
 ### Server Actions (`src/app/actions/*.ts`)
-- [auth.ts](../src/app/actions/auth.ts): `getCurrentUser` (`React.cache`), `getCurrentUserAccessState`, `signIn`, `signUp`, `signInWithGoogle`, `signOut`.
+- [auth.ts](../src/app/actions/auth.ts): `getCurrentUser` (`React.cache`), `signIn`, `signUp`, `requestPasswordReset`, `completePasswordReset`, `signInWithGoogle`, `signOut`.
 - [admin.ts](../src/app/actions/admin.ts): `getAdminDashboardDataAction`, `updateUserApprovalAction`, `updateUserAccessWindowAction`, `updateInstagramTesterRequestAction`.
 - [instagram-requests.ts](../src/app/actions/instagram-requests.ts): `getMyInstagramTesterRequestsAction`, `submitInstagramTesterRequestAction`, `cancelInstagramTesterRequestAction`.
 - [channels.ts](../src/app/actions/channels.ts): `getConnectedChannels`, `disconnectChannel`, `toggleChannelActive`.
 - [drafts.ts](../src/app/actions/drafts.ts): `saveVideoDraft`, `saveBatchDraft`, `getVideoDrafts` (filters out already-dispatched rows), `deleteVideoDraft`.
 - [batch.ts](../src/app/actions/batch.ts): `saveBatchVideoDrafts`, `cancelBatchDraftsAction` (max 15 items/request).
-- [tasks.ts](../src/app/actions/tasks.ts): `createPublishTasks`, `updatePublishTask`, `getPublishHistory` (with stale task cleanup), `getPublishStats` (effective published/scheduled parity), `retryScheduledTaskAction`.
+- [tasks.ts](../src/app/actions/tasks.ts): `createPublishTasks`, `updatePublishTask`, `getPublishHistory` (limit default `50`), `getPublishHistoryPage` (server-side `.range()` + exact count), `getPublishStats`, `retryScheduledTaskAction`.
 - [calendar.ts](../src/app/actions/calendar.ts): `getScheduledDrops`, `rescheduleDropAction`, `cancelScheduledDropAction`, `clearUnqueuedTargetDraftsAction`.
 - [analytics.ts](../src/app/actions/analytics.ts): `getCrossPlatformAnalyticsAction` (resolves immediate + past-due native YouTube/Facebook schedules via `resolveEffectiveTaskStatus`, up to 100 recent live tasks with batched platform stats & real Insights lookup).
 - [ai.ts](../src/app/actions/ai.ts): `generateVideoMetadataAction`, `regenerateTitlesAction`, `regenerateTagsAction`, `generateBatchMetadataAction`.

@@ -1,11 +1,14 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { Clock, ShieldAlert, CalendarClock, MailCheck, LogOut, Ban } from "lucide-react";
-import { signOut } from "@/app/actions/auth";
+import { Clock, ShieldAlert, CalendarClock, MailCheck, LogOut, Ban, ShieldCheck } from "lucide-react";
+import { confirmDpdpConsentAction, signOut } from "@/app/actions/auth";
 import { getUserAccessState } from "@/lib/security/access-control";
+import { createClient } from "@/lib/supabase/server";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { LocalTime } from "@/components/ui/local-time";
+import { DangerZoneCard } from "@/components/settings/danger-zone-card";
 
 export const dynamic = "force-dynamic";
 
@@ -85,9 +88,23 @@ export default async function AccountStatusPage() {
     ];
   const Icon = meta.icon;
 
+  // Check whether DPDP 18+ consent needs explicit capture (e.g., direct OAuth signup)
+  let needsDpdpConsent = false;
+  try {
+    const supabase = await createClient();
+    const { data: consentRow } = await supabase
+      .from("profiles")
+      .select("dpdp_consent_at")
+      .eq("id", user.id)
+      .single();
+    needsDpdpConsent = Boolean(consentRow && !consentRow.dpdp_consent_at);
+  } catch {
+    needsDpdpConsent = false;
+  }
+
   return (
     <main className="min-h-[calc(100vh-48px)] bg-[#fafafa] flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-lg">
+      <div className="w-full max-w-lg space-y-4">
         <AppleCard variant="canvas" className="p-6 sm:p-8 space-y-6">
           <div className="flex items-start justify-between gap-4 border-b border-neutral-200 pb-5">
             <div className="flex items-start gap-3">
@@ -155,6 +172,37 @@ export default async function AccountStatusPage() {
             </form>
           </div>
         </AppleCard>
+
+        {needsDpdpConsent && (
+          <AppleCard variant="canvas" className="p-4 sm:p-5 space-y-3 border-amber-200 bg-amber-50/40">
+            <div className="flex items-start gap-2.5">
+              <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+              <div className="space-y-1 text-[12px] text-neutral-700 leading-relaxed">
+                <p className="font-semibold text-neutral-900">
+                  DPDP Act 2023 Consent Required (18+)
+                </p>
+                <p>
+                  Confirm that you are 18+ and consent to Social-Hub processing your account and connected channel tokens under the{" "}
+                  <Link href="/privacy" className="text-apple-blue underline">
+                    Privacy Notice
+                  </Link>{" "}
+                  and{" "}
+                  <Link href="/terms" className="text-apple-blue underline">
+                    Terms of Service
+                  </Link>
+                  .
+                </p>
+              </div>
+            </div>
+            <form action={confirmDpdpConsentAction} className="flex justify-end">
+              <AppleButton type="submit" size="sm">
+                Confirm 18+ &amp; DPDP Consent
+              </AppleButton>
+            </form>
+          </AppleCard>
+        )}
+
+        <DangerZoneCard email={user.email || ""} compact />
       </div>
     </main>
   );

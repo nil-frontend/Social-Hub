@@ -236,7 +236,12 @@ export async function dispatchMultiChannelUpload(
         }
 
         const isScheduled = Boolean(metadata.scheduledPublishAt);
-        const targetStatus = isScheduled ? "scheduled" : "published";
+        const scheduledMs = metadata.scheduledPublishAt
+          ? new Date(metadata.scheduledPublishAt).getTime()
+          : NaN;
+        const isStillFutureSchedule =
+          isScheduled && Number.isFinite(scheduledMs) && scheduledMs > Date.now();
+        const targetStatus = isStillFutureSchedule ? "scheduled" : "published";
 
         progressMap[channel.id].status = targetStatus;
         progressMap[channel.id].percentage = 100;
@@ -250,7 +255,7 @@ export async function dispatchMultiChannelUpload(
             progress_percent: 100,
             platform_video_id: videoId,
             platform_video_url: videoUrl,
-            ...(isScheduled && metadata.scheduledPublishAt
+            ...(isStillFutureSchedule && metadata.scheduledPublishAt
               ? { scheduled_publish_at: new Date(metadata.scheduledPublishAt).toISOString() }
               : { completed_at: new Date().toISOString() }),
           });
@@ -300,7 +305,12 @@ export async function dispatchMultiChannelUpload(
         });
 
         const isScheduled = Boolean(metadata.scheduledPublishAt);
-        const targetStatus = isScheduled ? "scheduled" : "published";
+        const scheduledMs = metadata.scheduledPublishAt
+          ? new Date(metadata.scheduledPublishAt).getTime()
+          : NaN;
+        const isStillFutureSchedule =
+          isScheduled && Number.isFinite(scheduledMs) && scheduledMs > Date.now();
+        const targetStatus = isStillFutureSchedule ? "scheduled" : "published";
 
         progressMap[channel.id].status = targetStatus;
         progressMap[channel.id].percentage = 100;
@@ -308,7 +318,7 @@ export async function dispatchMultiChannelUpload(
         progressMap[channel.id].videoUrl = fbResult.videoUrl;
         onProgress({ ...progressMap });
 
-        if (taskId && isScheduled && metadata.scheduledPublishAt) {
+        if (taskId && isStillFutureSchedule && metadata.scheduledPublishAt) {
           await updatePublishTask(taskId, {
             status: "scheduled",
             progress_percent: 100,
@@ -341,7 +351,7 @@ export async function dispatchMultiChannelUpload(
           });
 
           let storagePath: string | null = null;
-          let hostedVideoUrl: string | null = metadata.hostedVideoUrl?.trim() || null;
+          const hostedVideoUrl: string | null = metadata.hostedVideoUrl?.trim() || null;
 
           if (!hostedVideoUrl) {
             if (videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES) {

@@ -24,11 +24,13 @@ import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { AppleInput } from "@/components/ui/apple/input";
 import { LocalTime } from "@/components/ui/local-time";
+import { PaginationBar } from "@/components/ui/pagination-bar";
 import { buildSafeInstagramProfileUrl } from "@/lib/meta/instagram-handle";
 import {
   updateUserApprovalAction,
   updateUserAccessWindowAction,
   updateInstagramTesterRequestAction,
+  updateUserRoleAction,
   type AdminDashboardData,
   type AdminUserRow,
   type AdminIgRequestRow,
@@ -95,6 +97,11 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
   const [userFilter, setUserFilter] = useState<UserFilter>("pending_verified");
   const [igFilter, setIgFilter] = useState<IgFilter>("pending_admin");
   const [search, setSearch] = useState("");
+
+  const ADMIN_PAGE_SIZE = 20;
+  const [userPage, setUserPage] = useState(1);
+  const [igPage, setIgPage] = useState(1);
+  const [auditPage, setAuditPage] = useState(1);
 
   // Access Window Modal State
   const [windowModalUser, setWindowModalUser] = useState<AdminUserRow | null>(null);
@@ -187,6 +194,33 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
     });
   }, [igRequests, igFilter, search]);
 
+  const safeUserPage = Math.min(
+    userPage,
+    Math.max(1, Math.ceil(filteredUsers.length / ADMIN_PAGE_SIZE))
+  );
+  const paginatedUsers = filteredUsers.slice(
+    (safeUserPage - 1) * ADMIN_PAGE_SIZE,
+    safeUserPage * ADMIN_PAGE_SIZE
+  );
+
+  const safeIgPage = Math.min(
+    igPage,
+    Math.max(1, Math.ceil(filteredIgRequests.length / ADMIN_PAGE_SIZE))
+  );
+  const paginatedIgRequests = filteredIgRequests.slice(
+    (safeIgPage - 1) * ADMIN_PAGE_SIZE,
+    safeIgPage * ADMIN_PAGE_SIZE
+  );
+
+  const safeAuditPage = Math.min(
+    auditPage,
+    Math.max(1, Math.ceil(auditLogs.length / ADMIN_PAGE_SIZE))
+  );
+  const paginatedAuditLogs = auditLogs.slice(
+    (safeAuditPage - 1) * ADMIN_PAGE_SIZE,
+    safeAuditPage * ADMIN_PAGE_SIZE
+  );
+
   const refreshData = () => {
     router.refresh();
   };
@@ -202,6 +236,25 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
         return;
       }
       toast.success(`Approved ${user.email}`);
+      refreshData();
+    });
+  };
+
+  const handleToggleAdminRole = (user: AdminUserRow, nextRole: "admin" | "user") => {
+    startTransition(async () => {
+      const res = await updateUserRoleAction({
+        targetUserId: user.id,
+        role: nextRole,
+      });
+      if (!res.success) {
+        toast.error(res.error || "Could not update user role.");
+        return;
+      }
+      toast.success(
+        nextRole === "admin"
+          ? `Promoted ${user.email} to Admin`
+          : `Demoted ${user.email} to Standard User`
+      );
       refreshData();
     });
   };
@@ -424,7 +477,11 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setUserPage(1);
+                setIgPage(1);
+              }}
               placeholder={
                 mainTab === "users"
                   ? "Search user email or name..."
@@ -452,7 +509,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
               <button
                 key={f.id}
                 type="button"
-                onClick={() => setUserFilter(f.id)}
+                onClick={() => {
+                  setUserFilter(f.id);
+                  setUserPage(1);
+                }}
                 className={`px-2.5 py-1 rounded-[4px] text-[11.5px] font-medium transition-colors cursor-pointer ${
                   userFilter === f.id
                     ? "bg-neutral-900 text-white"
@@ -469,8 +529,9 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
               No user accounts match this filter.
             </div>
           ) : (
-            <div className="divide-y divide-neutral-200">
-              {filteredUsers.map((u) => {
+            <>
+              <div className="divide-y divide-neutral-200">
+                {paginatedUsers.map((u) => {
                 const cat = getEffectiveUserCategory(u);
                 const isSelf = u.id === currentAdminId;
                 const isProtectedSuperAdmin = isSelf || u.isAllowlistedAdmin;
@@ -568,6 +629,29 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
                       )}
 
                       {!isProtectedSuperAdmin &&
+                        u.id !== currentAdminId &&
+                        u.email_confirmed_at &&
+                        u.approval_status === "approved" && (
+                          <AppleButton
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={isPending}
+                            onClick={() =>
+                              handleToggleAdminRole(
+                                u,
+                                u.role === "admin" ? "user" : "admin"
+                              )
+                            }
+                          >
+                            <ShieldAlert className="w-3.5 h-3.5 text-neutral-700" />
+                            <span>
+                              {u.role === "admin" ? "Demote Admin" : "Make Admin"}
+                            </span>
+                          </AppleButton>
+                        )}
+
+                      {!isProtectedSuperAdmin &&
                         u.approval_status !== "suspended" && (
                           <AppleButton
                             type="button"
@@ -595,7 +679,15 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
                   </div>
                 );
               })}
-            </div>
+              </div>
+              <PaginationBar
+                page={safeUserPage}
+                pageSize={ADMIN_PAGE_SIZE}
+                totalCount={filteredUsers.length}
+                onPageChange={setUserPage}
+                itemLabel="users"
+              />
+            </>
           )}
         </AppleCard>
       )}
@@ -617,7 +709,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
                 <button
                   key={f.id}
                   type="button"
-                  onClick={() => setIgFilter(f.id)}
+                  onClick={() => {
+                    setIgFilter(f.id);
+                    setIgPage(1);
+                  }}
                   className={`px-2.5 py-1 rounded-[4px] text-[11.5px] font-medium transition-colors cursor-pointer ${
                     igFilter === f.id
                       ? "bg-neutral-900 text-white"
@@ -647,8 +742,9 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
               No Instagram tester requests match this filter.
             </div>
           ) : (
-            <div className="divide-y divide-neutral-200">
-              {filteredIgRequests.map((req) => (
+            <>
+              <div className="divide-y divide-neutral-200">
+                {paginatedIgRequests.map((req) => (
                 <div
                   key={req.id}
                   className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
@@ -751,7 +847,15 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
                   </div>
                 </div>
               ))}
-            </div>
+              </div>
+              <PaginationBar
+                page={safeIgPage}
+                pageSize={ADMIN_PAGE_SIZE}
+                totalCount={filteredIgRequests.length}
+                onPageChange={setIgPage}
+                itemLabel="requests"
+              />
+            </>
           )}
         </AppleCard>
       )}
@@ -764,8 +868,9 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
               No administrative actions recorded yet.
             </div>
           ) : (
-            <div className="divide-y divide-neutral-200">
-              {auditLogs.map((log) => (
+            <>
+              <div className="divide-y divide-neutral-200">
+                {paginatedAuditLogs.map((log) => (
                 <div
                   key={log.id}
                   className="px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
@@ -795,7 +900,15 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
                   </span>
                 </div>
               ))}
-            </div>
+              </div>
+              <PaginationBar
+                page={safeAuditPage}
+                pageSize={ADMIN_PAGE_SIZE}
+                totalCount={auditLogs.length}
+                onPageChange={setAuditPage}
+                itemLabel="audit events"
+              />
+            </>
           )}
         </AppleCard>
       )}

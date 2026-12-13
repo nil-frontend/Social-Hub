@@ -1,6 +1,7 @@
-const CACHE_NAME = "social-hub-shell-v2";
+const CACHE_NAME = "social-hub-shell-v3";
 const PRECACHE_URLS = [
   "/offline.html",
+  "/offline.js",
   "/icons/icon-192x192.png",
   "/icons/icon-512x512.png",
   "/logo.svg",
@@ -58,6 +59,7 @@ self.addEventListener("fetch", (event) => {
   const isImmutableAsset =
     (!isLocalHost && url.pathname.startsWith("/_next/static/")) ||
     url.pathname.startsWith("/icons/") ||
+    url.pathname === "/offline.js" ||
     url.pathname === "/logo.svg";
 
   if (isImmutableAsset) {

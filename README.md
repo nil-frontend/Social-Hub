@@ -26,8 +26,8 @@ Managing multiple channels across YouTube, Facebook Pages, and Instagram means u
 - **Single Studio + 15-Video Batch Queue & Unified Drafts:** Drop up to 15 clips at once, preview queued clips in an interactive video player modal, auto-clean filenames, copy comma-separated tags in one click, paste YouTube tag lists, default privacy to **Public (on release)**, reorder via drag-and-drop with instant staggered interval recalculation (`4h`, `8h`, `12h`, `24h`, `48h`, `weekly`), paste titles in bulk, save/restore unified **Batch Drafts** (`draft_type='batch'`, auto-matching re-attached files), and dispatch non-blocking background uploads with **Undo**.
 - **Automated Instagram Scheduling (>50 MB Supported) & Self-Healing Channels:** Queues `<= 50 MB` clips in private Supabase Storage or validates `> 50 MB` Google Drive / Dropbox / direct HTTPS MP4 URLs (SSRF & DNS-pinned probe) and publishes automatically via `pg_cron` → `pg_net` → Next.js cron workers. Channels automatically self-heal expiring avatar URLs via `/api/channels/[channelId]/refresh-avatar` and guide Meta testers cleanly through the Instagram onboarding queue.
 - **Gemini AI Metadata Engine (BYOK + 40*/50* Guidance):** Generates multi-tone titles (`viral`, `educational`, `storytelling`), hooks, timestamps, YouTube-compliant tags (`< 480` chars), and platform hashtags using each user's AES-256-GCM encrypted Gemini API key (configured & live-verified in **Settings**) or an optional server fallback, with actionable Settings key guidance on upstream `40*`/`50*` errors.
-- **Calendar, Analytics, History & PWA Offline Support:** Monthly calendar with live YouTube/Facebook reschedule & cancellation sync, unified live-vs-scheduled task resolution (`resolveEffectiveTaskStatus`), cross-platform analytics leaderboard, one-click retry for failed scheduled Instagram drops, and an installable **PWA** (`manifest.ts`, `public/sw.js`, `offline.html`) with live offline status banners.
-- **Admin Governance, Danger Zone & Indian Compliance:** Verified email + Admin Approval & Date-Window gating (`/admin`, `/account-status`, `ADMIN_EMAILS`, `admin_audit_logs`), fail-closed **Danger Zone** self-serve account & media erasure (`/settings`), full **OpenGraph / Twitter / WhatsApp / Telegram** social link previews, and Indian legal compliance pages (`/privacy`, `/terms`, `/grievance`, `/data-deletion`, `/cookies`) covering **DPDP Act, 2023** & **IT Rules, 2021**.
+- **Calendar, Analytics, History & PWA Offline Support:** Monthly calendar with live YouTube/Facebook reschedule & cancellation sync, unified live-vs-scheduled task resolution (`resolveEffectiveTaskStatus`), cross-platform analytics leaderboard (paginated), server-paginated Publish History (`/history`, `20/page`) & Saved Drafts (`12/page`), one-click retry for failed scheduled Instagram drops, and an installable **PWA** (`manifest.ts`, `public/sw.js`, `offline.html`) with live offline status banners.
+- **Auth Recovery, Admin Governance, Danger Zone & Indian Compliance:** Email + Google Sign-In, **Forgot Password** email recovery flow (`/login?mode=forgot` → `/auth/callback` → `/reset-password` guarded by a single-use HMAC recovery cookie), verified email + Admin Approval & Date-Window gating (paginated `/admin`, `/account-status`, `ADMIN_EMAILS`, `admin_audit_logs`), fail-closed **Danger Zone** self-serve account & media erasure (`/settings`), full **OpenGraph / Twitter / WhatsApp / Telegram** social link previews, and Indian legal compliance pages (`/privacy`, `/terms`, `/grievance`, `/data-deletion`, `/cookies`) covering **DPDP Act, 2023** & **IT Rules, 2021**.
 - **Defense-in-Depth Security:** Strict Postgres RLS + column-level privilege revocation on encrypted tokens, AES-256-GCM encryption with key rotation support, HMAC user-bound OAuth CSRF state, DNS-pinned SSRF protection, CSP/security headers, and distributed Postgres rate limiting.
 
 ---
@@ -88,13 +88,14 @@ Then add the two required **Supabase Vault** secrets (so `pg_cron` workers can a
 SELECT vault.create_secret('<YOUR_CRON_SECRET>', 'cron_secret');
 SELECT vault.create_secret('https://your-production-domain.com', 'app_base_url');
 ```
-*(Recommended)* Enable **Leaked Password Protection** in **Supabase Dashboard → Authentication → Settings**.
+*(Recommended)* Enable **Leaked Password Protection** in **Supabase Dashboard → Authentication → Settings**, and add `https://<your-production-domain>/auth/callback` + `http://localhost:3000/auth/callback` under **Authentication → URL Configuration → Redirect URLs** (required for Google OAuth and Forgot Password email links).
 
 ### 4. Run Locally & Verify
 ```powershell
 npm run dev
 # Verification:
 npx tsc --noEmit
+npm run lint
 npm run build
 ```
 
@@ -121,11 +122,11 @@ Social-Hub/
 │       ├── INSTAGRAM_SETUP_GUIDE.md       # Instagram Professional setup
 │       ├── META_GRAPH_API_SETUP_GUIDE.md  # Unified Meta API setup
 │       └── GEMINI_API_SETUP_GUIDE.md      # Gemini AI key setup
-├── public/                                # PWA Service Worker (sw.js), offline.html, icons & logo
-├── supabase/migrations/                   # Incremental versioned SQL migrations (through 20261209000000)
+├── public/                                # PWA Service Worker (sw.js), offline.html, offline.js, icons & logo
+├── supabase/migrations/                   # Incremental versioned SQL migrations (through 20261213010000)
 ├── src/
 │   ├── middleware.ts                      # Fail-closed Edge session, approval-window & admin guard
-│   ├── app/                               # Pages (/upload, /admin, /settings, OG/Twitter images, legal), Actions & APIs
+│   ├── app/                               # Pages (/login, /reset-password, /upload, /admin, /settings, OG/Twitter images, legal), Actions & APIs
 │   ├── components/                        # UI primitives, Admin, Channels, Upload/Batch/Drafts, Calendar, Analytics, Settings, PWA
 │   ├── lib/                               # Crypto, Rate Limit, Security, OAuth, Uploaders, Playlist Cache, AI, Legal, Utils
 │   └── types/                             # TypeScript DB, Calendar & Analytics contracts

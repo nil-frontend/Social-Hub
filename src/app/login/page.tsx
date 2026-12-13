@@ -6,11 +6,10 @@ import { useSearchParams } from "next/navigation";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleInput } from "@/components/ui/apple/input";
-import { signIn, signUp } from "@/app/actions/auth";
-import { createClient } from "@/lib/supabase/client";
+import { signIn, signUp, signInWithGoogle, requestPasswordReset } from "@/app/actions/auth";
 import { BrandIcon } from "@/components/ui/brand-logo";
 import { safeDecodeURIComponent } from "@/lib/storage/hosted-url";
-import { Lock, Mail, User, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
+import { Lock, Mail, User, CheckCircle2, AlertCircle, Loader2, ArrowLeft } from "lucide-react";
 
 function GoogleIcon(props: React.SVGProps<SVGSVGElement>) {
   return (
@@ -39,44 +38,63 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const redirectTo = searchParams.get("redirectTo") || "/dashboard";
   const urlError = searchParams.get("error");
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const modeParam = searchParams.get("mode");
+  const [mode, setMode] = useState<"signin" | "signup" | "forgot">(
+    modeParam === "forgot" ? "forgot" : modeParam === "signup" ? "signup" : "signin"
+  );
+  const [email, setEmail] = useState("");
+  const [dpdpConsent, setDpdpConsent] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
 
   const [state, formAction, isPending] = useActionState(
-    mode === "signin" ? signIn : signUp,
+    mode === "signup" ? signUp : signIn,
+    { error: null, success: null }
+  );
+  const [forgotState, forgotAction, isForgotPending] = useActionState(
+    requestPasswordReset,
     { error: null, success: null }
   );
 
   const handleGoogleSignIn = async () => {
+    if (mode === "signup" && !dpdpConsent) {
+      setGoogleError(
+        "Please confirm you are 18+ and consent to the DPDP Privacy Notice & Terms below before signing up with Google."
+      );
+      return;
+    }
+
     try {
       setGoogleLoading(true);
       setGoogleError(null);
-      const supabase = createClient();
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`,
-        },
+      const res = await signInWithGoogle(redirectTo, {
+        dpdpConsent: mode === "signup" ? dpdpConsent : false,
+        mode: mode === "signup" ? "signup" : "signin",
       });
-      if (error) {
-        setGoogleError(error.message);
+      if (res?.error) {
+        setGoogleError(res.error);
         setGoogleLoading(false);
       }
     } catch (err: any) {
+      // Next.js redirect() throws a special NEXT_REDIRECT digest
+      if (typeof err?.digest === "string" && err.digest.startsWith("NEXT_REDIRECT")) {
+        throw err;
+      }
       setGoogleError(err?.message || "Failed to initiate Google sign in.");
       setGoogleLoading(false);
     }
   };
 
+  const decodedUrlError = urlError
+    ? urlError === "auth_code_exchange_failed"
+      ? "Authentication session exchange failed. Please try again."
+      : safeDecodeURIComponent(urlError)
+    : null;
+
   const displayError =
-    state?.error ||
-    googleError ||
-    (urlError
-      ? urlError === "auth_code_exchange_failed"
-        ? "Authentication session exchange failed. Please try again."
-        : safeDecodeURIComponent(urlError)
-      : null);
+    mode === "forgot"
+      ? forgotState?.error || (forgotState?.success ? null : decodedUrlError)
+      : state?.error || googleError || decodedUrlError;
 
   return (
     <div className="w-full max-w-md">
@@ -84,49 +102,113 @@ function LoginForm() {
       <div className="text-center mb-8 flex flex-col items-center">
         <BrandIcon size={56} className="mb-4 shadow-sm" />
         <h1 className="text-3xl font-semibold tracking-tight text-apple-ink">
-          {mode === "signin" ? "Sign in to Social-Hub" : "Create your Account"}
+          {mode === "signin"
+            ? "Sign in to Social-Hub"
+            : mode === "signup"
+              ? "Create your Account"
+              : "Reset your Password"}
         </h1>
         <p className="mt-2 text-[15px] text-apple-ink-muted">
           {mode === "signin"
             ? "Manage and distribute videos to all your channels"
-            : "Get started with multi-channel publishing in seconds"}
+            : mode === "signup"
+              ? "Get started with multi-channel publishing in seconds"
+              : "Enter your account email and we will send a reset link"}
         </p>
       </div>
 
-      {/* Minimalist Segmented Tab Toggle */}
-      <div className="flex bg-neutral-100 p-1 rounded-[6px] border border-neutral-200 mb-5">
-        <button
-          type="button"
-          onClick={() => {
-            setMode("signin");
-            setGoogleError(null);
-          }}
-          className={`flex-1 py-1.5 text-[13px] font-medium rounded-[4px] transition-colors cursor-pointer ${
-            mode === "signin"
-              ? "bg-white text-neutral-900 shadow-apple-soft"
-              : "text-neutral-500 hover:text-neutral-900"
-          }`}
-        >
-          Sign In
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            setMode("signup");
-            setGoogleError(null);
-          }}
-          className={`flex-1 py-1.5 text-[13px] font-medium rounded-[4px] transition-colors cursor-pointer ${
-            mode === "signup"
-              ? "bg-white text-neutral-900 shadow-apple-soft"
-              : "text-neutral-500 hover:text-neutral-900"
-          }`}
-        >
-          Create Account
-        </button>
-      </div>
+      {/* Minimalist Segmented Tab Toggle (Sign In / Create Account) */}
+      {mode !== "forgot" && (
+        <div className="flex bg-neutral-100 p-1 rounded-[6px] border border-neutral-200 mb-5">
+          <button
+            type="button"
+            onClick={() => {
+              setMode("signin");
+              setGoogleError(null);
+            }}
+            className={`flex-1 py-1.5 text-[13px] font-medium rounded-[4px] transition-colors cursor-pointer ${
+              mode === "signin"
+                ? "bg-white text-neutral-900 shadow-apple-soft"
+                : "text-neutral-500 hover:text-neutral-900"
+            }`}
+          >
+            Sign In
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setMode("signup");
+              setGoogleError(null);
+            }}
+            className={`flex-1 py-1.5 text-[13px] font-medium rounded-[4px] transition-colors cursor-pointer ${
+              mode === "signup"
+                ? "bg-white text-neutral-900 shadow-apple-soft"
+                : "text-neutral-500 hover:text-neutral-900"
+            }`}
+          >
+            Create Account
+          </button>
+        </div>
+      )}
 
       {/* Auth Form Card */}
       <AppleCard variant="canvas" className="p-6 shadow-apple-soft">
+        {mode === "forgot" ? (
+          <form action={forgotAction} className="space-y-4">
+            {displayError && (
+              <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200/60 text-xs text-rose-700 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" />
+                <p>{displayError}</p>
+              </div>
+            )}
+
+            {forgotState?.success && (
+              <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200/60 text-xs text-emerald-700 flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600" />
+                <p className="leading-relaxed">{forgotState.success}</p>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-medium text-apple-ink-muted flex items-center gap-1.5">
+                <Mail className="w-3.5 h-3.5" />
+                <span>Account email</span>
+              </label>
+              <AppleInput
+                type="email"
+                name="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="creator@example.com"
+                autoComplete="email"
+              />
+            </div>
+
+            <div className="pt-1 space-y-2.5">
+              <AppleButton
+                type="submit"
+                className="w-full"
+                size="lg"
+                isLoading={isForgotPending}
+              >
+                Send Reset Link
+              </AppleButton>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("signin");
+                  setGoogleError(null);
+                }}
+                className="w-full py-2 text-xs font-medium text-apple-ink-muted hover:text-apple-ink inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Sign In</span>
+              </button>
+            </div>
+          </form>
+        ) : (
         <div className="space-y-4">
           {/* Google Sign In Button */}
           <button
@@ -204,6 +286,8 @@ function LoginForm() {
                 type="email"
                 name="email"
                 required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
                 placeholder="creator@example.com"
                 autoComplete="email"
               />
@@ -211,10 +295,24 @@ function LoginForm() {
 
             {/* Password Field */}
             <div className="space-y-1.5">
-              <label className="text-xs font-medium text-apple-ink-muted flex items-center gap-1.5">
-                <Lock className="w-3.5 h-3.5" />
-                <span>Password</span>
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs font-medium text-apple-ink-muted flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Password</span>
+                </label>
+                {mode === "signin" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode("forgot");
+                      setGoogleError(null);
+                    }}
+                    className="text-[11.5px] font-medium text-apple-blue hover:underline cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
               <AppleInput
                 type="password"
                 name="password"
@@ -231,6 +329,11 @@ function LoginForm() {
                   <input
                     type="checkbox"
                     name="dpdpConsent"
+                    checked={dpdpConsent}
+                    onChange={(e) => {
+                      setDpdpConsent(e.target.checked);
+                      if (googleError) setGoogleError(null);
+                    }}
                     required
                     className="mt-0.5 w-4 h-4 rounded border-neutral-300 text-neutral-900 focus:ring-neutral-900 shrink-0 cursor-pointer"
                   />
@@ -243,7 +346,7 @@ function LoginForm() {
                     <Link href="/terms" className="text-apple-blue underline font-medium">
                       Terms of Service
                     </Link>
-                    . I can withdraw consent anytime via Settings &rarr; Delete Account.
+                    . I can withdraw consent anytime via Settings or Account Status &rarr; Delete Account.
                   </span>
                 </label>
               </div>
@@ -261,6 +364,7 @@ function LoginForm() {
             </div>
           </form>
         </div>
+        )}
       </AppleCard>
 
       {/* Legal Footer Links */}

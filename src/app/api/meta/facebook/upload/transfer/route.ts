@@ -6,6 +6,7 @@ import {
   deactivateMetaAccountIfRevoked,
 } from "@/lib/meta/token-manager";
 import { uuidSchema } from "@/lib/validation/schemas";
+import { readBoundedFormData } from "@/lib/security/multipart";
 import {
   checkRateLimit,
   RATE_LIMITS,
@@ -14,6 +15,7 @@ import {
 
 const META_GRAPH_VERSION = "v21.0";
 const MAX_CHUNK_BYTES = 10 * 1024 * 1024; // 10 MB per proxy chunk
+const MAX_MULTIPART_BODY_BYTES = MAX_CHUNK_BYTES + 256 * 1024;
 
 export async function POST(request: NextRequest) {
   try {
@@ -26,10 +28,11 @@ export async function POST(request: NextRequest) {
       return rateLimitExceededResponse(rl);
     }
 
-    const formData = await request.formData().catch(() => null);
-    if (!formData) {
-      return NextResponse.json({ error: "Invalid multipart form upload." }, { status: 400 });
+    const bounded = await readBoundedFormData(request, MAX_MULTIPART_BODY_BYTES);
+    if (!bounded.ok) {
+      return bounded.response;
     }
+    const formData = bounded.formData;
     const rawAccountId = ((formData.get("socialAccountId") as string) || "").trim();
     const uploadSessionId = ((formData.get("uploadSessionId") as string) || "").trim();
     const startOffset = ((formData.get("startOffset") as string) || "0").trim();

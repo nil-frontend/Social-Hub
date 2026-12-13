@@ -18,7 +18,11 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = async ({
 }) => {
   const { user, accessState } = await getUserAccessState();
 
-  if (user && accessState && !accessState.allowed) {
+  if (!user || !accessState) {
+    redirect("/login");
+  }
+
+  if (!accessState.allowed) {
     redirect("/account-status");
   }
 

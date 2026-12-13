@@ -103,9 +103,9 @@ export async function GET(request: NextRequest) {
 
     const successUrl = new URL("/channels?success=channel_connected", origin);
     return redirectWithClear(successUrl);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Error completing YouTube OAuth connection:", err);
-    channelsUrl.searchParams.set("error", err?.message || "channel_connect_failed");
+    channelsUrl.searchParams.set("error", "channel_connect_failed");
     return redirectWithClear(channelsUrl);
   }
 }

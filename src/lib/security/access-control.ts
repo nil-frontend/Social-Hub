@@ -51,7 +51,10 @@ async function syncAllowlistedAdminProfile(
     profile &&
     profile.role === "admin" &&
     profile.approval_status === "approved" &&
-    profile.email_confirmed_at
+    profile.email_confirmed_at &&
+    !profile.access_starts_at &&
+    !profile.access_expires_at &&
+    !profile.restriction_reason
   ) {
     return profile;
   }
@@ -71,6 +74,9 @@ async function syncAllowlistedAdminProfile(
           role: "admin",
           approval_status: "approved",
           email_confirmed_at: confirmedAt,
+          access_starts_at: null,
+          access_expires_at: null,
+          restriction_reason: null,
           approved_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         },

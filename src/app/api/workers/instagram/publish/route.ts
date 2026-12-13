@@ -188,8 +188,8 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ processed: tasks.length, results });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[Worker IG Publish] Fatal error:", err);
-    return NextResponse.json({ error: err?.message || "Worker publish failed" }, { status: 500 });
+    return NextResponse.json({ error: "Worker publish failed" }, { status: 500 });
   }
 }

@@ -1,13 +1,30 @@
 "use client";
 
-import React, { useTransition } from "react";
+import React, { useState, useTransition } from "react";
 import toast from "react-hot-toast";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { ChannelAvatar } from "@/components/ui/channel-avatar";
+import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { disconnectChannel, toggleChannelActive } from "@/app/actions/channels";
 import type { SocialAccount } from "@/types/database";
 import { Users, Trash2, Power, ExternalLink } from "lucide-react";
+import { parseInstagramHandleInput } from "@/lib/meta/instagram-handle";
+
+function buildSafeYouTubeChannelUrl(rawCustomUrl?: string): string | null {
+  if (!rawCustomUrl) return null;
+  const trimmed = rawCustomUrl.trim().replace(/^\/+/, "");
+  if (!trimmed || !/^[@a-zA-Z0-9._-]+(?:\/[a-zA-Z0-9._-]+)?$/.test(trimmed)) {
+    return null;
+  }
+  try {
+    const url = new URL(`https://www.youtube.com/${trimmed}`);
+    if (url.origin !== "https://www.youtube.com") return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
 
 interface ChannelCardProps {
   channel: SocialAccount;
@@ -15,6 +32,7 @@ interface ChannelCardProps {
 
 export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
   const [isPending, startTransition] = useTransition();
+  const [isDisconnectOpen, setIsDisconnectOpen] = useState(false);
 
   const isYouTube = channel.platform === "youtube";
   const isFacebook = channel.platform === "facebook";
@@ -27,18 +45,22 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
   const category = channel.platform_metadata?.category as string | undefined;
   const customUrl = channel.platform_metadata?.custom_url as string | undefined;
   const username = channel.platform_metadata?.username as string | undefined;
+  const safeYouTubeUrl = isYouTube ? buildSafeYouTubeChannelUrl(customUrl) : null;
+  const parsedIg = isInstagram && username ? parseInstagramHandleInput(username) : null;
+  const safeInstagramUrl = parsedIg?.ok ? parsedIg.profileUrl : null;
+  const safeInstagramHandle = parsedIg?.ok ? parsedIg.username : null;
 
-  const handleDisconnect = () => {
-    if (confirm(`Are you sure you want to disconnect "${channel.account_name}"?`)) {
-      startTransition(async () => {
-        try {
-          await disconnectChannel(channel.id);
-          toast.success(`Disconnected ${channel.account_name}`);
-        } catch (err: any) {
-          toast.error(err?.message || "Failed to disconnect channel");
-        }
-      });
-    }
+  const handleConfirmDisconnect = () => {
+    startTransition(async () => {
+      try {
+        await disconnectChannel(channel.id);
+        toast.success(`Disconnected ${channel.account_name}`);
+      } catch (err: any) {
+        toast.error(err?.message || "Failed to disconnect channel");
+      } finally {
+        setIsDisconnectOpen(false);
+      }
+    });
   };
 
   const handleToggle = () => {
@@ -100,9 +122,9 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
             </div>
 
             {/* Platform Sub-links */}
-            {isYouTube && customUrl && (
+            {safeYouTubeUrl && customUrl && (
               <a
-                href={`https://youtube.com/${customUrl}`}
+                href={safeYouTubeUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-[13px] text-apple-ink-muted hover:text-apple-blue flex items-center gap-1 mt-0.5"
@@ -112,14 +134,14 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
               </a>
             )}
 
-            {isInstagram && username && (
+            {safeInstagramUrl && safeInstagramHandle && (
               <a
-                href={`https://instagram.com/${username}`}
+                href={safeInstagramUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-[13px] text-apple-ink-muted hover:text-apple-blue flex items-center gap-1 mt-0.5"
               >
-                <span>@{username}</span>
+                <span>@{safeInstagramHandle}</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             )}
@@ -170,15 +192,30 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
 
           <button
             type="button"
-            onClick={handleDisconnect}
+            onClick={() => setIsDisconnectOpen(true)}
             disabled={isPending}
-            className="p-2.5 sm:p-2 rounded-[4px] border border-neutral-200 hover:border-rose-200 hover:bg-rose-50 text-neutral-500 hover:text-rose-600 transition-colors cursor-pointer"
+            className="p-2.5 sm:p-2 rounded-[4px] border border-neutral-200 hover:border-rose-200 hover:bg-rose-50 text-neutral-500 hover:text-rose-600 transition-colors cursor-pointer disabled:opacity-50"
             title="Disconnect Channel"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
+
+      <ConfirmModal
+        isOpen={isDisconnectOpen}
+        onClose={() => !isPending && setIsDisconnectOpen(false)}
+        onConfirm={handleConfirmDisconnect}
+        variant="danger"
+        isLoading={isPending}
+        title={`Disconnect ${channel.account_name}?`}
+        description="This removes OAuth access for this channel in Social-Hub. Already-published posts remain live on the platform, and you can reconnect anytime."
+        confirmLabel="Disconnect Channel"
+        details={[
+          { label: "Platform", value: channel.platform.toUpperCase() },
+          { label: "Account", value: channel.account_name },
+        ]}
+      />
     </AppleCard>
   );
 };

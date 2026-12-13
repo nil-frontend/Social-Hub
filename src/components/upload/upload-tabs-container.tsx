@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { UploadWizard } from "@/components/upload/upload-wizard";
 import { BatchUploadWizard } from "@/components/upload/batch-upload-wizard";
 import { DraftsPanel } from "@/components/upload/drafts-panel";
+import { retryErroredChannelPlaylists } from "@/lib/youtube/playlist-cache";
 import type { SocialAccount, VideoDraft } from "@/types/database";
 import { UploadCloud, Layers, Bookmark } from "lucide-react";
 
@@ -28,6 +29,15 @@ export const UploadTabsContainer: React.FC<UploadTabsContainerProps> = ({
     draft: VideoDraft;
     key: number;
   } | null>(null);
+
+  useEffect(() => {
+    if (activeTab === "single" || activeTab === "batch") {
+      const youtubeIds = channels
+        .filter((c) => c.platform === "youtube" && c.is_active)
+        .map((c) => c.id);
+      retryErroredChannelPlaylists(youtubeIds);
+    }
+  }, [activeTab, channels]);
 
   const openBatchTab = () => {
     setHasMountedBatch(true);

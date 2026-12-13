@@ -79,6 +79,77 @@ const regenerateTagsSchema = z.object({
 });
 
 /**
+ * Shared guard for AI Server Actions: authenticates approved user, enforces fail-closed
+ * per-minute AI limits, resolves personal BYOK or shared operator key, and enforces a
+ * daily per-user budget whenever using the shared operator fallback key.
+ */
+async function authorizeAndResolveGeminiKey(): Promise<
+  | { ok: true; apiKey: string; keySource: GeminiKeySource }
+  | { ok: false; response: AIActionResponse<never> }
+> {
+  const auth = await requireApprovedUser();
+  if (!auth.ok) {
+    return {
+      ok: false,
+      response: {
+        success: false,
+        error:
+          auth.status === 401
+            ? "Authentication required. Please sign in to use the AI Content Engine."
+            : auth.error,
+      },
+    };
+  }
+
+  const { user } = auth;
+  const rl = await checkRateLimit(RATE_LIMITS.AI_GENERATE, `user:${user.id}:ai`);
+  if (!rl.allowed) {
+    return {
+      ok: false,
+      response: {
+        success: false,
+        error: `AI rate limit reached. Please wait ${rl.retryAfterSeconds}s and try again.`,
+      },
+    };
+  }
+
+  const resolvedKey = await resolveGeminiApiKeyWithSource(user.id);
+  if (resolvedKey.source === "none" || !resolvedKey.apiKey) {
+    return {
+      ok: false,
+      response: {
+        success: false,
+        error:
+          "No Gemini API key is configured. Add your free Gemini API key in Settings to generate AI metadata.",
+        suggestSettingsKey: true,
+        keySource: "none",
+      },
+    };
+  }
+
+  if (resolvedKey.source === "app_env") {
+    const dailyRl = await checkRateLimit(
+      RATE_LIMITS.AI_SHARED_DAILY,
+      `user:${user.id}:shared_ai_daily`
+    );
+    if (!dailyRl.allowed) {
+      return {
+        ok: false,
+        response: {
+          success: false,
+          error:
+            "Daily free AI workspace allowance reached. Connect your own free Gemini API key in Settings to continue with your personal quota.",
+          suggestSettingsKey: true,
+          keySource: "app_env",
+        },
+      };
+    }
+  }
+
+  return { ok: true, apiKey: resolvedKey.apiKey, keySource: resolvedKey.source };
+}
+
+/**
  * Server action to generate full video metadata suite using Gemini.
  */
 export async function generateVideoMetadataAction(
@@ -86,33 +157,16 @@ export async function generateVideoMetadataAction(
 ): Promise<AIActionResponse<GeneratedMetadataOutput>> {
   let keySource: GeminiKeySource = "none";
   try {
-    const auth = await requireApprovedUser();
-    if (!auth.ok) {
-      return {
-        success: false,
-        error: auth.status === 401
-          ? "Authentication required. Please sign in to use the AI Content Engine."
-          : auth.error,
-      };
-    }
-    const { user } = auth;
-
-    const rl = await checkRateLimit(RATE_LIMITS.AI_GENERATE, `user:${user.id}:ai`);
-    if (!rl.allowed) {
-      return {
-        success: false,
-        error: `AI rate limit reached. Please wait ${rl.retryAfterSeconds}s and try again.`,
-      };
-    }
-
     const parsed = parseBody(generateMetadataSchema, input);
     if (!parsed.success) {
       return { success: false, error: parsed.error };
     }
 
-    const resolvedKey = await resolveGeminiApiKeyWithSource(user.id);
-    keySource = resolvedKey.source;
-    const metadata = await generateVideoMetadata(parsed.data, resolvedKey.apiKey);
+    const keyAuth = await authorizeAndResolveGeminiKey();
+    if (!keyAuth.ok) return keyAuth.response;
+    keySource = keyAuth.keySource;
+
+    const metadata = await generateVideoMetadata(parsed.data, keyAuth.apiKey);
     return {
       success: true,
       data: metadata,
@@ -138,31 +192,20 @@ export async function regenerateTitlesAction(
 ): Promise<AIActionResponse<string[]>> {
   let keySource: GeminiKeySource = "none";
   try {
-    const auth = await requireApprovedUser();
-    if (!auth.ok) {
-      return {
-        success: false,
-        error: auth.status === 401 ? "Authentication required." : auth.error,
-      };
-    }
-    const { user } = auth;
-
-    const rl = await checkRateLimit(RATE_LIMITS.AI_GENERATE, `user:${user.id}:ai`);
-    if (!rl.allowed) {
-      return {
-        success: false,
-        error: `AI rate limit reached. Please wait ${rl.retryAfterSeconds}s and try again.`,
-      };
-    }
-
     const parsed = parseBody(regenerateTitlesSchema, { topicOrSummary, tone });
     if (!parsed.success) {
       return { success: false, error: parsed.error };
     }
 
-    const resolvedKey = await resolveGeminiApiKeyWithSource(user.id);
-    keySource = resolvedKey.source;
-    const titles = await generateTitleVariants(parsed.data.topicOrSummary, parsed.data.tone, resolvedKey.apiKey);
+    const keyAuth = await authorizeAndResolveGeminiKey();
+    if (!keyAuth.ok) return keyAuth.response;
+    keySource = keyAuth.keySource;
+
+    const titles = await generateTitleVariants(
+      parsed.data.topicOrSummary,
+      parsed.data.tone,
+      keyAuth.apiKey
+    );
     return {
       success: true,
       data: titles,
@@ -188,31 +231,20 @@ export async function regenerateTagsAction(
 ): Promise<AIActionResponse<string[]>> {
   let keySource: GeminiKeySource = "none";
   try {
-    const auth = await requireApprovedUser();
-    if (!auth.ok) {
-      return {
-        success: false,
-        error: auth.status === 401 ? "Authentication required." : auth.error,
-      };
-    }
-    const { user } = auth;
-
-    const rl = await checkRateLimit(RATE_LIMITS.AI_GENERATE, `user:${user.id}:ai`);
-    if (!rl.allowed) {
-      return {
-        success: false,
-        error: `AI rate limit reached. Please wait ${rl.retryAfterSeconds}s and try again.`,
-      };
-    }
-
     const parsed = parseBody(regenerateTagsSchema, { title, description });
     if (!parsed.success) {
       return { success: false, error: parsed.error };
     }
 
-    const resolvedKey = await resolveGeminiApiKeyWithSource(user.id);
-    keySource = resolvedKey.source;
-    const tags = await generateTags(parsed.data.title, parsed.data.description, resolvedKey.apiKey);
+    const keyAuth = await authorizeAndResolveGeminiKey();
+    if (!keyAuth.ok) return keyAuth.response;
+    keySource = keyAuth.keySource;
+
+    const tags = await generateTags(
+      parsed.data.title,
+      parsed.data.description,
+      keyAuth.apiKey
+    );
     return {
       success: true,
       data: tags,
@@ -239,33 +271,16 @@ export async function generateBatchMetadataAction(input: {
 }): Promise<AIActionResponse<BatchMetadataOutput>> {
   let keySource: GeminiKeySource = "none";
   try {
-    const auth = await requireApprovedUser();
-    if (!auth.ok) {
-      return {
-        success: false,
-        error: auth.status === 401
-          ? "Authentication required. Please sign in to use the AI Content Engine."
-          : auth.error,
-      };
-    }
-    const { user } = auth;
-
-    const rl = await checkRateLimit(RATE_LIMITS.AI_GENERATE, `user:${user.id}:ai`);
-    if (!rl.allowed) {
-      return {
-        success: false,
-        error: `AI rate limit reached. Please wait ${rl.retryAfterSeconds}s and try again.`,
-      };
-    }
-
     const parsed = parseBody(batchMetadataInputSchema, input);
     if (!parsed.success) {
       return { success: false, error: parsed.error };
     }
 
-    const resolvedKey = await resolveGeminiApiKeyWithSource(user.id);
-    keySource = resolvedKey.source;
-    const result = await generateBatchMetadata(parsed.data, resolvedKey.apiKey);
+    const keyAuth = await authorizeAndResolveGeminiKey();
+    if (!keyAuth.ok) return keyAuth.response;
+    keySource = keyAuth.keySource;
+
+    const result = await generateBatchMetadata(parsed.data, keyAuth.apiKey);
     return {
       success: true,
       data: result,

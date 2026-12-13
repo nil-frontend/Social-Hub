@@ -6,6 +6,7 @@ import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { LocalTime } from "@/components/ui/local-time";
+import { PaginationBar } from "@/components/ui/pagination-bar";
 import { deleteVideoDraft } from "@/app/actions/drafts";
 import { formatBytes } from "@/lib/utils";
 import type { VideoDraft } from "@/types/database";
@@ -30,6 +31,8 @@ interface DraftsPanelProps {
   onStartNewUpload: () => void;
 }
 
+const DRAFTS_PAGE_SIZE = 12;
+
 export const DraftsPanel: React.FC<DraftsPanelProps> = ({
   drafts,
   onLoadDraft,
@@ -38,6 +41,12 @@ export const DraftsPanel: React.FC<DraftsPanelProps> = ({
   onStartNewUpload,
 }) => {
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+
+  const totalPages = Math.max(1, Math.ceil(drafts.length / DRAFTS_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * DRAFTS_PAGE_SIZE;
+  const visibleDrafts = drafts.slice(startIdx, startIdx + DRAFTS_PAGE_SIZE);
 
   const handleDelete = async (draft: VideoDraft) => {
     if (deletingId) return;
@@ -98,7 +107,7 @@ export const DraftsPanel: React.FC<DraftsPanelProps> = ({
       </div>
 
       <div className="space-y-3">
-        {drafts.map((draft) => {
+        {visibleDrafts.map((draft) => {
           const isDeleting = deletingId === draft.id;
           const isBatch =
             draft.draft_type === "batch" &&
@@ -262,6 +271,14 @@ export const DraftsPanel: React.FC<DraftsPanelProps> = ({
           );
         })}
       </div>
+
+      <PaginationBar
+        page={safePage}
+        pageSize={DRAFTS_PAGE_SIZE}
+        totalCount={drafts.length}
+        onPageChange={setPage}
+        itemLabel="drafts"
+      />
     </div>
   );
 };

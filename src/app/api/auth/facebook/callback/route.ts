@@ -120,12 +120,9 @@ export async function GET(request: NextRequest) {
     channelsUrl.searchParams.set("status", "facebook_connected");
     channelsUrl.searchParams.set("connected_pages", String(pages.length));
     return redirectWithClear(channelsUrl);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Error completing Facebook OAuth callback:", err);
-    channelsUrl.searchParams.set(
-      "error",
-      err?.message || "facebook_oauth_callback_failed"
-    );
+    channelsUrl.searchParams.set("error", "facebook_oauth_callback_failed");
     return redirectWithClear(channelsUrl);
   }
 }

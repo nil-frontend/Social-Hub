@@ -160,9 +160,9 @@ export async function GET(request: NextRequest) {
     channelsUrl.searchParams.set("connected_pages", String(pages.length));
     channelsUrl.searchParams.set("connected_instagram", String(instagramAccounts.length));
     return redirectWithClear(channelsUrl);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Meta OAuth callback exception:", err);
-    channelsUrl.searchParams.set("error", err?.message || "meta_callback_failed");
+    channelsUrl.searchParams.set("error", "meta_callback_failed");
     return redirectWithClear(channelsUrl);
   }
 }

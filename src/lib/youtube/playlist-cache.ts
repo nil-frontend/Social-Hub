@@ -139,3 +139,18 @@ export function refreshChannelsPlaylists(channelIds: string[]): void {
     void fetchAndStoreChannelPlaylists(id);
   }
 }
+
+/**
+ * Retries only channels whose cached playlist fetch previously failed,
+ * leaving healthy cached entries and unselected channels untouched.
+ */
+export function retryErroredChannelPlaylists(channelIds: string[]): void {
+  const erroredIds = channelIds.filter((id) => {
+    if (!id || inFlightMap.has(id)) return false;
+    const cached = stateMap.get(id);
+    return Boolean(cached && !cached.loading && cached.error);
+  });
+  if (erroredIds.length > 0) {
+    ensureChannelPlaylistsLoaded(erroredIds);
+  }
+}

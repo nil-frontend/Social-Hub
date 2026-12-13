@@ -3,12 +3,18 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireApprovedUser } from "@/lib/security/access-control";
+import { getCurrentUser } from "@/app/actions/auth";
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { verifyGeminiApiKey } from "@/lib/ai/gemini-client";
 import { encryptGeminiApiKey } from "@/lib/ai/user-api-key";
 import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
+import { deleteUserStorageObjectsStrict } from "@/lib/storage/scheduled-cleanup";
+import {
+  DPDP_CONSENT_COOKIE_NAME,
+  PASSWORD_RECOVERY_COOKIE_NAME,
+} from "@/lib/security/oauth-state";
 import {
   parseBody,
   updateDisplayNameSchema,
@@ -175,6 +181,11 @@ export async function updatePasswordAction(input: {
     return { success: false, error: updateErr.message };
   }
 
+  // Revoke other active sessions/refresh tokens after password update
+  await supabase.auth.signOut({ scope: "others" }).catch((err) => {
+    console.warn("[Settings] Failed revoking sibling sessions on password update:", err);
+  });
+
   return { success: true };
 }
 
@@ -195,7 +206,10 @@ export async function sendPasswordResetEmailAction(): Promise<{
     };
   }
 
-  const rl = await checkRateLimit(RATE_LIMITS.AUTH_RESET_EMAIL, `user:${user.id}`);
+  const rl = await checkRateLimit(
+    RATE_LIMITS.AUTH_RESET_EMAIL,
+    `email:${userEmail.toLowerCase()}`
+  );
   if (!rl.allowed) {
     return {
       success: false,
@@ -208,7 +222,7 @@ export async function sendPasswordResetEmailAction(): Promise<{
 
   const supabase = await createClient();
   const { error } = await supabase.auth.resetPasswordForEmail(userEmail, {
-    redirectTo: `${origin}/auth/callback?next=/settings`,
+    redirectTo: `${origin}/auth/callback?next=/reset-password`,
   });
 
   if (error) {
@@ -328,11 +342,12 @@ export async function deleteOwnAccountAction(confirmationEmail: string): Promise
   success: boolean;
   error?: string;
 }> {
-  const auth = await requireApprovedUser();
-  if (!auth.ok) {
-    return { success: false, error: auth.error };
+  // Allow any authenticated user (including pending, unverified, expired, suspended,
+  // or rejected accounts) to exercise self-serve DPDP erasure.
+  const user = await getCurrentUser();
+  if (!user) {
+    return { success: false, error: "Unauthorized. Please sign in." };
   }
-  const { user } = auth;
 
   const rl = await checkRateLimit(RATE_LIMITS.ACCOUNT_DELETE, `user:${user.id}`);
   if (!rl.allowed) {
@@ -386,37 +401,61 @@ export async function deleteOwnAccountAction(confirmationEmail: string): Promise
     }
   }
 
-  // Best-effort cleanup of user-owned media in `scheduled-videos` bucket (`${user.id}/...`)
-  try {
-    const { data: folders } = await admin.storage
-      .from("scheduled-videos")
-      .list(user.id, { limit: 1000 });
+  // Fail-closed recursive & paginated cleanup of user-owned media in `scheduled-videos`
+  const storageRes = await deleteUserStorageObjectsStrict(
+    admin,
+    "scheduled-videos",
+    user.id
+  );
+  if (!storageRes.ok) {
+    console.error("[Account Deletion] Storage erasure failed:", storageRes.error);
+    return {
+      success: false,
+      error: "Unable to erase scheduled media files cleanly. Please retry in a moment.",
+    };
+  }
 
-    const pathsToRemove: string[] = [];
-    for (const entry of folders || []) {
-      if (!entry.name) continue;
-      if (entry.id !== null) {
-        pathsToRemove.push(`${user.id}/${entry.name}`);
-      } else {
-        const nestedPrefix = `${user.id}/${entry.name}`;
-        const { data: nestedFiles } = await admin.storage
-          .from("scheduled-videos")
-          .list(nestedPrefix, { limit: 1000 });
-        for (const f of nestedFiles || []) {
-          if (f.name && f.id !== null) {
-            pathsToRemove.push(`${nestedPrefix}/${f.name}`);
-          }
-        }
-      }
-    }
+  // Scrub rate-limit buckets holding the user's email/ID and anonymize audit details
+  const escapeLike = (val: string) => val.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+  const normalizedEmail = user.email.trim().toLowerCase();
+  const escapedEmail = escapeLike(normalizedEmail);
+  const escapedUserId = escapeLike(user.id);
 
-    for (let i = 0; i < pathsToRemove.length; i += 100) {
-      await admin.storage
-        .from("scheduled-videos")
-        .remove(pathsToRemove.slice(i, i + 100));
-    }
-  } catch (storageErr) {
-    console.warn("[Account Deletion] Storage cleanup warning:", storageErr);
+  const cleanupErrors = await Promise.all([
+    admin
+      .from("rate_limit_buckets")
+      .delete()
+      .eq("bucket_key", `auth:signin_email:email:${normalizedEmail}`)
+      .then((r) => r.error),
+    admin
+      .from("rate_limit_buckets")
+      .delete()
+      .eq("bucket_key", `auth:reset:email:${normalizedEmail}`)
+      .then((r) => r.error),
+    admin
+      .from("rate_limit_buckets")
+      .delete()
+      .like("bucket_key", `auth:signin:ip:%:${escapedEmail}`)
+      .then((r) => r.error),
+    admin
+      .from("rate_limit_buckets")
+      .delete()
+      .like("bucket_key", `%:user:${escapedUserId}%`)
+      .then((r) => r.error),
+    admin
+      .from("rate_limit_buckets")
+      .delete()
+      .like("bucket_key", `auth:pw_recovery_used:${escapedUserId}:%`)
+      .then((r) => r.error),
+    admin
+      .from("admin_audit_logs")
+      .update({ details: { erased_by_user: true } })
+      .eq("target_user_id", user.id)
+      .then((r) => r.error),
+  ]);
+
+  if (cleanupErrors.some(Boolean)) {
+    console.warn("[Account Deletion] Auxiliary metadata cleanup warning:", cleanupErrors);
   }
 
   const { error: deleteErr } = await admin.auth.admin.deleteUser(user.id);
@@ -424,9 +463,25 @@ export async function deleteOwnAccountAction(confirmationEmail: string): Promise
     console.error("[Account Deletion] auth.admin.deleteUser failed:", deleteErr);
     return {
       success: false,
-      error: deleteErr.message || "Failed to delete user account.",
+      error: "Failed to delete user account. Please contact support if this persists.",
     };
   }
+
+  const cookieStore = await cookies();
+  cookieStore.set(PASSWORD_RECOVERY_COOKIE_NAME, "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 0,
+    path: "/",
+  });
+  cookieStore.set(DPDP_CONSENT_COOKIE_NAME, "", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 0,
+    path: "/",
+  });
 
   const supabase = await createClient();
   await supabase.auth.signOut().catch(() => {});

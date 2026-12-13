@@ -6,7 +6,10 @@ import { requireApprovedUser } from "@/lib/security/access-control";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { parseBody, uuidSchema } from "@/lib/validation/schemas";
-import { validateSafeStoragePath } from "@/lib/security/url-safety";
+import {
+  assertHostnameResolvesPublicly,
+  validateSafeStoragePath,
+} from "@/lib/security/url-safety";
 import { normalizeHostedVideoUrl, sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { resolveEffectiveTaskStatus } from "@/lib/utils/task-status";
@@ -145,11 +148,39 @@ export async function updatePublishTask(
     const parsedId = uuidSchema.safeParse(taskId);
     if (!parsedId.success) return;
 
+    const rl = await checkRateLimit(
+      RATE_LIMITS.UPLOAD_PROXY,
+      `user:${user.id}:task_update`
+    );
+    if (!rl.allowed) return;
+
+    const supabase = await createClient();
+    const { data: existing, error: existingErr } = await supabase
+      .from("publish_tasks")
+      .select("id, status, retry_count")
+      .eq("id", parsedId.data)
+      .eq("user_id", user.id)
+      .single();
+
+    if (existingErr || !existing) return;
+
+    // Terminal tasks cannot be reopened or modified via progress updates
+    if (existing.status === "published" || existing.status === "cancelled") {
+      return;
+    }
+
     const safeUpdate: Record<string, unknown> = {};
     if (update.status && ALLOWED_TASK_STATUSES.includes(update.status)) {
+      // Failed tasks must go through retryScheduledTaskAction (enforces retry_count & media checks)
+      if (existing.status === "failed" && update.status !== "failed") {
+        return;
+      }
+      if (update.status === "scheduled" && (existing.retry_count ?? 0) >= 10) {
+        return;
+      }
       safeUpdate.status = update.status;
     }
-    if (typeof update.progress_percent === "number") {
+    if (typeof update.progress_percent === "number" && Number.isFinite(update.progress_percent)) {
       safeUpdate.progress_percent = Math.max(0, Math.min(100, Math.round(update.progress_percent)));
     }
     if (typeof update.platform_video_id === "string") {
@@ -166,7 +197,10 @@ export async function updatePublishTask(
     }
     if (typeof update.scheduled_publish_at === "string") {
       const parsedDate = new Date(update.scheduled_publish_at);
-      if (!Number.isNaN(parsedDate.getTime())) {
+      if (
+        !Number.isNaN(parsedDate.getTime()) &&
+        parsedDate.getTime() > Date.now() - 60_000
+      ) {
         safeUpdate.scheduled_publish_at = parsedDate.toISOString();
       }
     }
@@ -179,7 +213,6 @@ export async function updatePublishTask(
 
     if (Object.keys(safeUpdate).length === 0) return;
 
-    const supabase = await createClient();
     const { error } = await supabase
       .from("publish_tasks")
       .update(safeUpdate)
@@ -231,59 +264,150 @@ async function cleanupStaleUploadTasks(supabase: any, userId: string) {
   }
 }
 
+const PUBLISH_HISTORY_SELECT = `
+  *,
+  social_accounts (
+    account_name,
+    account_avatar_url,
+    platform
+  ),
+  video_drafts (
+    title,
+    scheduled_publish_at
+  )
+`;
+
+function mapPublishTaskRows(rows: any[]): PublishTaskWithDetails[] {
+  return rows.map((row: any) => ({
+    id: row.id,
+    user_id: row.user_id,
+    draft_id: row.draft_id,
+    social_account_id: row.social_account_id,
+    status: row.status,
+    progress_percent: row.progress_percent,
+    platform_video_id: row.platform_video_id,
+    platform_video_url: row.platform_video_url,
+    storage_path: row.storage_path ?? null,
+    hosted_video_url: row.hosted_video_url ?? null,
+    error_message: row.error_message,
+    started_at: row.started_at,
+    completed_at: row.completed_at,
+    created_at: row.created_at,
+    channel_name: row.social_accounts?.account_name || "Social Account",
+    channel_avatar_url: row.social_accounts?.account_avatar_url || null,
+    platform: (row.social_accounts?.platform || "youtube") as "youtube" | "facebook" | "instagram",
+    video_title: row.video_drafts?.title || "Untitled Video",
+    scheduled_publish_at:
+      row.scheduled_publish_at || row.video_drafts?.scheduled_publish_at || null,
+  }));
+}
+
+export interface PaginatedPublishHistory {
+  tasks: PublishTaskWithDetails[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
 /**
- * Fetches all publishing tasks with joined channel and draft details for current user.
+ * Fetches paginated publishing tasks for the current user's History view.
  */
-export async function getPublishHistory(): Promise<PublishTaskWithDetails[]> {
+export async function getPublishHistoryPage(options?: {
+  page?: number;
+  pageSize?: number;
+}): Promise<PaginatedPublishHistory> {
+  const rawPageSize = options?.pageSize ?? 20;
+  const safePageSize = Number.isFinite(rawPageSize)
+    ? Math.min(100, Math.max(1, Math.floor(rawPageSize)))
+    : 20;
+  const rawPage = options?.page ?? 1;
+  const requestedPage = Number.isFinite(rawPage)
+    ? Math.min(10000, Math.max(1, Math.floor(rawPage)))
+    : 1;
+
   try {
     const auth = await requireApprovedUser();
-    if (!auth.ok) return [];
+    if (!auth.ok) {
+      return { tasks: [], totalCount: 0, page: 1, pageSize: safePageSize, totalPages: 1 };
+    }
     const { user } = auth;
 
     const supabase = await createClient();
     await cleanupStaleUploadTasks(supabase, user.id);
 
-    const { data, error } = await supabase
+    const from = (requestedPage - 1) * safePageSize;
+    const to = from + safePageSize - 1;
+
+    const { data, count, error } = await supabase
       .from("publish_tasks")
-      .select(`
-        *,
-        social_accounts (
-          account_name,
-          account_avatar_url,
-          platform
-        ),
-        video_drafts (
-          title,
-          scheduled_publish_at
-        )
-      `)
+      .select(PUBLISH_HISTORY_SELECT, { count: "exact" })
       .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
+      .order("created_at", { ascending: false })
+      .range(from, to);
 
     if (error) throw error;
 
-    return (data || []).map((row: any) => ({
-      id: row.id,
-      user_id: row.user_id,
-      draft_id: row.draft_id,
-      social_account_id: row.social_account_id,
-      status: row.status,
-      progress_percent: row.progress_percent,
-      platform_video_id: row.platform_video_id,
-      platform_video_url: row.platform_video_url,
-      storage_path: row.storage_path ?? null,
-      hosted_video_url: row.hosted_video_url ?? null,
-      error_message: row.error_message,
-      started_at: row.started_at,
-      completed_at: row.completed_at,
-      created_at: row.created_at,
-      channel_name: row.social_accounts?.account_name || "Social Account",
-      channel_avatar_url: row.social_accounts?.account_avatar_url || null,
-      platform: (row.social_accounts?.platform || "youtube") as "youtube" | "facebook" | "instagram",
-      video_title: row.video_drafts?.title || "Untitled Video",
-      scheduled_publish_at:
-        row.scheduled_publish_at || row.video_drafts?.scheduled_publish_at || null,
-    }));
+    const totalCount = count ?? 0;
+    const totalPages = Math.max(1, Math.ceil(totalCount / safePageSize));
+
+    // If requested page exceeds available pages, clamp cleanly to last valid page
+    if (totalCount > 0 && requestedPage > totalPages) {
+      const clampedFrom = (totalPages - 1) * safePageSize;
+      const clampedTo = clampedFrom + safePageSize - 1;
+      const { data: clampedData, error: clampedErr } = await supabase
+        .from("publish_tasks")
+        .select(PUBLISH_HISTORY_SELECT)
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false })
+        .range(clampedFrom, clampedTo);
+
+      if (clampedErr) throw clampedErr;
+      return {
+        tasks: mapPublishTaskRows(clampedData || []),
+        totalCount,
+        page: totalPages,
+        pageSize: safePageSize,
+        totalPages,
+      };
+    }
+
+    return {
+      tasks: mapPublishTaskRows(data || []),
+      totalCount,
+      page: requestedPage,
+      pageSize: safePageSize,
+      totalPages,
+    };
+  } catch (err) {
+    console.error("Error fetching paginated publish history:", err);
+    return { tasks: [], totalCount: 0, page: 1, pageSize: safePageSize, totalPages: 1 };
+  }
+}
+
+/**
+ * Fetches recent publishing tasks with joined channel and draft details for current user.
+ */
+export async function getPublishHistory(limit = 50): Promise<PublishTaskWithDetails[]> {
+  try {
+    const auth = await requireApprovedUser();
+    if (!auth.ok) return [];
+    const { user } = auth;
+
+    const safeLimit = Math.min(250, Math.max(1, Math.floor(limit)));
+    const supabase = await createClient();
+    await cleanupStaleUploadTasks(supabase, user.id);
+
+    const { data, error } = await supabase
+      .from("publish_tasks")
+      .select(PUBLISH_HISTORY_SELECT)
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(safeLimit);
+
+    if (error) throw error;
+
+    return mapPublishTaskRows(data || []);
   } catch (err) {
     console.error("Error fetching publish history:", err);
     return [];
@@ -418,7 +542,9 @@ export async function retryScheduledTaskAction(
     let hasValidHostedUrl = false;
     if (task.hosted_video_url) {
       try {
-        normalizeHostedVideoUrl(task.hosted_video_url);
+        const { normalizedUrl } = normalizeHostedVideoUrl(task.hosted_video_url);
+        const parsedHost = new URL(normalizedUrl);
+        await assertHostnameResolvesPublicly(parsedHost.hostname);
         hasValidHostedUrl = true;
       } catch {
         hasValidHostedUrl = false;

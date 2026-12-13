@@ -129,6 +129,39 @@ export const updateDisplayNameSchema = z.object({
     .max(80, "Display name must be under 80 characters."),
 });
 
+export const forgotPasswordSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email("Please enter a valid email address.")
+    .max(254, "Email address is too long."),
+});
+
+export const signUpSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .email("Please enter a valid email address.")
+    .max(254, "Email address is too long."),
+  password: z
+    .string()
+    .min(6, "Password must be at least 6 characters.")
+    .max(128, "Password must be under 128 characters."),
+  fullName: z
+    .string()
+    .trim()
+    .max(80, "Full name must be under 80 characters.")
+    .refine((val) => val.length === 0 || val.length >= 2, {
+      message: "Full name must be at least 2 characters if provided.",
+    }),
+  dpdpConsent: z
+    .boolean()
+    .refine((val) => val === true, {
+      message:
+        "You must confirm you are 18+ and consent to the DPDP Privacy Notice & Terms to create an account.",
+    }),
+});
+
 export const updatePasswordSchema = z
   .object({
     currentPassword: z.string().optional().default(""),
@@ -195,6 +228,11 @@ export const adminIgRequestActionSchema = z.object({
   requestId: uuidSchema,
   status: z.enum(["invite_sent", "rejected"]),
   note: z.string().trim().max(300).optional().nullable(),
+});
+
+export const adminRoleChangeSchema = z.object({
+  targetUserId: uuidSchema,
+  role: z.enum(["user", "admin"]),
 });
 
 export const youtubeVideoIdSchema = z

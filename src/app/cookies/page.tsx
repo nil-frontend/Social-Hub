@@ -54,6 +54,10 @@ export default function CookiesPage() {
                 <strong>OAuth CSRF State Cookies (<code>youtube_oauth_state</code>, <code>fb_oauth_state</code>, <code>ig_oauth_state</code>, <code>meta_oauth_state</code>):</strong>{" "}
                 Short-lived (10-minute), <code>HttpOnly</code>, <code>SameSite=Lax</code> HMAC-signed cookies bound to your user ID while connecting YouTube, Facebook, or Instagram. Deleted immediately after callback verification.
               </li>
+              <li>
+                <strong>Password Recovery &amp; Sign-Up Proof Cookies (<code>sh_pw_recovery</code>, <code>sh_dpdp_consent</code>):</strong>{" "}
+                Short-lived (10-minute), <code>HttpOnly</code>, <code>SameSite=Lax</code> HMAC-signed cookies used to verify password reset completion (single-use) or OAuth 18+ DPDP consent confirmation. Cleared immediately on completion or sign-out.
+              </li>
             </ul>
 
             <h2 className="text-lg font-semibold text-apple-ink">
@@ -63,6 +67,10 @@ export default function CookiesPage() {
               <li>
                 <strong>Batch Metadata Presets (<code>social_hub_batch_presets_v1</code>):</strong>{" "}
                 Stores reusable Batch Queue description templates, default tags, privacy, and category preferences locally on your device.
+              </li>
+              <li>
+                <strong>Sidebar Layout Preference (<code>social_hub_sidebar_collapsed</code>):</strong>{" "}
+                Stores your desktop navigation sidebar collapsed/expanded UI state locally on your device.
               </li>
               <li>
                 <strong>PWA Install Prompt Preference (<code>social_hub_pwa_banner_dismissed</code>):</strong>{" "}

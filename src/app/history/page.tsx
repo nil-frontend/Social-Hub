@@ -6,7 +6,8 @@ import { AppleButton } from "@/components/ui/apple/button";
 import { LocalTime } from "@/components/ui/local-time";
 import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { RetryTaskButton } from "@/components/history/retry-task-button";
-import { getPublishHistory } from "@/app/actions/tasks";
+import { PaginationBar } from "@/components/ui/pagination-bar";
+import { getPublishHistoryPage } from "@/app/actions/tasks";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import { resolveEffectiveTaskStatus } from "@/lib/utils/task-status";
 import {
@@ -23,8 +24,19 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export default async function HistoryPage() {
-  const tasks = await getPublishHistory();
+export default async function HistoryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  const resolvedParams = await searchParams;
+  const parsedPage = Number.parseInt(resolvedParams?.page || "1", 10);
+  const currentPage = Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : 1;
+
+  const { tasks, totalCount, page, pageSize } = await getPublishHistoryPage({
+    page: currentPage,
+    pageSize: 20,
+  });
 
   return (
     <WorkspaceShell
@@ -49,15 +61,15 @@ export default async function HistoryPage() {
               Audit log of uploads, scheduled Instagram queues, processing states, and live URLs.
             </p>
           </div>
-          {tasks.length > 0 && (
+          {totalCount > 0 && (
             <div className="text-xs text-neutral-600 flex items-center gap-1.5 self-start sm:self-auto bg-white px-2.5 py-1 rounded-[4px] border border-neutral-200 tabular-nums">
               <Layers className="w-3.5 h-3.5 text-neutral-400" />
-              <span>{tasks.length} broadcast task{tasks.length > 1 ? "s" : ""}</span>
+              <span>{totalCount} broadcast task{totalCount > 1 ? "s" : ""}</span>
             </div>
           )}
         </div>
 
-        {tasks.length === 0 ? (
+        {totalCount === 0 ? (
           <AppleCard variant="canvas" className="p-10 text-center flex flex-col items-center">
             <div className="w-12 h-12 rounded-[6px] bg-neutral-100 border border-neutral-200 text-neutral-500 flex items-center justify-center mb-3">
               <Clock className="w-5 h-5" />
@@ -236,6 +248,17 @@ export default async function HistoryPage() {
                 </AppleCard>
               );
             })}
+
+            <PaginationBar
+              page={page}
+              pageSize={pageSize}
+              totalCount={totalCount}
+              itemLabel="tasks"
+              getPageHref={(target) =>
+                target <= 1 ? "/history" : `/history?page=${target}`
+              }
+              className="rounded-[6px] border border-neutral-200 bg-white mt-3"
+            />
           </div>
         )}
       </div>

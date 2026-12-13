@@ -10,6 +10,7 @@ import {
   adminUserDecisionSchema,
   adminAccessWindowSchema,
   adminIgRequestActionSchema,
+  adminRoleChangeSchema,
 } from "@/lib/validation/schemas";
 import type {
   Profile,
@@ -73,13 +74,16 @@ async function writeAdminAuditLog(params: {
 }) {
   try {
     const admin = createAdminClient();
-    await admin.from("admin_audit_logs").insert({
+    const { error: auditErr } = await admin.from("admin_audit_logs").insert({
       admin_id: params.adminId,
       action: params.action,
       target_user_id: params.targetUserId ?? null,
       target_request_id: params.targetRequestId ?? null,
       details: params.details ?? {},
     });
+    if (auditErr) {
+      console.error("[Admin Audit] Insert failed:", auditErr);
+    }
   } catch (err) {
     console.error("[Admin Audit] Failed to write audit log:", err);
   }
@@ -95,25 +99,38 @@ export async function getAdminDashboardDataAction(): Promise<{
     return { success: false, error: auth.error };
   }
 
+  const rl = await checkRateLimit(
+    RATE_LIMITS.UPLOAD_PROXY,
+    `admin:${auth.user.id}:dashboard`
+  );
+  if (!rl.allowed) {
+    return {
+      success: false,
+      error: `Too many admin console refreshes. Please wait ${rl.retryAfterSeconds}s.`,
+    };
+  }
+
   try {
     const admin = createAdminClient();
 
     const PAGE_SIZE = 1000;
     const MAX_ADMIN_PAGES = 10;
 
-    const fetchAllProfiles = async (): Promise<Profile[]> => {
-      const all: Profile[] = [];
-      for (let page = 0; page < MAX_ADMIN_PAGES; page++) {
+    const fetchPaginatedRows = async <T>(
+      table: string,
+      columns: string,
+      maxPages = MAX_ADMIN_PAGES
+    ): Promise<T[]> => {
+      const all: T[] = [];
+      for (let page = 0; page < maxPages; page++) {
         const from = page * PAGE_SIZE;
         const { data, error } = await admin
-          .from("profiles")
-          .select(
-            "id, email, full_name, avatar_url, role, approval_status, email_confirmed_at, access_starts_at, access_expires_at, restriction_reason, approved_by, approved_at, created_at, updated_at"
-          )
+          .from(table)
+          .select(columns)
           .order("created_at", { ascending: false })
           .range(from, from + PAGE_SIZE - 1);
         if (error) throw error;
-        const batch = (data as Profile[]) || [];
+        const batch = (data as T[]) || [];
         all.push(...batch);
         if (batch.length < PAGE_SIZE) break;
       }
@@ -142,25 +159,21 @@ export async function getAdminDashboardDataAction(): Promise<{
       return all;
     };
 
-    const [profilesList, requestsRes, logsRes, authUsersList] = await Promise.all([
-      fetchAllProfiles(),
-      admin
-        .from("instagram_tester_requests")
-        .select(
-          "id, user_id, instagram_username, submitted_input, status, admin_note, invited_at, connected_at, reviewed_by, created_at, updated_at"
-        )
-        .order("created_at", { ascending: false })
-        .limit(500),
-      admin
-        .from("admin_audit_logs")
-        .select("id, admin_id, action, target_user_id, target_request_id, details, created_at")
-        .order("created_at", { ascending: false })
-        .limit(100),
+    const [profilesList, requestsList, logsList, authUsersList] = await Promise.all([
+      fetchPaginatedRows<Profile>(
+        "profiles",
+        "id, email, full_name, avatar_url, role, approval_status, email_confirmed_at, access_starts_at, access_expires_at, restriction_reason, approved_by, approved_at, created_at, updated_at"
+      ),
+      fetchPaginatedRows<InstagramTesterRequest>(
+        "instagram_tester_requests",
+        "id, user_id, instagram_username, submitted_input, status, admin_note, invited_at, connected_at, reviewed_by, created_at, updated_at"
+      ),
+      fetchPaginatedRows<any>(
+        "admin_audit_logs",
+        "id, admin_id, action, target_user_id, target_request_id, details, created_at"
+      ),
       fetchAllAuthUsers(),
     ]);
-
-    if (requestsRes.error) throw requestsRes.error;
-    if (logsRes.error) throw logsRes.error;
 
     const providerMap = new Map<string, string[]>();
     for (const authUser of authUsersList) {
@@ -182,9 +195,7 @@ export async function getAdminDashboardDataAction(): Promise<{
       };
     });
 
-    const igRequests: AdminIgRequestRow[] = (
-      (requestsRes.data as InstagramTesterRequest[]) || []
-    ).map((req) => {
+    const igRequests: AdminIgRequestRow[] = requestsList.map((req) => {
       const owner = profileMap.get(req.user_id);
       return {
         ...req,
@@ -193,7 +204,7 @@ export async function getAdminDashboardDataAction(): Promise<{
       };
     });
 
-    const auditLogs: AdminAuditLogRow[] = ((logsRes.data as any[]) || []).map((log) => ({
+    const auditLogs: AdminAuditLogRow[] = logsList.map((log) => ({
       id: log.id,
       admin_id: log.admin_id,
       admin_email: log.admin_id ? profileMap.get(log.admin_id)?.email || null : null,
@@ -515,5 +526,102 @@ export async function updateInstagramTesterRequestAction(input: {
   revalidatePath("/admin");
   revalidatePath("/channels");
   revalidatePath("/dashboard");
+  return { success: true };
+}
+
+/**
+ * Grants or revokes database `admin` role for an account (e.g. when offboarding an
+ * administrator removed from the `ADMIN_EMAILS` env allowlist).
+ */
+export async function updateUserRoleAction(input: {
+  targetUserId: string;
+  role: "user" | "admin";
+}): Promise<{ success: boolean; error?: string }> {
+  const auth = await requireAdminUser();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+
+  const rl = await checkRateLimit(
+    RATE_LIMITS.DRAFT_MUTATION,
+    `admin:${auth.user.id}:role_change`
+  );
+  if (!rl.allowed) {
+    return {
+      success: false,
+      error: `Please wait ${rl.retryAfterSeconds}s before updating roles.`,
+    };
+  }
+
+  const parsed = parseBody(adminRoleChangeSchema, input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error };
+  }
+
+  const { targetUserId, role } = parsed.data;
+  if (targetUserId === auth.user.id && role !== "admin") {
+    return {
+      success: false,
+      error: "You cannot demote your own active administrator account.",
+    };
+  }
+
+  const admin = createAdminClient();
+  const { data: target, error: targetErr } = await admin
+    .from("profiles")
+    .select("id, email, role, approval_status, email_confirmed_at")
+    .eq("id", targetUserId)
+    .single();
+
+  if (targetErr || !target) {
+    return { success: false, error: "User profile not found." };
+  }
+
+  if (role === "user" && isAllowlistedAdminEmail(target.email)) {
+    return {
+      success: false,
+      error:
+        "This email is listed in ADMIN_EMAILS. Remove it from ADMIN_EMAILS before demoting its DB role.",
+    };
+  }
+
+  if (
+    role === "admin" &&
+    (!target.email_confirmed_at || target.approval_status !== "approved")
+  ) {
+    return {
+      success: false,
+      error: "Only email-confirmed, approved users can be granted admin role.",
+    };
+  }
+
+  if (target.role === role) {
+    return { success: true };
+  }
+
+  const { error: updateErr } = await admin
+    .from("profiles")
+    .update({
+      role,
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", targetUserId);
+
+  if (updateErr) {
+    return { success: false, error: updateErr.message };
+  }
+
+  await writeAdminAuditLog({
+    adminId: auth.user.id,
+    action: role === "admin" ? "user_promoted_admin" : "user_demoted_user",
+    targetUserId,
+    details: {
+      previous_role: target.role,
+      new_role: role,
+    },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/", "layout");
   return { success: true };
 }

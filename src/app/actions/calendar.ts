@@ -208,7 +208,7 @@ export async function rescheduleDropAction(
     const { data: allTasks, error: tasksFetchError } = await supabase
       .from("publish_tasks")
       .select(`
-        id, status, platform_video_id, social_account_id, scheduled_publish_at,
+        id, status, retry_count, storage_path, hosted_video_url, platform_video_id, social_account_id, scheduled_publish_at,
         social_accounts ( platform, account_name )
       `)
       .eq("draft_id", draftId)
@@ -391,19 +391,60 @@ export async function rescheduleDropAction(
           .eq("id", task.id)
           .eq("user_id", user.id);
       } else if (platform === "instagram" && (task.status === "scheduled" || task.status === "failed")) {
-        const { error: igUpdateError } = await supabase
-          .from("publish_tasks")
-          .update({
-            status: "scheduled",
-            scheduled_publish_at: isoString,
-            next_retry_at: null,
-            error_message: null,
-          })
-          .eq("id", task.id)
-          .eq("user_id", user.id);
+        if (task.status === "failed") {
+          const currentRetries = Number((task as { retry_count?: number | null }).retry_count ?? 0);
+          const hasMediaBackup = Boolean(
+            (task as { storage_path?: string | null }).storage_path ||
+              (task as { hosted_video_url?: string | null }).hosted_video_url
+          );
+          if (!hasMediaBackup) {
+            const msg = `Instagram (${accountName}): No stored video backup or Hosted URL remains to reschedule this failed task.`;
+            if (isSingleTask) {
+              return { success: false, error: msg };
+            }
+            warnings.push(msg);
+            continue;
+          }
+          if (currentRetries >= 10) {
+            const msg = `Instagram (${accountName}): Maximum retry limit reached for this task.`;
+            if (isSingleTask) {
+              return { success: false, error: msg };
+            }
+            warnings.push(msg);
+            continue;
+          }
 
-        if (igUpdateError) {
-          return { success: false, error: igUpdateError.message };
+          const { error: igRetryErr } = await supabase
+            .from("publish_tasks")
+            .update({
+              status: "scheduled",
+              container_id: null,
+              retry_count: currentRetries + 1,
+              scheduled_publish_at: isoString,
+              next_retry_at: null,
+              error_message: null,
+            })
+            .eq("id", task.id)
+            .eq("user_id", user.id);
+
+          if (igRetryErr) {
+            return { success: false, error: igRetryErr.message };
+          }
+        } else {
+          const { error: igUpdateError } = await supabase
+            .from("publish_tasks")
+            .update({
+              status: "scheduled",
+              scheduled_publish_at: isoString,
+              next_retry_at: null,
+              error_message: null,
+            })
+            .eq("id", task.id)
+            .eq("user_id", user.id);
+
+          if (igUpdateError) {
+            return { success: false, error: igUpdateError.message };
+          }
         }
       } else {
         const { error: taskUpdateError } = await supabase

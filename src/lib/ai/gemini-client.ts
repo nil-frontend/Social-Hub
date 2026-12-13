@@ -489,6 +489,8 @@ async function withGeminiTimeout<T>(promise: Promise<T>, timeoutMs = 25_000): Pr
   }
 }
 
+const MAX_FALLBACK_ATTEMPTS = 3;
+
 async function runStructuredInteraction<T>(
   apiKey: string,
   prompt: string,
@@ -497,7 +499,7 @@ async function runStructuredInteraction<T>(
   const ai = new GoogleGenAI({ apiKey });
   let lastError: Error | null = null;
 
-  for (const model of GEMINI_MODEL_CHAIN) {
+  for (const model of GEMINI_MODEL_CHAIN.slice(0, MAX_FALLBACK_ATTEMPTS)) {
     try {
       const interaction = await withGeminiTimeout(
         ai.interactions.create({

@@ -90,7 +90,7 @@ export async function fetchFacebookVideoStats(
   items: { videoId: string; socialAccountId: string }[],
   userId?: string
 ): Promise<MetaStatsBatchResult> {
-  const stats: Record<string, MetaMediaStats> = {};
+  const stats: Record<string, MetaMediaStats> = Object.create(null);
   const warningsSet = new Set<string>();
   let missingInsightsPermission = false;
 
@@ -220,7 +220,7 @@ export async function fetchInstagramReelStats(
   items: { mediaId: string; socialAccountId: string }[],
   userId?: string
 ): Promise<MetaStatsBatchResult> {
-  const stats: Record<string, MetaMediaStats> = {};
+  const stats: Record<string, MetaMediaStats> = Object.create(null);
   const warningsSet = new Set<string>();
   let missingInsightsPermission = false;
 

@@ -32,7 +32,7 @@ export default async function DashboardPage() {
   const [channels, stats, history, igRequests] = await Promise.all([
     getConnectedChannels(),
     getPublishStats(),
-    getPublishHistory(),
+    getPublishHistory(5),
     getMyInstagramTesterRequestsAction(),
   ]);
 

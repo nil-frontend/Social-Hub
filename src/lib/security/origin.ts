@@ -21,7 +21,10 @@ export function sanitizeInternalRedirectPath(
 
   try {
     const parsed = new URL(trimmed, "https://internal.socialhub.invalid");
-    if (parsed.origin !== "https://internal.socialhub.invalid") {
+    if (
+      parsed.origin !== "https://internal.socialhub.invalid" ||
+      parsed.pathname.startsWith("//")
+    ) {
       return fallback;
     }
     return `${parsed.pathname}${parsed.search}${parsed.hash}`;

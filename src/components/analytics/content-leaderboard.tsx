@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import type { VideoAnalyticsItem } from "@/types/analytics";
 import { AppleCard } from "@/components/ui/apple/card";
+import { PaginationBar } from "@/components/ui/pagination-bar";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import {
   Tv,
@@ -49,14 +50,31 @@ function VideoThumb({
   );
 }
 
+const LEADERBOARD_PAGE_SIZE = 15;
+
 export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }) => {
   const [sortBy, setSortBy] = useState<"views" | "likes" | "comments">("views");
+  const [page, setPage] = useState(1);
+
+  useEffect(() => {
+    setPage(1);
+  }, [videos]);
+
+  const handleSortChange = (next: "views" | "likes" | "comments") => {
+    setSortBy(next);
+    setPage(1);
+  };
 
   const sortedVideos = [...videos].sort((a, b) => {
     if (sortBy === "likes") return b.likes - a.likes;
     if (sortBy === "comments") return b.comments - a.comments;
     return b.views - a.views;
   });
+
+  const totalPages = Math.max(1, Math.ceil(sortedVideos.length / LEADERBOARD_PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * LEADERBOARD_PAGE_SIZE;
+  const visibleVideos = sortedVideos.slice(startIdx, startIdx + LEADERBOARD_PAGE_SIZE);
 
   const platformBadge = (p: string) => {
     if (p === "youtube") return <Tv className="w-3.5 h-3.5 text-red-600" />;
@@ -82,7 +100,7 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
         <div className="flex items-center bg-apple-parchment p-0.5 rounded-xl border border-apple-hairline text-xs font-medium">
           <button
             type="button"
-            onClick={() => setSortBy("views")}
+            onClick={() => handleSortChange("views")}
             className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${sortBy === "views"
                 ? "bg-apple-canvas text-apple-ink font-semibold shadow-2xs"
                 : "text-apple-ink-muted hover:text-apple-ink"
@@ -92,7 +110,7 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
           </button>
           <button
             type="button"
-            onClick={() => setSortBy("likes")}
+            onClick={() => handleSortChange("likes")}
             className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${sortBy === "likes"
                 ? "bg-apple-canvas text-apple-ink font-semibold shadow-2xs"
                 : "text-apple-ink-muted hover:text-apple-ink"
@@ -102,7 +120,7 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
           </button>
           <button
             type="button"
-            onClick={() => setSortBy("comments")}
+            onClick={() => handleSortChange("comments")}
             className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${sortBy === "comments"
                 ? "bg-apple-canvas text-apple-ink font-semibold shadow-2xs"
                 : "text-apple-ink-muted hover:text-apple-ink"
@@ -115,30 +133,32 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
 
       {/* Videos List Table */}
       {sortedVideos.length > 0 ? (
-        <div className="divide-y divide-apple-hairline">
-          {sortedVideos.map((item, idx) => {
-            const isTop3 = idx < 3;
-            const rankBadge =
-              idx === 0
-                ? "bg-amber-100 text-amber-900 border-amber-300"
-                : idx === 1
-                  ? "bg-slate-200 text-slate-800 border-slate-300"
-                  : idx === 2
-                    ? "bg-amber-50 text-amber-800 border-amber-200"
-                    : "bg-apple-parchment text-apple-ink-muted border-apple-hairline";
+        <>
+          <div className="divide-y divide-apple-hairline">
+            {visibleVideos.map((item, idx) => {
+              const rank = startIdx + idx;
 
-            return (
-              <div
-                key={item.id}
-                className="py-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-apple-parchment/30 px-2 rounded-xl transition-colors"
-              >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  {/* Rank Badge */}
-                  <span
-                    className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 border ${rankBadge}`}
-                  >
-                    #{idx + 1}
-                  </span>
+              const rankBadge =
+                rank === 0
+                  ? "bg-amber-100 text-amber-900 border-amber-300"
+                  : rank === 1
+                    ? "bg-slate-200 text-slate-800 border-slate-300"
+                    : rank === 2
+                      ? "bg-amber-50 text-amber-800 border-amber-200"
+                      : "bg-apple-parchment text-apple-ink-muted border-apple-hairline";
+
+              return (
+                <div
+                  key={item.id}
+                  className="py-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 hover:bg-apple-parchment/30 px-2 rounded-xl transition-colors"
+                >
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    {/* Rank Badge */}
+                    <span
+                      className={`w-6 h-6 rounded-full text-xs font-bold flex items-center justify-center shrink-0 border ${rankBadge}`}
+                    >
+                      #{rank + 1}
+                    </span>
 
                   {/* Thumbnail Preview */}
                   <div className="w-12 h-12 rounded-lg bg-apple-parchment border border-apple-hairline overflow-hidden shrink-0 flex items-center justify-center relative">
@@ -207,7 +227,16 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
               </div>
             );
           })}
-        </div>
+          </div>
+
+          <PaginationBar
+            page={safePage}
+            pageSize={LEADERBOARD_PAGE_SIZE}
+            totalCount={sortedVideos.length}
+            onPageChange={setPage}
+            itemLabel="videos"
+          />
+        </>
       ) : (
         <div className="text-center py-12 space-y-2">
           <p className="text-sm font-medium text-apple-ink">No published videos found yet</p>

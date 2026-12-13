@@ -303,7 +303,7 @@ export async function getCrossPlatformAnalyticsAction(
       instagram: 0,
     };
 
-    const scoreByChannel: Record<string, { views: number; engagement: number }> = {};
+    const scoreByChannel = new Map<string, { views: number; engagement: number }>();
 
     for (const v of videoItems) {
       totalViews += v.views;
@@ -315,11 +315,10 @@ export async function getCrossPlatformAnalyticsAction(
       viewsByPlatform[v.platform] += v.views;
       scoreByPlatform[v.platform] += v.views * 1000 + engagement + 1;
 
-      if (!scoreByChannel[v.channelName]) {
-        scoreByChannel[v.channelName] = { views: 0, engagement: 0 };
-      }
-      scoreByChannel[v.channelName].views += v.views;
-      scoreByChannel[v.channelName].engagement += engagement;
+      const ch = scoreByChannel.get(v.channelName) ?? { views: 0, engagement: 0 };
+      ch.views += v.views;
+      ch.engagement += engagement;
+      scoreByChannel.set(v.channelName, ch);
     }
 
     const totalEngagement = totalLikes + totalComments + totalShares;
@@ -367,8 +366,8 @@ export async function getCrossPlatformAnalyticsAction(
         : null;
 
     const topChannel =
-      Object.keys(scoreByChannel).length > 0
-        ? Object.entries(scoreByChannel).sort((a, b) => {
+      scoreByChannel.size > 0
+        ? Array.from(scoreByChannel.entries()).sort((a, b) => {
             if (b[1].views !== a[1].views) return b[1].views - a[1].views;
             return b[1].engagement - a[1].engagement;
           })[0][0]

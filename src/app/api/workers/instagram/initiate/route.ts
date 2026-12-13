@@ -149,8 +149,8 @@ export async function POST(request: NextRequest) {
     }
 
     return NextResponse.json({ processed: tasks.length, results });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("[Worker IG Initiate] Fatal error:", err);
-    return NextResponse.json({ error: err?.message || "Worker initiate failed" }, { status: 500 });
+    return NextResponse.json({ error: "Worker initiate failed" }, { status: 500 });
   }
 }

@@ -16,6 +16,9 @@ npm run dev
 # Static typecheck (always run before commit)
 npx tsc --noEmit
 
+# ESLint check (0 errors expected)
+npm run lint
+
 # Production build & Next lint check
 npm run build
 ```
@@ -41,6 +44,7 @@ See [.env.example](../.env.example) for template values.
 | `GEMINI_API_KEY` | Optional | `lib/ai/user-api-key.ts` | Server fallback key when user has no personal Gemini key |
 | `CRON_SECRET` | Yes (Scheduled IG) | `lib/workers/cron-auth.ts` | Shared Bearer secret matching Vault `cron_secret` |
 | `ADMIN_EMAILS` | Yes (Admin Panel) | `lib/security/access-policy.ts`, `access-control.ts` | Comma-separated Super Admin emails for `/admin` & DB role bootstrap |
+| `NEXT_PUBLIC_GRIEVANCE_OFFICER_NAME` / `NEXT_PUBLIC_GRIEVANCE_EMAIL` | Optional | `lib/legal/constants.ts` | Override Grievance Officer display name & email for `/grievance` / `/privacy` |
 
 ---
 
@@ -82,3 +86,4 @@ Any developer or AI assistant modifying Social-Hub **must** preserve these invar
 | Channel marked inactive automatically | Upstream OAuth token revoked (`invalid_grant` or Meta error `190`) | Reconnect the channel in `/channels` |
 | Personal Gemini key fails decryption after env change | `TOKEN_ENCRYPTION_KEY` was rotated or removed | Restore the key or instruct the user to re-save their Gemini key in `/settings` |
 | Analytics loads slowly or returns zeros | Channel OAuth token expired/paused or upstream timeout (`8s`) | Reactivate/reconnect the channel in `/channels` |
+| Password reset link says PKCE verifier missing or invalid redirect | Link opened in a different browser/device from where it was requested, or `/auth/callback` missing from Supabase Redirect URLs | Allowlist `https://<domain>/auth/callback` in Supabase Auth URL Configuration, open link in the same browser, or configure Supabase Recovery email template to use `{{ .SiteURL }}/auth/callback?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password` |

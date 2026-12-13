@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { assertApprovedApiUser } from "@/lib/security/access-control";
 import { getValidAccessToken } from "@/lib/youtube/token-manager";
 import { uuidSchema } from "@/lib/validation/schemas";
+import { readBoundedFormData } from "@/lib/security/multipart";
 import {
   checkRateLimit,
   RATE_LIMITS,
@@ -12,6 +13,7 @@ import {
 const YOUTUBE_THUMBNAIL_SET_URL =
   "https://www.googleapis.com/upload/youtube/v3/thumbnails/set";
 const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024; // 2 MB YouTube limit
+const MAX_THUMBNAIL_BODY_BYTES = MAX_THUMBNAIL_BYTES + 256 * 1024;
 const ALLOWED_THUMBNAIL_MIMES = new Set(["image/jpeg", "image/jpg", "image/png", "image/webp"]);
 
 export async function POST(request: NextRequest) {
@@ -26,10 +28,11 @@ export async function POST(request: NextRequest) {
       return rateLimitExceededResponse(rl);
     }
 
-    const formData = await request.formData().catch(() => null);
-    if (!formData) {
-      return NextResponse.json({ error: "Invalid multipart form payload." }, { status: 400 });
+    const bounded = await readBoundedFormData(request, MAX_THUMBNAIL_BODY_BYTES);
+    if (!bounded.ok) {
+      return bounded.response;
     }
+    const formData = bounded.formData;
     const rawVideoId = ((formData.get("videoId") as string) || "").trim();
     const rawAccountId = ((formData.get("socialAccountId") as string) || "").trim();
     const thumbnailFile = formData.get("thumbnail") as File | null;

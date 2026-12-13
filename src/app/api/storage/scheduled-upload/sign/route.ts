@@ -5,6 +5,7 @@ import { assertApprovedApiUser } from "@/lib/security/access-control";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { parseBody, signedUploadSchema } from "@/lib/validation/schemas";
 import { validateSafeStoragePath } from "@/lib/security/url-safety";
+import { countUserStorageObjects } from "@/lib/storage/scheduled-cleanup";
 import {
   checkRateLimit,
   RATE_LIMITS,
@@ -49,18 +50,41 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Cap active temporary scheduled storage tasks per user
-    const { count: activeCount } = await supabase
+    // Cap active temporary scheduled storage tasks & actual stored objects per user
+    const { count: activeCount, error: countErr } = await supabase
       .from("publish_tasks")
       .select("id", { count: "exact", head: true })
       .eq("user_id", user.id)
       .not("storage_path", "is", null)
       .in("status", ["pending", "scheduled", "uploading", "processing"]);
 
-    if ((activeCount ?? 0) >= MAX_ACTIVE_QUEUED_STORAGE_FILES) {
+    if (countErr || activeCount === null) {
+      console.error("[Storage Sign] Failed counting active publish_tasks:", countErr);
+      return NextResponse.json(
+        { error: "Unable to verify scheduled storage quota." },
+        { status: 500 }
+      );
+    }
+
+    const admin = createAdminClient();
+    const storedCountRes = await countUserStorageObjects(
+      admin,
+      "scheduled-videos",
+      user.id
+    );
+    if (!storedCountRes.ok) {
+      console.error("[Storage Sign] Failed counting stored objects:", storedCountRes.error);
+      return NextResponse.json(
+        { error: "Unable to verify scheduled storage usage." },
+        { status: 500 }
+      );
+    }
+
+    const effectiveCount = Math.max(activeCount, storedCountRes.count);
+    if (effectiveCount >= MAX_ACTIVE_QUEUED_STORAGE_FILES) {
       return NextResponse.json(
         {
-          error: `You already have ${activeCount} scheduled videos waiting in temporary storage (max ${MAX_ACTIVE_QUEUED_STORAGE_FILES}). Wait for scheduled posts to publish or cancel unused drops first.`,
+          error: `You already have ${effectiveCount} scheduled videos in temporary storage (max ${MAX_ACTIVE_QUEUED_STORAGE_FILES}). Wait for scheduled posts to publish or delete unused drops first.`,
         },
         { status: 429 }
       );
@@ -75,7 +99,6 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Invalid generated storage path." }, { status: 400 });
     }
 
-    const admin = createAdminClient();
     const { data, error } = await admin.storage
       .from("scheduled-videos")
       .createSignedUploadUrl(storagePath);

@@ -837,7 +837,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
           <div className="text-center py-16 space-y-2">
             <p className="text-sm font-medium text-apple-ink">No scheduled drops for this date</p>
             <p className="text-xs text-apple-ink-muted max-w-sm mx-auto">
-              Use the "+ Schedule Drop" button or the upload form to distribute videos on this day.
+              Use the &ldquo;+ Schedule Drop&rdquo; button or the upload form to distribute videos on this day.
             </p>
           </div>
         )}

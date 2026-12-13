@@ -49,6 +49,8 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     restriction_reason TEXT,
     approved_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     approved_at TIMESTAMPTZ,
+    dpdp_consent_at TIMESTAMPTZ,
+    dpdp_consent_version TEXT,
     CONSTRAINT profiles_role_check
         CHECK (role = ANY (ARRAY['user'::text, 'admin'::text])),
     CONSTRAINT profiles_approval_status_check
@@ -234,20 +236,40 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
+DECLARE
+    v_consent_at TIMESTAMPTZ := NULL;
+    v_consent_version TEXT := NULL;
 BEGIN
-    INSERT INTO public.profiles (id, email, full_name, avatar_url, email_confirmed_at)
+    IF (NEW.raw_user_meta_data->>'dpdp_consent_at') ~ '^\d{4}-\d{2}-\d{2}T' THEN
+        v_consent_at := (NEW.raw_user_meta_data->>'dpdp_consent_at')::timestamptz;
+    END IF;
+    v_consent_version := NULLIF(NEW.raw_user_meta_data->>'dpdp_consent_version', '');
+
+    INSERT INTO public.profiles (
+        id,
+        email,
+        full_name,
+        avatar_url,
+        email_confirmed_at,
+        dpdp_consent_at,
+        dpdp_consent_version
+    )
     VALUES (
         NEW.id,
         NEW.email,
         NEW.raw_user_meta_data->>'full_name',
         NEW.raw_user_meta_data->>'avatar_url',
-        NEW.email_confirmed_at
+        NEW.email_confirmed_at,
+        v_consent_at,
+        v_consent_version
     )
     ON CONFLICT (id) DO UPDATE
     SET email = EXCLUDED.email,
         full_name = COALESCE(EXCLUDED.full_name, public.profiles.full_name),
         avatar_url = COALESCE(EXCLUDED.avatar_url, public.profiles.avatar_url),
         email_confirmed_at = COALESCE(EXCLUDED.email_confirmed_at, public.profiles.email_confirmed_at),
+        dpdp_consent_at = COALESCE(public.profiles.dpdp_consent_at, EXCLUDED.dpdp_consent_at),
+        dpdp_consent_version = COALESCE(public.profiles.dpdp_consent_version, EXCLUDED.dpdp_consent_version),
         updated_at = NOW();
     RETURN NEW;
 END;
@@ -266,6 +288,7 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
     v_host TEXT;
+    v_role TEXT := COALESCE(NULLIF(current_setting('request.jwt.claim.role', true), ''), auth.role());
 BEGIN
     IF NEW.social_account_id IS NOT NULL THEN
         IF NOT EXISTS (
@@ -311,6 +334,49 @@ BEGIN
     IF NEW.platform_video_url IS NOT NULL AND NEW.platform_video_url <> '' THEN
         IF NEW.platform_video_url !~* '^https?://' THEN
             RAISE EXCEPTION 'platform_video_url must use http:// or https://';
+        END IF;
+    END IF;
+
+    IF COALESCE(v_role, '') <> 'service_role' THEN
+        IF TG_OP = 'UPDATE' THEN
+            IF OLD.status = 'cancelled' AND NEW.status IS DISTINCT FROM OLD.status THEN
+                RAISE EXCEPTION 'Terminal publish tasks cannot transition to %', NEW.status;
+            END IF;
+
+            IF OLD.status = 'published' AND NEW.status IS DISTINCT FROM OLD.status THEN
+                IF NOT (
+                    NEW.status = 'cancelled'
+                    AND OLD.scheduled_publish_at IS NOT NULL
+                    AND OLD.scheduled_publish_at > NOW()
+                ) THEN
+                    RAISE EXCEPTION 'Terminal publish tasks cannot transition to %', NEW.status;
+                END IF;
+            END IF;
+
+            IF OLD.status = 'failed' AND NEW.status IN ('pending', 'scheduled', 'uploading', 'processing') THEN
+                IF NEW.status <> 'scheduled' THEN
+                    RAISE EXCEPTION 'Failed tasks can only be re-queued as scheduled';
+                END IF;
+                IF COALESCE(OLD.retry_count, 0) >= 10 THEN
+                    RAISE EXCEPTION 'Maximum retry limit reached for this task';
+                END IF;
+                IF COALESCE(NEW.retry_count, 0) <> COALESCE(OLD.retry_count, 0) + 1 THEN
+                    RAISE EXCEPTION 'Retrying a failed task must increment retry_count';
+                END IF;
+            ELSIF COALESCE(NEW.retry_count, 0) < COALESCE(OLD.retry_count, 0) THEN
+                RAISE EXCEPTION 'retry_count cannot be decremented';
+            END IF;
+        END IF;
+
+        IF NEW.status = 'scheduled'
+           AND NEW.scheduled_publish_at IS NOT NULL
+           AND (
+               TG_OP = 'INSERT'
+               OR OLD.status IS DISTINCT FROM 'scheduled'
+               OR NEW.scheduled_publish_at IS DISTINCT FROM OLD.scheduled_publish_at
+           )
+           AND NEW.scheduled_publish_at < NOW() - INTERVAL '1 minute' THEN
+            RAISE EXCEPTION 'scheduled_publish_at cannot be set in the past';
         END IF;
     END IF;
 
@@ -424,8 +490,14 @@ SET search_path = public, pg_temp
 AS $$
 BEGIN
     RETURN QUERY
-    WITH due AS (
-        SELECT pt.id
+    WITH ranked AS (
+        SELECT
+            pt.id,
+            pt.scheduled_publish_at,
+            ROW_NUMBER() OVER (
+                PARTITION BY pt.user_id
+                ORDER BY pt.scheduled_publish_at ASC
+            ) AS tenant_rank
         FROM public.publish_tasks pt
         INNER JOIN public.social_accounts sa
             ON sa.id = pt.social_account_id
@@ -445,8 +517,16 @@ BEGIN
           AND pt.container_id IS NULL
           AND pt.scheduled_publish_at IS NOT NULL
           AND pt.scheduled_publish_at <= NOW()
-        ORDER BY pt.scheduled_publish_at ASC
-        LIMIT p_limit
+    ),
+    due AS (
+        SELECT pt.id
+        FROM ranked r
+        INNER JOIN public.publish_tasks pt
+            ON pt.id = r.id
+        WHERE pt.status = 'scheduled'
+          AND pt.container_id IS NULL
+        ORDER BY r.tenant_rank ASC, r.scheduled_publish_at ASC
+        LIMIT GREATEST(1, COALESCE(p_limit, 5))
         FOR UPDATE OF pt SKIP LOCKED
     )
     UPDATE public.publish_tasks pt
@@ -667,6 +747,8 @@ GRANT SELECT (
     access_expires_at,
     restriction_reason,
     approved_at,
+    dpdp_consent_at,
+    dpdp_consent_version,
     created_at,
     updated_at
 ) ON TABLE public.profiles TO authenticated;

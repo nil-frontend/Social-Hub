@@ -30,6 +30,8 @@ export interface Profile {
   restriction_reason: string | null;
   approved_by?: string | null;
   approved_at: string | null;
+  dpdp_consent_at?: string | null;
+  dpdp_consent_version?: string | null;
   created_at: string;
   updated_at: string;
 }

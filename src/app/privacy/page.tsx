@@ -71,7 +71,7 @@ export default function PrivacyPolicyPage() {
                   <strong>Video Drafts, Metadata &amp; Scheduled Media:</strong> Titles, descriptions, tags, release schedules, and temporary MP4/MOV/WebM uploads (for scheduled Instagram Reels &le; 50 MB) stored solely to execute your queued releases.
                 </li>
                 <li>
-                  <strong>Security &amp; Audit Logs:</strong> IP-scoped rate-limit counters, approval/restriction timestamps, and admin audit events used strictly to prevent abuse, brute-force logins, and unauthorized workspace access.
+                  <strong>Security &amp; Audit Logs:</strong> IP- and email-keyed authentication rate-limit counters (automatically purged after 24 hours or immediately on account deletion), approval/restriction timestamps, and admin audit events (anonymized on self-serve account deletion) used strictly to prevent abuse, brute-force logins, and unauthorized workspace access.
                 </li>
               </ul>
             </section>
@@ -122,7 +122,7 @@ export default function PrivacyPolicyPage() {
                   <strong>Temporary Scheduled Videos:</strong> Media stored in our private bucket for scheduled Instagram Reels is automatically deleted shortly after publishing completes, upon cancellation, within 2 hours for unlinked orphan uploads, or within 7 days for historical cleanup.
                 </li>
                 <li>
-                  <strong>OAuth Tokens &amp; Account Records:</strong> Retained only while connected/active. Disconnecting a channel immediately purges its tokens; deleting your account permanently removes your profile, keys, drafts, channels, tasks, and stored videos.
+                  <strong>OAuth Tokens &amp; Account Records:</strong> Retained only while connected/active. Disconnecting a channel immediately purges its tokens; deleting your account permanently removes your profile, keys, drafts, channels, tasks, stored videos, and email-keyed rate-limit records while anonymizing administrative audit metadata.
                 </li>
               </ul>
             </section>
@@ -142,7 +142,7 @@ export default function PrivacyPolicyPage() {
                   <strong>Correction &amp; Updating:</strong> Edit your display name, API key, channel settings, and drafts directly in <Link href="/settings" className="text-apple-blue underline">Settings</Link> or via grievance email.
                 </li>
                 <li>
-                  <strong>Withdraw Consent &amp; Erasure (Right to be Forgotten):</strong> Disconnect any social channel in <Link href="/channels" className="text-apple-blue underline">Channels</Link>, permanently delete your account inside <strong>Settings &rarr; Danger Zone</strong>, or follow <Link href="/data-deletion" className="text-apple-blue underline">Data Deletion Instructions</Link>. Withdrawing consent does not affect processing carried out prior to withdrawal and terminates platform access requiring that data.
+                  <strong>Withdraw Consent &amp; Erasure (Right to be Forgotten):</strong> Disconnect any social channel in <Link href="/channels" className="text-apple-blue underline">Channels</Link>, permanently delete your account inside <strong>Settings &rarr; Danger Zone</strong> (or from the <Link href="/account-status" className="text-apple-blue underline">Account Status</Link> Danger Zone if your account is pending or restricted), or follow <Link href="/data-deletion" className="text-apple-blue underline">Data Deletion Instructions</Link>. Withdrawing consent does not affect processing carried out prior to withdrawal and terminates platform access requiring that data.
                 </li>
                 <li>
                   <strong>Nominate (Section 14):</strong> Designate a nominee who may exercise your data protection rights on your behalf in the event of your death or incapacity by emailing our Grievance Officer.

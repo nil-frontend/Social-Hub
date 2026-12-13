@@ -96,18 +96,28 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
     }
 
     const data = res.data;
+    const rawCatId = String(data.recommendedCategoryId || "").trim();
+    const safeCategoryId = /^\d{1,4}$/.test(rawCatId) ? rawCatId : "22";
+    const safeTitle =
+      (data.titles && typeof data.titles === "object" && data.titles[tone]) ||
+      data.selectedTitle ||
+      "";
     setResult(data);
     setSelectedTitleType(tone);
-    setActiveTitle(data.titles[tone] || data.selectedTitle);
-    setActiveDescription(data.description);
-    setActiveTags(data.tags);
-    setActiveCategoryId(data.recommendedCategoryId || "22");
+    setActiveTitle(safeTitle);
+    setActiveDescription(data.description || "");
+    setActiveTags(Array.isArray(data.tags) ? data.tags : []);
+    setActiveCategoryId(safeCategoryId);
   };
 
   const handleTitleSelect = (type: "viral" | "educational" | "storytelling") => {
     if (!result) return;
     setSelectedTitleType(type);
-    setActiveTitle(result.titles[type]);
+    const nextTitle =
+      (result.titles && typeof result.titles === "object" && result.titles[type]) ||
+      result.selectedTitle ||
+      "";
+    setActiveTitle(nextTitle);
   };
 
   const handleCopyText = (text: string, section: string) => {

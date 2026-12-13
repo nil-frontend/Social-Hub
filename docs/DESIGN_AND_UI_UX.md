@@ -47,7 +47,7 @@ Social-Hub follows a high-contrast monochrome **Crisp Studio / Daylight Canvas**
 RootLayout (src/app/layout.tsx)
 ├── PublicNavGate -> GlobalNav (#0a0a0a sticky 48px header, user menu / Sign In)
 ├── BatchUploadProvider (non-blocking background batch queue state)
-│   ├── Public Pages (/, /login, /account-status, /privacy, /terms, /grievance, /data-deletion, /cookies)
+│   ├── Public Pages (/, /login, /reset-password, /account-status, /privacy, /terms, /grievance, /data-deletion, /cookies)
 │   └── WorkspaceShell (src/components/layout/workspace-shell.tsx)
 │       ├── Frosted Sub-Nav / Workspace Sidebar & Tab Links
 │       ├── SubNavFrosted (sticky page title + action bar)
@@ -67,7 +67,8 @@ RootLayout (src/app/layout.tsx)
 | `AppleBadge` | [badge.tsx](../src/components/ui/apple/badge.tsx) | Platform (`youtube`, `facebook`, `instagram`) & status (`success`, `warning`, `error`, `neutral`) pills |
 | `AppleInput` | [input.tsx](../src/components/ui/apple/input.tsx) | Monochrome hairline form input primitives |
 | `AlertBanner` | [alert-banner.tsx](../src/components/ui/alert-banner.tsx) | Actionable error/warning/info callouts |
-| `ConfirmModal` | [confirm-modal.tsx](../src/components/ui/confirm-modal.tsx) | Non-native confirmation modal for destructive actions |
+| `ConfirmModal` | [confirm-modal.tsx](../src/components/ui/confirm-modal.tsx) | Non-native confirmation modal for destructive actions (channel disconnect, key removal, account deletion) |
+| `PaginationBar` | [pagination-bar.tsx](../src/components/ui/pagination-bar.tsx) | Compact URL-link and stateful pagination bar across History, Admin, Drafts, and Analytics |
 | `LocalTime` | [local-time.tsx](../src/components/ui/local-time.tsx) | Hydration-safe UTC→local browser timestamp renderer |
 | `UndoToast` | [undo-toast.tsx](../src/components/ui/undo-toast.tsx) | Post-batch undo bar calling `cancelBatchDraftsAction` |
 

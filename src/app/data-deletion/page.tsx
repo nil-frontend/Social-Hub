@@ -50,8 +50,12 @@ export default function DataDeletionPage() {
                 <strong>Complete Self-Serve Account Deletion (Instant):</strong> Sign in to Social-Hub, open{" "}
                 <Link href="/settings" className="text-apple-blue underline">
                   Settings
-                </Link>
-                , scroll to the red <strong>Danger Zone</strong> section under Gemini Keys, click <strong>Delete Account</strong>, and type your account email to confirm. This permanently deletes your authentication account, profile, encrypted Gemini API key, all connected social tokens, drafts, tasks, and scheduled Storage videos immediately.
+                </Link>{" "}
+                (or the{" "}
+                <Link href="/account-status" className="text-apple-blue underline">
+                  Account Status
+                </Link>{" "}
+                page if your account is unverified, pending approval, expired, suspended, or declined), scroll to the red <strong>Danger Zone</strong> section, click <strong>Delete Account</strong>, and type your account email to confirm. This permanently deletes your authentication account, profile, encrypted Gemini API key, all connected social tokens, drafts, tasks, scheduled Storage videos, and email-keyed rate-limit entries while anonymizing audit-log details immediately.
               </li>
               <li>
                 <strong>Disconnect Individual Channels (Instant):</strong> Open{" "}

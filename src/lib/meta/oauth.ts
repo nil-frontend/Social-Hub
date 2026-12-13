@@ -313,14 +313,20 @@ export async function exchangeCodeForUserToken(
     throw new Error("Meta / Facebook App ID or App Secret missing from environment variables.");
   }
 
-  const url = new URL(`${META_GRAPH_BASE_URL}/oauth/access_token`);
-  url.searchParams.set("client_id", appId);
-  url.searchParams.set("client_secret", appSecret);
-  url.searchParams.set("redirect_uri", redirectUri);
-  url.searchParams.set("code", code);
+  const body = new URLSearchParams({
+    client_id: appId,
+    client_secret: appSecret,
+    redirect_uri: redirectUri,
+    code,
+  });
 
-  const res = await fetch(url.toString(), {
-    method: "GET",
+  const res = await fetch(`${META_GRAPH_BASE_URL}/oauth/access_token`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json",
+    },
+    body: body.toString(),
     signal: AbortSignal.timeout(15_000),
   });
 
@@ -346,14 +352,20 @@ export async function exchangeForLongLivedUserToken(
     throw new Error("Meta / Facebook App ID or App Secret missing from environment variables.");
   }
 
-  const url = new URL(`${META_GRAPH_BASE_URL}/oauth/access_token`);
-  url.searchParams.set("grant_type", "fb_exchange_token");
-  url.searchParams.set("client_id", appId);
-  url.searchParams.set("client_secret", appSecret);
-  url.searchParams.set("fb_exchange_token", shortLivedToken);
+  const body = new URLSearchParams({
+    grant_type: "fb_exchange_token",
+    client_id: appId,
+    client_secret: appSecret,
+    fb_exchange_token: shortLivedToken,
+  });
 
-  const res = await fetch(url.toString(), {
-    method: "GET",
+  const res = await fetch(`${META_GRAPH_BASE_URL}/oauth/access_token`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json",
+    },
+    body: body.toString(),
     signal: AbortSignal.timeout(15_000),
   });
 
@@ -379,10 +391,13 @@ export async function fetchFacebookPagesAndInstagram(
     "fields",
     "id,name,picture{url},access_token,category,instagram_business_account{id,username,profile_picture_url}"
   );
-  url.searchParams.set("access_token", userAccessToken);
 
   const res = await fetch(url.toString(), {
     method: "GET",
+    headers: {
+      Authorization: `Bearer ${userAccessToken}`,
+      Accept: "application/json",
+    },
     signal: AbortSignal.timeout(15_000),
   });
 
@@ -464,12 +479,15 @@ export async function fetchInstagramAccountsOnly(
   try {
     const assignedUrl = new URL(`${META_GRAPH_BASE_URL}/me/assigned_instagram_accounts`);
     assignedUrl.searchParams.set("fields", "id,username,profile_picture_url");
-    assignedUrl.searchParams.set("access_token", userAccessToken);
 
-  const assignedRes = await fetch(assignedUrl.toString(), {
-    method: "GET",
-    signal: AbortSignal.timeout(15_000),
-  });
+    const assignedRes = await fetch(assignedUrl.toString(), {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${userAccessToken}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(15_000),
+    });
     const assignedText = await assignedRes.text();
     appendDebugLog(`Tier 1 /me/assigned_instagram_accounts (${assignedRes.status}): ${assignedText}`);
 
@@ -501,10 +519,13 @@ export async function fetchInstagramAccountsOnly(
   try {
     const meClientUrl = new URL(`${META_GRAPH_BASE_URL}/me`);
     meClientUrl.searchParams.set("fields", "client_business_id");
-    meClientUrl.searchParams.set("access_token", userAccessToken);
 
     const meClientRes = await fetch(meClientUrl.toString(), {
       method: "GET",
+      headers: {
+        Authorization: `Bearer ${userAccessToken}`,
+        Accept: "application/json",
+      },
       signal: AbortSignal.timeout(15_000),
     });
     if (meClientRes.ok) {
@@ -515,10 +536,13 @@ export async function fetchInstagramAccountsOnly(
         // Check instagram_accounts on business
         const bizIgUrl = new URL(`${META_GRAPH_BASE_URL}/${bizId}/instagram_accounts`);
         bizIgUrl.searchParams.set("fields", "id,username,profile_picture_url");
-        bizIgUrl.searchParams.set("access_token", userAccessToken);
 
         const bizIgRes = await fetch(bizIgUrl.toString(), {
           method: "GET",
+          headers: {
+            Authorization: `Bearer ${userAccessToken}`,
+            Accept: "application/json",
+          },
           signal: AbortSignal.timeout(15_000),
         });
         const bizIgText = await bizIgRes.text();
@@ -553,10 +577,13 @@ export async function fetchInstagramAccountsOnly(
     try {
       const debugUrl = new URL(`${META_GRAPH_BASE_URL}/debug_token`);
       debugUrl.searchParams.set("input_token", userAccessToken);
-      debugUrl.searchParams.set("access_token", `${appId}|${appSecret}`);
 
       const debugRes = await fetch(debugUrl.toString(), {
         method: "GET",
+        headers: {
+          Authorization: `Bearer ${appId}|${appSecret}`,
+          Accept: "application/json",
+        },
         signal: AbortSignal.timeout(15_000),
       });
       appendDebugLog(`Tier 3 debug_token status: ${debugRes.status}`);
@@ -594,10 +621,13 @@ export async function fetchInstagramAccountsOnly(
           try {
             const igNodeUrl = new URL(`${META_GRAPH_BASE_URL}/${tid}`);
             igNodeUrl.searchParams.set("fields", "id,username,profile_picture_url");
-            igNodeUrl.searchParams.set("access_token", userAccessToken);
 
             const nodeRes = await fetch(igNodeUrl.toString(), {
               method: "GET",
+              headers: {
+                Authorization: `Bearer ${userAccessToken}`,
+                Accept: "application/json",
+              },
               signal: AbortSignal.timeout(15_000),
             });
             const nodeText = await nodeRes.text();
@@ -634,10 +664,13 @@ export async function fetchInstagramAccountsOnly(
   try {
     const igDirectUrl = new URL("https://graph.instagram.com/v21.0/me");
     igDirectUrl.searchParams.set("fields", "id,username,profile_picture_url");
-    igDirectUrl.searchParams.set("access_token", userAccessToken);
 
     const igDirectRes = await fetch(igDirectUrl.toString(), {
       method: "GET",
+      headers: {
+        Authorization: `Bearer ${userAccessToken}`,
+        Accept: "application/json",
+      },
       signal: AbortSignal.timeout(15_000),
     });
     const igDirectText = await igDirectRes.text();
@@ -678,10 +711,13 @@ export async function fetchInstagramAccountsOnly(
       "fields",
       "id,name,instagram_business_accounts{id,username,profile_picture_url},instagram_accounts{id,username,profile_picture_url}"
     );
-    meUrl.searchParams.set("access_token", userAccessToken);
 
     const meRes = await fetch(meUrl.toString(), {
       method: "GET",
+      headers: {
+        Authorization: `Bearer ${userAccessToken}`,
+        Accept: "application/json",
+      },
       signal: AbortSignal.timeout(15_000),
     });
     if (meRes.ok) {
@@ -713,10 +749,13 @@ export async function fetchInstagramAccountsOnly(
   try {
     const bizUrl = new URL(`${META_GRAPH_BASE_URL}/me/businesses`);
     bizUrl.searchParams.set("fields", "id,name,instagram_accounts{id,username,profile_picture_url}");
-    bizUrl.searchParams.set("access_token", userAccessToken);
 
     const bizRes = await fetch(bizUrl.toString(), {
       method: "GET",
+      headers: {
+        Authorization: `Bearer ${userAccessToken}`,
+        Accept: "application/json",
+      },
       signal: AbortSignal.timeout(15_000),
     });
     if (bizRes.ok) {
@@ -750,10 +789,13 @@ export async function fetchInstagramAccountsOnly(
       try {
         const igNodeUrl = new URL(`${META_GRAPH_BASE_URL}/${cid}`);
         igNodeUrl.searchParams.set("fields", "id,username,profile_picture_url");
-        igNodeUrl.searchParams.set("access_token", userAccessToken);
 
         const nodeRes = await fetch(igNodeUrl.toString(), {
           method: "GET",
+          headers: {
+            Authorization: `Bearer ${userAccessToken}`,
+            Accept: "application/json",
+          },
           signal: AbortSignal.timeout(15_000),
         });
         const nodeText = await nodeRes.text();
