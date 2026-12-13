@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import {
   DEFAULT_MAX_SINGLE_TAG_CHARS,
+  calculateYouTubeTagChars,
   mergeTagsFromRawInput,
 } from "@/lib/utils/tags";
 import { X, Tag as TagIcon, Copy, Check } from "lucide-react";
@@ -25,7 +26,8 @@ export const TagInput: React.FC<TagInputProps> = ({
   const [inputValue, setInputValue] = useState("");
   const [limitNotice, setLimitNotice] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const totalCharsUsed = tags.join(",").length;
+  const totalCharsUsed = calculateYouTubeTagChars(tags);
+  const isOverLimit = totalCharsUsed > maxTotalChars;
 
   useEffect(() => {
     if (!copied) return;
@@ -154,13 +156,16 @@ export const TagInput: React.FC<TagInputProps> = ({
           <span>Tags & Keywords</span>
         </label>
         <span
+          title="YouTube counts +2 quote characters for tags with spaces and +1 for each comma"
           className={`text-[11px] tabular-nums ${
-            totalCharsUsed > maxTotalChars * 0.9
+            isOverLimit
+              ? "text-rose-600 font-semibold"
+              : totalCharsUsed > maxTotalChars * 0.9
               ? "text-amber-600 font-medium"
               : "text-apple-ink-muted"
           }`}
         >
-          {totalCharsUsed}/{maxTotalChars} characters
+          {totalCharsUsed}/{maxTotalChars} YouTube chars
         </span>
       </div>
 
@@ -225,6 +230,11 @@ export const TagInput: React.FC<TagInputProps> = ({
         </button>
       </div>
 
+      {isOverLimit && (
+        <p className="text-[11px] text-rose-600 font-medium">
+          Saved tags exceed YouTube&apos;s {maxTotalChars}-char budget (including quotes on multi-word tags). Extra trailing tags will be trimmed automatically on YouTube upload, or remove a few tags above.
+        </p>
+      )}
       {limitNotice && (
         <p className="text-[11px] text-amber-700 font-medium">{limitNotice}</p>
       )}

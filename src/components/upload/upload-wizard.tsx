@@ -320,8 +320,9 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
     setIsConfirmModalOpen(true);
   };
 
-  const executeDistribute = async () => {
-    if (!videoFile || !title || selectedChannelIds.length === 0) return;
+  const executeDistribute = async (overrideChannels?: SocialAccount[]) => {
+    const isRetryOnly = Boolean(overrideChannels && overrideChannels.length > 0);
+    if (!videoFile || !title || (!isRetryOnly && selectedChannelIds.length === 0)) return;
 
     const scheduledTarget = isScheduled && scheduledDateTime ? scheduledDateTime : null;
     setIsDispatching(true);
@@ -347,7 +348,9 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
       if (draftRes.draft) onDraftSaved?.(draftRes.draft);
 
       // 2. Select target channels
-      const targetChannels = channels.filter((c) => selectedChannelIds.includes(c.id));
+      const targetChannels = isRetryOnly
+        ? overrideChannels!
+        : channels.filter((c) => selectedChannelIds.includes(c.id));
       let latestMap: Record<string, ChannelUploadProgress> = {};
 
       // 3. Launch multi-channel resumable upload pipeline
@@ -369,7 +372,11 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
         },
         onProgress: (newMap) => {
           latestMap = newMap;
-          setProgressMap(newMap);
+          if (isRetryOnly) {
+            setProgressMap((prev) => ({ ...prev, ...newMap }));
+          } else {
+            setProgressMap(newMap);
+          }
         },
       });
 
@@ -379,7 +386,16 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
       );
 
       if (!anySuccess && results.length > 0) {
-        toast.error("All selected channels failed to publish. Check details.");
+        toast.error(
+          isRetryOnly
+            ? "Retried channels still failed. Review the error hint or click Edit & Re-upload."
+            : "All selected channels failed to publish. Check details."
+        );
+        return;
+      }
+
+      if (isRetryOnly) {
+        toast.success("Retried channels completed!");
         return;
       }
 
@@ -413,6 +429,18 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
     } finally {
       setIsDispatching(false);
     }
+  };
+
+  const handleRetryFailedChannels = () => {
+    if (isDispatching) return;
+    const failedChannelIds = new Set(
+      Object.values(progressMap)
+        .filter((item) => item.status === "failed")
+        .map((item) => item.channelId)
+    );
+    const failedChannels = channels.filter((c) => failedChannelIds.has(c.id));
+    if (failedChannels.length === 0) return;
+    void executeDistribute(failedChannels);
   };
 
   const handleDistribute = () => {
@@ -1199,6 +1227,9 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
       <UploadProgressModal
         isOpen={isProgressModalOpen}
         onClose={() => setIsProgressModalOpen(false)}
+        onRetryFailed={handleRetryFailedChannels}
+        onEditAndRetry={() => setIsProgressModalOpen(false)}
+        isRetrying={isDispatching}
         videoTitle={title}
         progressMap={progressMap}
       />

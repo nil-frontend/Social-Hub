@@ -1,3 +1,5 @@
+import { sanitizeYouTubeTags } from "@/lib/utils/tags";
+
 /**
  * Multi-Platform Metadata Transformer
  *
@@ -50,21 +52,8 @@ export function formatYouTubePayload(
     }
   }
 
-  // Sanitize tags to strictly adhere to YouTube's 500-character combined limit
-  const sanitizedTags: string[] = [];
-  let currentTagChars = 0;
-
-  for (const tag of metadata.tags || []) {
-    const cleanTag = tag.trim().replace(/^#/, "");
-    if (!cleanTag) continue;
-
-    const addition = sanitizedTags.length > 0 ? cleanTag.length + 1 : cleanTag.length;
-    if (currentTagChars + addition > 480) {
-      break;
-    }
-    sanitizedTags.push(cleanTag);
-    currentTagChars += addition;
-  }
+  // Sanitize tags strictly within YouTube's weighted 500-char (quoted multi-word) limit
+  const sanitizedTags = sanitizeYouTubeTags(metadata.tags || [], 490, 50);
 
   return {
     title: title.slice(0, 100),

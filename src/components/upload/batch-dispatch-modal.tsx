@@ -1,7 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
+import toast from "react-hot-toast";
 import {
   CheckCircle2,
   AlertCircle,
@@ -19,7 +20,13 @@ import {
   ChevronUp,
   FileVideo,
   X,
+  Copy,
+  Check,
 } from "lucide-react";
+import {
+  buildErrorDiagnosticReport,
+  getUploadErrorHint,
+} from "@/lib/utils/error-hints";
 import type { ChannelUploadProgress } from "@/lib/youtube/dispatcher";
 
 export interface BatchItemDispatchStatus {
@@ -127,7 +134,28 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
   onStopRemaining,
   onClose,
 }) => {
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
   if (displayMode === "hidden" || itemsStatus.length === 0) return null;
+
+  const handleCopyBatchError = async (item: BatchItemDispatchStatus) => {
+    const failedChannel = Object.values(item.channelMap).find((c) => c.status === "failed");
+    const report = buildErrorDiagnosticReport({
+      platform: failedChannel?.platform || "batch",
+      channelName: failedChannel?.channelName || "Batch Queue",
+      videoTitle: item.title,
+      error: item.error || failedChannel?.error || "Unknown batch error",
+    });
+
+    try {
+      await navigator.clipboard.writeText(report);
+      setCopiedId(item.itemId);
+      toast.success("Batch error report copied.");
+      setTimeout(() => setCopiedId(null), 2000);
+    } catch {
+      toast.error("Could not copy error details.");
+    }
+  };
 
   const totalCount = itemsStatus.length;
   const completedCount = itemsStatus.filter(
@@ -440,7 +468,44 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
                     {item.title}
                   </p>
                   {item.error && (
-                    <p className="text-[11px] text-rose-600 truncate">{item.error}</p>
+                    <div className="mt-1 space-y-1">
+                      <div className="flex items-start gap-2">
+                        <p className="text-[11px] text-rose-700 break-words whitespace-pre-wrap">
+                          {item.error}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyBatchError(item)}
+                          title="Copy error report"
+                          className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] border border-rose-200 bg-rose-50 text-[10.5px] font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
+                        >
+                          {copiedId === item.itemId ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
+                      {getUploadErrorHint(
+                        Object.values(item.channelMap).find((c) => c.status === "failed")
+                          ?.platform || "youtube",
+                        item.error
+                      ) && (
+                        <p className="text-[10.5px] text-rose-600/90 leading-snug">
+                          {getUploadErrorHint(
+                            Object.values(item.channelMap).find((c) => c.status === "failed")
+                              ?.platform || "youtube",
+                            item.error
+                          )}
+                        </p>
+                      )}
+                    </div>
                   )}
                   {Object.values(item.channelMap)
                     .filter((c) => Boolean(c.playlistWarning))

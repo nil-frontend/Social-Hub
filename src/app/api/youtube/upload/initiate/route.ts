@@ -4,6 +4,7 @@ import { assertApprovedApiUser } from "@/lib/security/access-control";
 import { getValidAccessToken } from "@/lib/youtube/token-manager";
 import { parseBody, youtubeInitiateSchema } from "@/lib/validation/schemas";
 import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
+import { sanitizeYouTubeTags } from "@/lib/utils/tags";
 import {
   checkRateLimit,
   RATE_LIMITS,
@@ -12,6 +13,49 @@ import {
 
 const YOUTUBE_RESUMABLE_UPLOAD_INIT_URL =
   "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status";
+
+function formatYouTubeInitiateError(status: number, rawErrorText: string): string {
+  let rawMessage = `YouTube upload initialization failed (${status}).`;
+  let reason = "";
+
+  try {
+    const parsed = JSON.parse(rawErrorText);
+    if (parsed?.error?.message) {
+      rawMessage = String(parsed.error.message).slice(0, 240);
+    }
+    const firstReason = parsed?.error?.errors?.[0]?.reason;
+    if (typeof firstReason === "string") {
+      reason = firstReason;
+    }
+  } catch {
+    // Preserve safe generic status message
+  }
+
+  const lowerReason = reason.toLowerCase();
+  const lowerMsg = rawMessage.toLowerCase();
+
+  if (lowerReason === "invalidtags" || lowerMsg.includes("invalid video keywords")) {
+    return "YouTube rejected the video tags/keywords (combined quoted tags exceeded YouTube's 500-character limit or contained unsupported characters like < or >). Edit your tags and retry.";
+  }
+
+  if (
+    lowerReason === "quotaexceeded" ||
+    lowerReason === "dailylimitexceeded" ||
+    lowerMsg.includes("quota")
+  ) {
+    return "YouTube API daily quota limit reached. Please try again later.";
+  }
+
+  if (lowerReason === "uploadlimitexceeded") {
+    return "This YouTube channel reached its daily upload limit. Wait 24 hours or verify channel features in YouTube Studio.";
+  }
+
+  if (status === 401 || status === 403 || lowerReason === "forbidden") {
+    return `YouTube permission or authorization error (${status}): ${rawMessage}. Try reconnecting this YouTube channel in Channels.`;
+  }
+
+  return reason ? `YouTube error (${reason}): ${rawMessage}` : rawMessage;
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -85,7 +129,7 @@ export async function POST(request: NextRequest) {
     const videoSnippet = {
       title: title.slice(0, 100), // Max 100 chars
       description: description.slice(0, 5000), // Max 5000 chars
-      tags: Array.isArray(tags) ? tags.slice(0, 50) : [],
+      tags: sanitizeYouTubeTags(Array.isArray(tags) ? tags : [], 490, 50),
       categoryId: String(categoryId),
     };
 
@@ -112,15 +156,7 @@ export async function POST(request: NextRequest) {
     if (!initResponse.ok) {
       const errorText = await initResponse.text();
       console.error("YouTube Resumable Upload init failed:", initResponse.status, errorText);
-      let googleMessage = `YouTube upload initialization failed (${initResponse.status}).`;
-      try {
-        const parsed = JSON.parse(errorText);
-        if (parsed?.error?.message) {
-          googleMessage = String(parsed.error.message).slice(0, 200);
-        }
-      } catch {
-        // Keep safe generic message
-      }
+      const googleMessage = formatYouTubeInitiateError(initResponse.status, errorText);
       return NextResponse.json(
         { error: googleMessage },
         { status: initResponse.status >= 400 && initResponse.status < 600 ? initResponse.status : 502 }
