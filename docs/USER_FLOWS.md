@@ -79,9 +79,9 @@ flowchart TD
     B --> C{"Select Target Channels\n& Metadata / AI Assist"}
     C -->|"Click Generate with AI"| D["generateVideoMetadataAction()\nBYOK Gemini Key or ENV Fallback"]
     D --> C
-    C --> E{"Instagram selected\n& file > 50 MB?"}
-    E -->|"Yes, Hosted URL verified"| I["POST /api/storage/validate-url\n(DNS-pinned HTTPS probe)"]
-    E -->|"Yes, no Hosted URL"| H["Warning in DistributeConfirmModal:\nRecommended (Immediate) / Required (Scheduled)"]
+    C --> E{"Instagram or Facebook selected\n& file > 50 MB?"}
+    E -->|"Yes, Hosted URL verified\n(or auto-verified on Distribute)"| I["POST /api/storage/validate-url\n(DNS-pinned HTTPS probe)"]
+    E -->|"Yes, no Hosted URL\n(Red+Yellow >50MB alert)"| H["Warning + See Hosted URL Guide CTA\nin DistributeConfirmModal"]
     E -->|"No (<= 50 MB)"| M{"Immediate or Schedule?"}
     I --> F["DistributeConfirmModal -> dispatchMultiChannelUpload()"]
     H --> F
@@ -90,7 +90,7 @@ flowchart TD
     J --> F
 
     F --> YT["YouTube: Direct Browser Resumable PUT\n+ Optional <= 2MB Thumbnail & Playlist Add"]
-    F --> FB["Facebook: 4MB Chunks -> Transfer Proxy\n(native publish or 10m-30d schedule)"]
+    F --> FB["Facebook: Hosted file_url (if verified) or 4MB Chunks -> Transfer Proxy\n(native publish or 10m-30d schedule)"]
     F --> IG_NOW["Instagram Immediate: Container (video_url or rupload)\n-> Poll FINISHED -> media_publish"]
     F --> IG_SCH["Instagram Scheduled: POST /api/meta/instagram/schedule\nstatus='scheduled'"]
 ```
@@ -104,7 +104,7 @@ flowchart TD
 3. User sets shared template defaults (`{{hook}}`, `{{title}}`, `{{index}}`, `{{date}}`), copies/pastes comma-separated tags, optionally loads/saves presets in `localStorage`, or pastes titles in bulk.
 4. Optionally runs **AI Polish All** (`generateBatchMetadataAction`) to generate per-episode titles, 1-line hooks, and focused tags in one Gemini call (displaying a Settings API key prompt on `40*`/`50*` errors).
 5. Chooses start date/time and stagger interval (`4h`, `8h`, `12h`, `24h`, `48h`, `weekly`): updates apply live across all non-custom items while drag-and-drop reorder maintains sequence cleanly.
-6. User selects target channels and optional per-channel YouTube Playlists (`YouTubePlaylistPicker` shared cache across tabs).
+6. User selects target channels and optional per-channel YouTube Playlists (`YouTubePlaylistPicker` shared cache across tabs). When Instagram or Facebook is selected and any row exceeds `50 MB` without a verified Hosted Video URL, the row shows a red+amber `>50 MB` alert badge; clicking **Schedule Batch** auto-verifies any pasted unverified Hosted URLs via `/api/storage/validate-url` first and surfaces a confirmation warning + **See Hosted URL Guide** CTA if any `>50 MB` rows remain without a verified link.
 7. Clicking **Save Batch Draft** saves **one unified Batch Draft** (`saveBatchDraft` with `draft_type='batch'`); opening **Saved Drafts** and clicking **Continue Batch** restores all settings and auto-matches re-dropped local video files (`matchFilesToBatchDraftItems()`).
 8. `BatchUploadProvider` runs channel dispatches sequentially in background (`BatchDispatchModal` dock + `cancelBatchDraftsAction` 10s Undo) and cleans up completed restored batch drafts automatically.
 

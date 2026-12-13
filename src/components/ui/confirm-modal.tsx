@@ -23,6 +23,10 @@ interface ConfirmModalProps {
   warningTitle?: string;
   warningMessage?: string;
   warningItems?: string[];
+  warningAction?: {
+    label: string;
+    onClick: () => void;
+  };
 }
 
 export const ConfirmModal: React.FC<ConfirmModalProps> = ({
@@ -39,6 +43,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   warningTitle,
   warningMessage,
   warningItems = [],
+  warningAction,
 }) => {
   if (!isOpen) return null;
 
@@ -117,6 +122,18 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
                         </li>
                       ))}
                     </ul>
+                  )}
+                  {warningAction && (
+                    <div className="pt-1">
+                      <button
+                        type="button"
+                        onClick={warningAction.onClick}
+                        className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-amber-950 underline underline-offset-2 hover:text-amber-800 cursor-pointer"
+                      >
+                        <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+                        <span>{warningAction.label}</span>
+                      </button>
+                    </div>
                   )}
                 </div>
               </div>

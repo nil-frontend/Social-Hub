@@ -61,15 +61,26 @@ const safeMetaIdSchema = z
   .trim()
   .regex(/^[a-zA-Z0-9_-]{1,128}$/, "Invalid Meta identifier format.");
 
-export const facebookFinishSchema = z.object({
-  socialAccountId: uuidSchema,
-  uploadSessionId: safeMetaIdSchema,
-  videoId: safeMetaIdSchema.optional().nullable(),
-  title: z.string().max(255).optional().default("Untitled Video"),
-  description: z.string().max(5000).optional().default(""),
-  scheduledPublishAt: z.string().datetime({ offset: true }).nullable().optional().default(null),
-  taskId: uuidSchema.optional().nullable(),
-});
+export const facebookFinishSchema = z
+  .object({
+    socialAccountId: uuidSchema,
+    uploadSessionId: safeMetaIdSchema.optional().nullable(),
+    videoId: safeMetaIdSchema.optional().nullable(),
+    hostedVideoUrl: z
+      .string()
+      .trim()
+      .max(2048, "URL must be under 2048 characters.")
+      .url("Valid hostedVideoUrl is required.")
+      .optional()
+      .nullable(),
+    title: z.string().max(255).optional().default("Untitled Video"),
+    description: z.string().max(5000).optional().default(""),
+    scheduledPublishAt: z.string().datetime({ offset: true }).nullable().optional().default(null),
+    taskId: uuidSchema.optional().nullable(),
+  })
+  .refine((data) => Boolean(data.uploadSessionId || data.hostedVideoUrl), {
+    message: "Either uploadSessionId or hostedVideoUrl is required.",
+  });
 
 export const instagramInitiateSchema = z.object({
   socialAccountId: uuidSchema,

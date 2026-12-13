@@ -16,8 +16,13 @@ import {
 import { BatchDefaultsPanel } from "@/components/upload/batch-defaults-panel";
 import { BatchPasteTitlesModal } from "@/components/upload/batch-paste-titles-modal";
 import { BatchVideoPreviewModal } from "@/components/upload/batch-video-preview-modal";
+import { HostedUrlGuideModal } from "@/components/upload/hosted-url-guide-modal";
 import { YouTubePlaylistPicker } from "@/components/upload/youtube-playlist-picker";
 import { useBatchUpload } from "@/components/providers/batch-upload-provider";
+import {
+  formatMetaPlatformsLabel,
+  verifyHostedVideoUrlClient,
+} from "@/lib/storage/validate-hosted-url-client";
 import {
   DEFAULT_BATCH_CONFIG,
   cleanVideoFilename,
@@ -108,6 +113,8 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
   const [isGeneratingAI, setIsGeneratingAI] = useState(false);
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false);
   const [isSavingDrafts, setIsSavingDrafts] = useState(false);
+  const [isAutoVerifyingUrls, setIsAutoVerifyingUrls] = useState(false);
+  const [isHostedGuideOpen, setIsHostedGuideOpen] = useState(false);
   const [previewItemId, setPreviewItemId] = useState<string | null>(null);
 
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
@@ -152,6 +159,9 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
   ]);
 
   const hasInstagramSelected = selectedPlatforms.includes("instagram");
+  const hasFacebookSelected = selectedPlatforms.includes("facebook");
+  const hasMetaSelected = hasInstagramSelected || hasFacebookSelected;
+  const metaLabel = formatMetaPlatformsLabel(hasInstagramSelected, hasFacebookSelected);
 
   // Restore saved batch draft once per draft selection (never wipe files on background refreshes)
   useEffect(() => {
@@ -291,10 +301,18 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
   const handleDetailsChange = (
     id: string,
     patch: Partial<
-      Pick<BatchQueueItem, "hook" | "customDescription" | "customTags" | "hostedVideoUrl">
+      Pick<
+        BatchQueueItem,
+        | "hook"
+        | "customDescription"
+        | "customTags"
+        | "hostedVideoUrl"
+        | "pendingHostedUrl"
+        | "hostedUrlError"
+      >
     >
   ) => {
-    if (isBatchRunning) return;
+    if (isBatchRunning || isAutoVerifyingUrls) return;
     setQueue((prev) =>
       prev.map((item) => (item.id === id ? { ...item, ...patch } : item))
     );
@@ -532,17 +550,72 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
     }
   };
 
-  // Validate before opening confirmation modal
-  const handleOpenBatchConfirm = () => {
-    if (queue.length === 0) return;
+  // Validate & auto-verify any unverified pasted Hosted URLs before opening confirmation modal
+  const handleOpenBatchConfirm = async () => {
+    if (queue.length === 0 || isBatchRunning || isAutoVerifyingUrls) return;
     if (selectedChannelIds.length === 0) {
       setErrorMessage("Please select at least one connected channel for this batch.");
       return;
     }
 
+    const candidates = hasMetaSelected
+      ? queue.filter((item) => !item.hostedVideoUrl && item.pendingHostedUrl?.trim())
+      : [];
+
+    let workingQueue = queue;
+
+    if (candidates.length > 0) {
+      setIsAutoVerifyingUrls(true);
+      try {
+        const verifiedUpdates = new Map<
+          string,
+          { hostedVideoUrl?: string; pendingHostedUrl?: string; hostedUrlError?: string | null }
+        >();
+        let okCount = 0;
+        let failCount = 0;
+
+        for (const item of candidates) {
+          const res = await verifyHostedVideoUrlClient(item.pendingHostedUrl || "");
+          if (res.ok) {
+            okCount++;
+            verifiedUpdates.set(item.id, {
+              hostedVideoUrl: res.normalizedUrl,
+              pendingHostedUrl: res.normalizedUrl,
+              hostedUrlError: null,
+            });
+          } else {
+            failCount++;
+            verifiedUpdates.set(item.id, {
+              hostedVideoUrl: undefined,
+              hostedUrlError: res.error,
+            });
+          }
+        }
+
+        workingQueue = workingQueue.map((item) => {
+          const patch = verifiedUpdates.get(item.id);
+          return patch ? { ...item, ...patch } : item;
+        });
+        setQueue(workingQueue);
+
+        if (okCount > 0) {
+          toast.success(
+            `Auto-verified ${okCount} Hosted Video URL${okCount > 1 ? "s" : ""}.`
+          );
+        }
+        if (failCount > 0) {
+          toast.error(
+            `${failCount} pasted Hosted Video URL${failCount > 1 ? "s" : ""} failed verification. Review the alert or guide before confirming.`
+          );
+        }
+      } finally {
+        setIsAutoVerifyingUrls(false);
+      }
+    }
+
     if (hasFacebookLimit) {
       const now = Date.now();
-      const invalidItem = queue.find((item) => {
+      const invalidItem = workingQueue.find((item) => {
         const ms = new Date(item.scheduledAt).getTime();
         return ms - now < 10 * 60 * 1000 || ms - now > 30 * 24 * 60 * 60 * 1000;
       });
@@ -927,6 +1000,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
                     maxAttr={maxAttr}
                     hasFacebookLimit={hasFacebookLimit}
                     hasInstagramSelected={hasInstagramSelected}
+                    hasFacebookSelected={hasFacebookSelected}
                     onTitleChange={handleTitleChange}
                     onDetailsChange={handleDetailsChange}
                     onTimeConfirm={handleTimeConfirm}
@@ -975,10 +1049,17 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
               <AppleButton
                 type="button"
                 size="md"
-                onClick={handleOpenBatchConfirm}
-                isLoading={isBatchRunning}
-                loadingText="Queuing Batch..."
-                disabled={queue.length === 0 || selectedChannelIds.length === 0 || isBatchRunning}
+                onClick={() => void handleOpenBatchConfirm()}
+                isLoading={isBatchRunning || isAutoVerifyingUrls}
+                loadingText={
+                  isAutoVerifyingUrls ? "Verifying Hosted URLs..." : "Queuing Batch..."
+                }
+                disabled={
+                  queue.length === 0 ||
+                  selectedChannelIds.length === 0 ||
+                  isBatchRunning ||
+                  isAutoVerifyingUrls
+                }
                 className="shadow-apple-soft"
               >
                 <Calendar className="w-4 h-4 mr-1.5" />
@@ -1082,10 +1163,17 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
             <AppleButton
               size="lg"
               className="w-full shadow-apple-soft"
-              disabled={queue.length === 0 || selectedChannelIds.length === 0 || isBatchRunning}
-              isLoading={isBatchRunning}
-              loadingText="Queuing Batch..."
-              onClick={handleOpenBatchConfirm}
+              disabled={
+                queue.length === 0 ||
+                selectedChannelIds.length === 0 ||
+                isBatchRunning ||
+                isAutoVerifyingUrls
+              }
+              isLoading={isBatchRunning || isAutoVerifyingUrls}
+              loadingText={
+                isAutoVerifyingUrls ? "Verifying Hosted URLs..." : "Queuing Batch..."
+              }
+              onClick={() => void handleOpenBatchConfirm()}
             >
               <Calendar className="w-4 h-4 mr-1.5" />
               <span>
@@ -1116,23 +1204,32 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
           } onto your Content Calendar.`}
         confirmLabel={`Confirm & Schedule (${queue.length})`}
         warningTitle={
-          hasInstagramSelected &&
-            queue.some((q) => q.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES && !q.hostedVideoUrl)
-            ? "Instagram > 50 MB Videos Missing Hosted URL"
+          hasMetaSelected &&
+          queue.some((q) => q.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES && !q.hostedVideoUrl)
+            ? `${metaLabel} > 50 MB Distribution Warning`
             : undefined
         }
         warningMessage={
-          hasInstagramSelected &&
-            queue.some((q) => q.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES && !q.hostedVideoUrl)
-            ? "Upload and verify a Hosted Video URL (Google Drive / Dropbox / CDN) inside the slider drawer for these files, otherwise they will NOT be scheduled on Instagram:"
+          hasMetaSelected &&
+          queue.some((q) => q.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES && !q.hostedVideoUrl)
+            ? `${metaLabel} video distribution can fail (or be skipped for scheduled Instagram drops) if these > 50 MB files do not have a verified Hosted Video URL in their row drawer:`
             : undefined
         }
         warningItems={
-          hasInstagramSelected
+          hasMetaSelected
             ? queue
-              .filter((q) => q.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES && !q.hostedVideoUrl)
-              .map((q) => `${q.file.name} (${(q.file.size / (1024 * 1024)).toFixed(1)} MB)`)
+                .filter((q) => q.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES && !q.hostedVideoUrl)
+                .map((q) => `${q.file.name} (${(q.file.size / (1024 * 1024)).toFixed(1)} MB)`)
             : []
+        }
+        warningAction={
+          hasMetaSelected &&
+          queue.some((q) => q.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES && !q.hostedVideoUrl)
+            ? {
+                label: "See Hosted URL Guide",
+                onClick: () => setIsHostedGuideOpen(true),
+              }
+            : undefined
         }
         details={[
           { label: "Total Videos", value: `${queue.length}` },
@@ -1198,6 +1295,11 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
         onSelectIndex={(idx) => {
           if (queue[idx]) setPreviewItemId(queue[idx].id);
         }}
+      />
+
+      <HostedUrlGuideModal
+        isOpen={isHostedGuideOpen}
+        onClose={() => setIsHostedGuideOpen(false)}
       />
     </div>
   );

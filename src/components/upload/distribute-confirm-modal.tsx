@@ -5,22 +5,25 @@ import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { YOUTUBE_CATEGORIES } from "@/lib/youtube/categories";
+import { HostedUrlGuideModal } from "@/components/upload/hosted-url-guide-modal";
+import { formatMetaPlatformsLabel } from "@/lib/storage/validate-hosted-url-client";
 import type { SocialAccount } from "@/types/database";
 import type { VideoMetadata } from "@/components/upload/video-dropzone";
-import { 
-  X, 
-  UploadCloud, 
-  Tv, 
-  Check, 
-  Clock, 
-  Film, 
-  AlertCircle, 
+import {
+  X,
+  UploadCloud,
+  Tv,
+  Check,
+  Clock,
+  Film,
+  AlertCircle,
   AlertTriangle,
-  Tag, 
-  Eye, 
+  HelpCircle,
+  Tag,
+  Eye,
   Layers,
   Share2,
-  Instagram 
+  Instagram,
 } from "lucide-react";
 
 interface DistributeConfirmModalProps {
@@ -39,6 +42,7 @@ interface DistributeConfirmModalProps {
   isScheduled: boolean;
   scheduledDateTime: string;
   verifiedHostedUrl?: string | null;
+  hostedUrlError?: string | null;
   channels: SocialAccount[];
   selectedChannelIds: string[];
   onToggleChannel: (id: string) => void;
@@ -61,6 +65,7 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
   isScheduled,
   scheduledDateTime,
   verifiedHostedUrl,
+  hostedUrlError,
   channels,
   selectedChannelIds,
   onToggleChannel,
@@ -68,6 +73,7 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
   onDeselectAll,
 }) => {
   const [thumbnailPreview, setThumbnailPreview] = useState<string | null>(null);
+  const [isGuideOpen, setIsGuideOpen] = useState(false);
 
   useEffect(() => {
     if (!thumbnailFile) {
@@ -91,9 +97,14 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
   const hasInstagramSelected = channels.some(
     (c) => selectedChannelIds.includes(c.id) && c.platform === "instagram"
   );
+  const hasFacebookSelected = channels.some(
+    (c) => selectedChannelIds.includes(c.id) && c.platform === "facebook"
+  );
+  const hasMetaSelected = hasInstagramSelected || hasFacebookSelected;
+  const metaLabel = formatMetaPlatformsLabel(hasInstagramSelected, hasFacebookSelected);
   const isOver50Mb = Boolean(videoFile && videoFile.size > 50 * 1024 * 1024);
-  const showIgOver50MbWarning = Boolean(
-    hasInstagramSelected && isOver50Mb && !verifiedHostedUrl
+  const showMetaOver50MbWarning = Boolean(
+    hasMetaSelected && isOver50Mb && !verifiedHostedUrl
   );
 
   return (
@@ -304,43 +315,59 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
               </div>
             )}
 
-            {showIgOver50MbWarning && videoFile && (
-              <div className="p-3 rounded-[6px] bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
-                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+            {hostedUrlError && (
+              <div className="p-3 rounded-[6px] bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600 mt-0.5" />
                 <div className="space-y-1">
-                  <p className="font-semibold text-amber-950">
-                    {isScheduled
-                      ? "Instagram Scheduled Upload > 50 MB Warning"
-                      : "Instagram > 50 MB Direct Stream Warning"}
+                  <p className="font-semibold text-rose-950">
+                    Hosted Video URL Auto-Verification Failed
                   </p>
-                  <p className="leading-snug">
-                    {isScheduled ? (
-                      <>
-                        <span className="font-mono font-medium">{videoFile.name}</span> ({formattedFileSize}) exceeds Supabase Free&apos;s 50 MB storage cap. Close this dialog and verify a{" "}
-                        <strong>Hosted Video URL</strong> (Google Drive / Dropbox / CDN) under Step 1, or{" "}
-                        <strong>{videoFile.name}</strong> will NOT be scheduled on Instagram.
-                      </>
-                    ) : (
-                      <>
-                        <span className="font-mono font-medium">{videoFile.name}</span> ({formattedFileSize}) exceeds 50 MB — direct browser upload to Instagram often fails or times out on large files. Adding a{" "}
-                        <strong>Hosted Video URL</strong> under Step 1 lets Instagram fetch it reliably without streaming from your browser.
-                      </>
-                    )}
-                  </p>
+                  <p className="leading-snug">{hostedUrlError}</p>
                 </div>
               </div>
             )}
 
-            {hasInstagramSelected && verifiedHostedUrl && (
+            {showMetaOver50MbWarning && videoFile && (
+              <div className="p-3 rounded-[6px] bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+                <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600 mt-0.5" />
+                <div className="space-y-1.5 flex-1">
+                  <p className="font-semibold text-amber-950 flex items-center gap-1.5">
+                    <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                    <span>{metaLabel} Video Distribution &gt; 50 MB Alert</span>
+                  </p>
+                  <p className="leading-snug">
+                    <span className="font-mono font-medium">{videoFile.name}</span> ({formattedFileSize}) exceeds 50 MB without a verified Hosted Video URL.{" "}
+                    <strong>{metaLabel}</strong> video distribution{" "}
+                    {hasInstagramSelected && isScheduled
+                      ? "will be skipped/fail on Instagram and can fail on Facebook"
+                      : "can fail or time out during large browser streaming"}{" "}
+                    unless you paste &amp; verify a{" "}
+                    <strong>Hosted Video URL</strong> (Google Drive / Dropbox / CDN) under Step 1.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setIsGuideOpen(true)}
+                    className="inline-flex items-center gap-1 text-[11.5px] font-semibold text-amber-950 underline underline-offset-2 hover:text-amber-800 cursor-pointer"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>See Hosted URL Guide</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {hasMetaSelected && verifiedHostedUrl && (
               <div className="p-3 rounded-[6px] bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 flex items-center gap-2">
                 <Check className="w-4 h-4 shrink-0 text-emerald-600" />
                 <span>
-                  Instagram will use your verified <strong>Hosted Video URL</strong> instead of {isScheduled ? "Supabase Storage" : "browser rupload"}.
+                  {metaLabel} will use your verified <strong>Hosted Video URL</strong> instead of {hasInstagramSelected && isScheduled ? "Supabase Storage / chunked upload" : "browser streaming"}.
                 </span>
               </div>
             )}
           </div>
         </div>
+
+        <HostedUrlGuideModal isOpen={isGuideOpen} onClose={() => setIsGuideOpen(false)} />
 
         {/* Modal Footer */}
         <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-t border-apple-hairline flex flex-wrap items-center justify-end gap-2.5 bg-apple-parchment/30 shrink-0">

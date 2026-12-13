@@ -5,6 +5,7 @@ export interface FacebookUploadOptions {
     title: string;
     description: string;
     scheduledPublishAt?: string | null;
+    hostedVideoUrl?: string | null;
   };
   taskId?: string;
   onProgress?: (percent: number, speedBytesPerSec: number) => void;
@@ -21,6 +22,42 @@ export async function uploadToFacebookPage(
   options: FacebookUploadOptions
 ): Promise<FacebookUploadResult> {
   const { videoFile, socialAccountId, metadata, taskId, onProgress } = options;
+  const hostedUrl = metadata.hostedVideoUrl?.trim() || null;
+
+  if (hostedUrl) {
+    if (onProgress) {
+      onProgress(65, 0);
+    }
+
+    const finishRes = await fetch("/api/meta/facebook/upload/finish", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        socialAccountId,
+        hostedVideoUrl: hostedUrl,
+        title: metadata.title,
+        description: metadata.description,
+        scheduledPublishAt: metadata.scheduledPublishAt || null,
+        taskId,
+      }),
+    });
+
+    if (!finishRes.ok) {
+      const errData = await finishRes.json().catch(() => ({}));
+      throw new Error(errData.error || `Facebook finish failed with status ${finishRes.status}`);
+    }
+
+    const result = await finishRes.json();
+    if (onProgress) {
+      onProgress(100, 0);
+    }
+
+    return {
+      videoId: result.videoId,
+      videoUrl: result.videoUrl,
+    };
+  }
+
   const fileSize = videoFile.size;
 
   // 1. Initiate upload session

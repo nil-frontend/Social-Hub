@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import {
   Link2,
@@ -12,12 +12,21 @@ import {
   X,
 } from "lucide-react";
 import { HostedUrlGuideModal } from "@/components/upload/hosted-url-guide-modal";
+import {
+  formatMetaPlatformsLabel,
+  verifyHostedVideoUrlClient,
+} from "@/lib/storage/validate-hosted-url-client";
 
 interface HostedUrlFieldProps {
   verifiedUrl?: string;
   onVerifiedUrlChange: (url: string | undefined) => void;
+  rawInputUrl?: string;
+  onRawInputChange?: (raw: string) => void;
+  externalError?: string | null;
   fileName?: string;
   fileSizeBytes?: number;
+  hasInstagram?: boolean;
+  hasFacebook?: boolean;
   isScheduled?: boolean;
   compact?: boolean;
 }
@@ -25,12 +34,17 @@ interface HostedUrlFieldProps {
 export const HostedUrlField: React.FC<HostedUrlFieldProps> = ({
   verifiedUrl,
   onVerifiedUrlChange,
+  rawInputUrl,
+  onRawInputChange,
+  externalError,
   fileName,
   fileSizeBytes,
+  hasInstagram = true,
+  hasFacebook = false,
   isScheduled = true,
   compact = false,
 }) => {
-  const [inputUrl, setInputUrl] = useState(verifiedUrl || "");
+  const [localInputUrl, setLocalInputUrl] = useState(rawInputUrl ?? verifiedUrl ?? "");
   const [isValidating, setIsValidating] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [verifiedInfo, setVerifiedInfo] = useState<{
@@ -39,8 +53,20 @@ export const HostedUrlField: React.FC<HostedUrlFieldProps> = ({
   } | null>(null);
   const [isGuideOpen, setIsGuideOpen] = useState(false);
 
+  const inputUrl = rawInputUrl !== undefined ? rawInputUrl : localInputUrl;
+
+  useEffect(() => {
+    if (verifiedUrl && rawInputUrl === undefined) {
+      setLocalInputUrl(verifiedUrl);
+    }
+  }, [verifiedUrl, rawInputUrl]);
+
   const handleInputChange = (val: string) => {
-    setInputUrl(val);
+    if (onRawInputChange) {
+      onRawInputChange(val);
+    } else {
+      setLocalInputUrl(val);
+    }
     setValidationError(null);
     setVerifiedInfo(null);
     if (verifiedUrl) {
@@ -49,55 +75,47 @@ export const HostedUrlField: React.FC<HostedUrlFieldProps> = ({
   };
 
   const handleValidate = async () => {
-    if (!inputUrl.trim()) {
-      setValidationError("Paste a Google Drive, Dropbox, or direct HTTPS MP4 link first.");
-      return;
-    }
-
     setIsValidating(true);
     setValidationError(null);
 
-    try {
-      const res = await fetch("/api/storage/validate-url", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: inputUrl.trim() }),
-      });
+    const res = await verifyHostedVideoUrlClient(inputUrl);
+    setIsValidating(false);
 
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.valid || !data.normalizedUrl) {
-        const msg = data.error || "URL failed video reachability check.";
-        setValidationError(msg);
-        onVerifiedUrlChange(undefined);
-        toast.error(msg);
-        return;
-      }
-
-      onVerifiedUrlChange(data.normalizedUrl);
-      setInputUrl(data.normalizedUrl);
-      setVerifiedInfo({
-        provider: data.provider || "direct",
-        sizeBytes: typeof data.sizeBytes === "number" ? data.sizeBytes : null,
-      });
-      toast.success("Hosted video URL verified & reachable.");
-    } catch (err: any) {
-      const msg = err?.message || "Failed to validate Hosted Video URL.";
-      setValidationError(msg);
+    if (!res.ok) {
+      setValidationError(res.error);
       onVerifiedUrlChange(undefined);
-      toast.error(msg);
-    } finally {
-      setIsValidating(false);
+      toast.error(res.error);
+      return;
     }
+
+    onVerifiedUrlChange(res.normalizedUrl);
+    if (onRawInputChange) {
+      onRawInputChange(res.normalizedUrl);
+    } else {
+      setLocalInputUrl(res.normalizedUrl);
+    }
+    setVerifiedInfo({
+      provider: res.provider,
+      sizeBytes: res.sizeBytes,
+    });
+    toast.success("Hosted video URL verified & reachable.");
   };
 
   const handleClear = () => {
-    setInputUrl("");
+    if (onRawInputChange) {
+      onRawInputChange("");
+    } else {
+      setLocalInputUrl("");
+    }
     setValidationError(null);
     setVerifiedInfo(null);
     onVerifiedUrlChange(undefined);
   };
 
+  const isOver50Mb = Boolean(fileSizeBytes && fileSizeBytes > 50 * 1024 * 1024);
   const sizeMb = fileSizeBytes ? `${(fileSizeBytes / (1024 * 1024)).toFixed(1)} MB` : null;
+  const metaLabel = formatMetaPlatformsLabel(hasInstagram, hasFacebook);
+  const displayError = validationError || externalError || null;
 
   return (
     <div
@@ -109,9 +127,16 @@ export const HostedUrlField: React.FC<HostedUrlFieldProps> = ({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5 min-w-0">
-          <Link2 className="w-3.5 h-3.5 text-[#111827] shrink-0" />
+          {isOver50Mb && !verifiedUrl ? (
+            <AlertCircle
+              className="w-3.5 h-3.5 text-rose-600 shrink-0"
+              aria-label="Action needed for >50 MB Meta upload"
+            />
+          ) : (
+            <Link2 className="w-3.5 h-3.5 text-[#111827] shrink-0" />
+          )}
           <span className="text-[12px] font-semibold text-[#111827]">
-            Hosted Video URL (Instagram {fileSizeBytes && fileSizeBytes > 50 * 1024 * 1024 ? ">50 MB" : "Reels"})
+            Hosted Video URL ({metaLabel} {isOver50Mb ? ">50 MB" : "Videos"})
           </span>
           {sizeMb && !verifiedUrl && (
             <span className="text-[11px] font-mono text-amber-800 tabular-nums">
@@ -126,19 +151,19 @@ export const HostedUrlField: React.FC<HostedUrlFieldProps> = ({
           className="inline-flex items-center gap-1 text-[11px] font-medium text-[#111827] hover:underline cursor-pointer"
         >
           <HelpCircle className="w-3 h-3" />
-          <span>How to get Hosted URL</span>
+          <span>See Hosted URL Guide</span>
         </button>
       </div>
 
       {!verifiedUrl && fileName && (
         <p className="text-[11.5px] text-amber-900 leading-snug">
-          {isScheduled ? (
+          {hasInstagram && isScheduled ? (
             <>
-              <strong className="font-semibold">{fileName}</strong> exceeds Supabase Free&apos;s 50 MB storage cap. Paste &amp; verify a public Google Drive, Dropbox, or CDN MP4 URL — otherwise this video will not be scheduled on Instagram.
+              <strong className="font-semibold">{fileName}</strong> exceeds 50 MB. Paste &amp; verify a public Google Drive, Dropbox, or CDN MP4 URL — otherwise <strong>{metaLabel}</strong> distribution will fail or be skipped for scheduled Instagram drops.
             </>
           ) : (
             <>
-              <strong className="font-semibold">{fileName}</strong> exceeds 50 MB — direct browser streaming to Instagram frequently fails or times out on large files. Paste &amp; verify a public Google Drive, Dropbox, or CDN MP4 URL so Meta fetches the Reel reliably.
+              <strong className="font-semibold">{fileName}</strong> exceeds 50 MB — direct browser streaming or chunked upload to <strong>{metaLabel}</strong> can fail or time out on large files. Paste &amp; verify a public Google Drive, Dropbox, or CDN MP4 URL so Meta fetches it reliably.
             </>
           )}
         </p>
@@ -189,26 +214,26 @@ export const HostedUrlField: React.FC<HostedUrlFieldProps> = ({
             {verifiedInfo?.sizeBytes
               ? ` • ${(verifiedInfo.sizeBytes / (1024 * 1024)).toFixed(1)} MB`
               : ""}
-            {isScheduled
-              ? " — skips Supabase Storage."
-              : " — ready for direct Instagram Reels fetch."}
+            {hasInstagram && isScheduled
+              ? ` — ready for ${metaLabel} (skips Supabase Storage).`
+              : ` — ready for direct ${metaLabel} fetch.`}
           </span>
         </div>
       )}
 
-      {inputUrl.trim().length > 0 && !verifiedUrl && !validationError && !isValidating && (
+      {inputUrl.trim().length > 0 && !verifiedUrl && !displayError && !isValidating && (
         <div className="flex items-start gap-1.5 text-[11.5px] text-amber-800 font-medium">
-          <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+          <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
           <span className="leading-snug">
-            Not verified yet &mdash; click <strong>Verify URL</strong> above before distributing so Instagram uses this link.
+            Link pasted but not verified yet &mdash; click <strong>Verify URL</strong> or Distribute will auto-verify it before publishing.
           </span>
         </div>
       )}
 
-      {validationError && (
+      {displayError && (
         <div className="flex items-start gap-1.5 text-[11.5px] text-rose-700">
           <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
-          <span className="leading-snug">{validationError}</span>
+          <span className="leading-snug">{displayError}</span>
         </div>
       )}
 

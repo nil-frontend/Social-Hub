@@ -11,6 +11,8 @@ import {
   facebookFinishSchema,
   validateFacebookScheduleWindow,
 } from "@/lib/validation/schemas";
+import { normalizeHostedVideoUrl } from "@/lib/storage/hosted-url";
+import { assertHostnameResolvesPublicly } from "@/lib/security/url-safety";
 import {
   checkRateLimit,
   RATE_LIMITS,
@@ -41,11 +43,26 @@ export async function POST(request: NextRequest) {
       socialAccountId,
       uploadSessionId,
       videoId,
+      hostedVideoUrl,
       title,
       description,
       scheduledPublishAt,
       taskId,
     } = parsed.data;
+
+    let cleanHostedUrl: string | null = null;
+    if (hostedVideoUrl) {
+      try {
+        cleanHostedUrl = normalizeHostedVideoUrl(hostedVideoUrl).normalizedUrl;
+        await assertHostnameResolvesPublicly(new URL(cleanHostedUrl).hostname);
+      } catch (urlErr: unknown) {
+        const msg =
+          urlErr instanceof Error && urlErr.message
+            ? urlErr.message
+            : "Hosted Video URL failed security validation.";
+        return NextResponse.json({ error: msg }, { status: 400 });
+      }
+    }
 
     if (scheduledPublishAt) {
       const fbWin = validateFacebookScheduleWindow(scheduledPublishAt);
@@ -73,16 +90,25 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 3. Finalize upload session via Graph API
-    const finishUrl = `https://graph.facebook.com/${META_GRAPH_VERSION}/${pageId}/videos`;
+    // 3. Finalize upload session or publish directly via verified Hosted Video URL (`file_url`)
+    const finishUrl = cleanHostedUrl
+      ? `https://graph-video.facebook.com/${META_GRAPH_VERSION}/${pageId}/videos`
+      : `https://graph.facebook.com/${META_GRAPH_VERSION}/${pageId}/videos`;
 
-    const finishPayload: Record<string, any> = {
-      upload_phase: "finish",
-      upload_session_id: uploadSessionId,
-      title: title?.slice(0, 255) || "Untitled Video",
-      description: description?.slice(0, 5000) || "",
-      published: !isScheduled,
-    };
+    const finishPayload: Record<string, any> = cleanHostedUrl
+      ? {
+          file_url: cleanHostedUrl,
+          title: title?.slice(0, 255) || "Untitled Video",
+          description: description?.slice(0, 5000) || "",
+          published: !isScheduled,
+        }
+      : {
+          upload_phase: "finish",
+          upload_session_id: uploadSessionId,
+          title: title?.slice(0, 255) || "Untitled Video",
+          description: description?.slice(0, 5000) || "",
+          published: !isScheduled,
+        };
 
     if (scheduledUnixTime) {
       finishPayload.scheduled_publish_time = scheduledUnixTime;
@@ -95,7 +121,7 @@ export async function POST(request: NextRequest) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify(finishPayload),
-      signal: AbortSignal.timeout(20_000),
+      signal: AbortSignal.timeout(30_000),
     });
 
     const data = await res.json().catch(() => ({}));

@@ -12,6 +12,7 @@ import {
   Check,
   X,
   SlidersHorizontal,
+  AlertCircle,
 } from "lucide-react";
 import { formatLocalDateTimeInput } from "@/lib/utils/schedule-bounds";
 import { TagInput } from "@/components/upload/tag-input";
@@ -33,11 +34,20 @@ interface SortableBatchItemProps {
   maxAttr?: string;
   hasFacebookLimit: boolean;
   hasInstagramSelected?: boolean;
+  hasFacebookSelected?: boolean;
   onTitleChange: (id: string, title: string) => void;
   onDetailsChange: (
     id: string,
     patch: Partial<
-      Pick<BatchQueueItem, "hook" | "customDescription" | "customTags" | "hostedVideoUrl">
+      Pick<
+        BatchQueueItem,
+        | "hook"
+        | "customDescription"
+        | "customTags"
+        | "hostedVideoUrl"
+        | "pendingHostedUrl"
+        | "hostedUrlError"
+      >
     >
   ) => void;
   onTimeConfirm: (id: string, isoString: string) => void;
@@ -60,6 +70,7 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
   maxAttr,
   hasFacebookLimit,
   hasInstagramSelected = false,
+  hasFacebookSelected = false,
   onTitleChange,
   onDetailsChange,
   onTimeConfirm,
@@ -75,10 +86,12 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
     item.hook?.trim() ||
     item.customDescription?.trim() ||
     (item.customTags && item.customTags.length > 0) ||
-    item.hostedVideoUrl
+    item.hostedVideoUrl ||
+    item.pendingHostedUrl?.trim()
   );
+  const hasMetaSelected = hasInstagramSelected || hasFacebookSelected;
   const exceedsStorageFreeLimit =
-    hasInstagramSelected && item.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES;
+    hasMetaSelected && item.file.size > SUPABASE_FREE_FILE_LIMIT_BYTES;
   const resolvedPreview = resolveBatchItemMetadata(item, index, defaults);
 
   const dropDate = new Date(item.scheduledAt);
@@ -186,13 +199,23 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsDetailsOpen(true)}
-                  className={`px-1.5 py-0.5 rounded-[4px] border font-sans text-[10px] font-medium shrink-0 cursor-pointer ${item.hostedVideoUrl
+                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] border font-sans text-[10px] font-medium shrink-0 cursor-pointer ${
+                    item.hostedVideoUrl
                       ? "bg-emerald-50 border-emerald-200 text-emerald-700"
                       : "bg-amber-50 border-amber-200 text-amber-800 hover:bg-amber-100"
-                    }`}
-                  title="Configure Hosted Video URL for >50 MB Instagram Reel"
+                  }`}
+                  title="Hosted Video URL required/recommended for >50 MB Instagram & Facebook uploads"
                 >
-                  {item.hostedVideoUrl ? "Hosted URL Ready" : ">50 MB • Add Hosted URL"}
+                  {!item.hostedVideoUrl && (
+                    <AlertCircle className="w-3 h-3 text-rose-600 shrink-0" />
+                  )}
+                  <span>
+                    {item.hostedVideoUrl
+                      ? "Hosted URL Ready"
+                      : item.pendingHostedUrl?.trim()
+                        ? ">50 MB • Unverified URL"
+                        : ">50 MB • Add Hosted URL"}
+                  </span>
                 </button>
               )}
             </div>
@@ -348,15 +371,26 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
             maxTotalChars={300}
           />
 
-          {hasInstagramSelected && (
+          {hasMetaSelected && (
             <HostedUrlField
               compact
               verifiedUrl={item.hostedVideoUrl}
-              onVerifiedUrlChange={(url) =>
-                onDetailsChange(item.id, { hostedVideoUrl: url })
+              rawInputUrl={item.pendingHostedUrl ?? item.hostedVideoUrl ?? ""}
+              onRawInputChange={(raw) =>
+                onDetailsChange(item.id, { pendingHostedUrl: raw, hostedUrlError: null })
               }
+              onVerifiedUrlChange={(url) =>
+                onDetailsChange(item.id, {
+                  hostedVideoUrl: url,
+                  hostedUrlError: null,
+                  ...(url ? { pendingHostedUrl: url } : {}),
+                })
+              }
+              externalError={item.hostedUrlError}
               fileName={exceedsStorageFreeLimit ? item.file.name : undefined}
               fileSizeBytes={exceedsStorageFreeLimit ? item.file.size : undefined}
+              hasInstagram={hasInstagramSelected}
+              hasFacebook={hasFacebookSelected}
             />
           )}
 

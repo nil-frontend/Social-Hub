@@ -18,6 +18,10 @@ import { UploadProgressModal } from "@/components/upload/upload-progress-modal";
 import { DistributeConfirmModal } from "@/components/upload/distribute-confirm-modal";
 import { AIMetadataModal } from "@/components/upload/ai-metadata-modal";
 import { SUPABASE_FREE_FILE_LIMIT_BYTES } from "@/lib/storage/hosted-url";
+import {
+  formatMetaPlatformsLabel,
+  verifyHostedVideoUrlClient,
+} from "@/lib/storage/validate-hosted-url-client";
 import { showPublishGraceToast, showScheduledUndoToast } from "@/components/ui/undo-toast";
 import { YOUTUBE_CATEGORIES } from "@/lib/youtube/categories";
 import { saveVideoDraft } from "@/app/actions/drafts";
@@ -89,6 +93,9 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
   const [isScheduled, setIsScheduled] = useState(false);
   const [scheduledDateTime, setScheduledDateTime] = useState("");
   const [hostedVideoUrl, setHostedVideoUrl] = useState<string | undefined>(undefined);
+  const [rawHostedUrlInput, setRawHostedUrlInput] = useState("");
+  const [isAutoVerifyingUrl, setIsAutoVerifyingUrl] = useState(false);
+  const [autoVerifyUrlError, setAutoVerifyUrlError] = useState<string | null>(null);
   const [showOptionalHostedUrl, setShowOptionalHostedUrl] = useState(false);
   const [youtubePlaylistByChannel, setYoutubePlaylistByChannel] = useState<Record<string, string>>({});
 
@@ -117,6 +124,8 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
     setVideoMetadata(null);
     setThumbnailFile(null);
     setHostedVideoUrl(undefined);
+    setRawHostedUrlInput("");
+    setAutoVerifyUrlError(null);
     setShowOptionalHostedUrl(false);
 
     setDraftNotice(
@@ -175,6 +184,8 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
     setVideoFile(file);
     setVideoMetadata(meta);
     setHostedVideoUrl(undefined);
+    setRawHostedUrlInput("");
+    setAutoVerifyUrlError(null);
     setShowOptionalHostedUrl(false);
     if (!title) {
       const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[-_]/g, " ");
@@ -186,6 +197,8 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
     setVideoFile(null);
     setVideoMetadata(null);
     setHostedVideoUrl(undefined);
+    setRawHostedUrlInput("");
+    setAutoVerifyUrlError(null);
     setShowOptionalHostedUrl(false);
   };
 
@@ -262,6 +275,49 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
     } else {
       toast.error(res.error || "Failed to generate tags.");
     }
+  };
+
+  const hasInstagramSelected = selectedPlatforms.includes("instagram");
+  const hasFacebookSelected = selectedPlatforms.includes("facebook");
+  const hasMetaSelected = hasInstagramSelected || hasFacebookSelected;
+  const isOver50Mb = Boolean(videoFile && videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES);
+  const metaLabel = formatMetaPlatformsLabel(hasInstagramSelected, hasFacebookSelected);
+
+  const handleOpenConfirmModal = async () => {
+    if (
+      !videoFile ||
+      !title ||
+      selectedChannelIds.length === 0 ||
+      hasBlockingPreflightError ||
+      isDispatching ||
+      isGracePending ||
+      isAutoVerifyingUrl
+    ) {
+      return;
+    }
+
+    const trimmedRaw = rawHostedUrlInput.trim();
+    if (hasMetaSelected && trimmedRaw && !hostedVideoUrl) {
+      setIsAutoVerifyingUrl(true);
+      setAutoVerifyUrlError(null);
+      try {
+        const res = await verifyHostedVideoUrlClient(trimmedRaw);
+        if (res.ok) {
+          setHostedVideoUrl(res.normalizedUrl);
+          setRawHostedUrlInput(res.normalizedUrl);
+          setAutoVerifyUrlError(null);
+          toast.success("Hosted Video URL verified automatically.");
+        } else {
+          setHostedVideoUrl(undefined);
+          setAutoVerifyUrlError(res.error);
+          toast.error(`Hosted URL verification failed: ${res.error}`);
+        }
+      } finally {
+        setIsAutoVerifyingUrl(false);
+      }
+    }
+
+    setIsConfirmModalOpen(true);
   };
 
   const executeDistribute = async () => {
@@ -452,10 +508,23 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
         <div className="lg:col-span-2 space-y-6">
           {/* Step 1: Video File Dropzone */}
           <section className="space-y-2">
-            <h3 className="text-[15px] font-semibold text-apple-ink flex items-center justify-between">
+            <h3 className="text-[15px] font-semibold text-apple-ink flex flex-wrap items-center justify-between gap-2">
               <span>1. Video File</span>
               {videoFile && (
-                <span className="text-xs text-emerald-600 font-normal">Video Ready</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {hasMetaSelected && isOver50Mb && !hostedVideoUrl && (
+                    <span
+                      title={`${metaLabel} video distribution over 50 MB may fail without a verified Hosted Video URL`}
+                      className="inline-flex items-center gap-1 text-[10.5px] font-medium px-2 py-0.5 rounded-[4px] bg-amber-100 text-amber-800 border border-amber-200"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                      <span>
+                        &gt;50 MB &bull; {rawHostedUrlInput.trim() ? "Unverified URL" : "Add Hosted URL"}
+                      </span>
+                    </span>
+                  )}
+                  <span className="text-xs text-emerald-600 font-normal">Video Ready</span>
+                </div>
               )}
             </h3>
             <VideoDropzone
@@ -465,32 +534,40 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
               disabled={isDispatching}
             />
 
-            {selectedPlatforms.includes("instagram") && videoFile && (
+            {hasMetaSelected && videoFile && (
               <div id="single-hosted-url-section" className="pt-1">
-                {videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES ||
+                {isOver50Mb ||
                 hostedVideoUrl ||
+                rawHostedUrlInput.trim() ||
                 showOptionalHostedUrl ? (
                   <div className="space-y-1.5">
                     <HostedUrlField
                       key={`${videoFile.name}-${videoFile.size}`}
                       verifiedUrl={hostedVideoUrl}
-                      onVerifiedUrlChange={setHostedVideoUrl}
-                      fileName={
-                        videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES
-                          ? videoFile.name
-                          : undefined
-                      }
-                      fileSizeBytes={
-                        videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES
-                          ? videoFile.size
-                          : undefined
-                      }
+                      onVerifiedUrlChange={(url) => {
+                        setHostedVideoUrl(url);
+                        if (autoVerifyUrlError) setAutoVerifyUrlError(null);
+                      }}
+                      rawInputUrl={rawHostedUrlInput}
+                      onRawInputChange={(raw) => {
+                        setRawHostedUrlInput(raw);
+                        if (autoVerifyUrlError) setAutoVerifyUrlError(null);
+                      }}
+                      externalError={autoVerifyUrlError}
+                      fileName={videoFile.name}
+                      fileSizeBytes={videoFile.size}
+                      hasInstagram={hasInstagramSelected}
+                      hasFacebook={hasFacebookSelected}
                       isScheduled={isScheduled}
                     />
-                    {videoFile.size <= SUPABASE_FREE_FILE_LIMIT_BYTES && !hostedVideoUrl && (
+                    {!isOver50Mb && !hostedVideoUrl && (
                       <button
                         type="button"
-                        onClick={() => setShowOptionalHostedUrl(false)}
+                        onClick={() => {
+                          setRawHostedUrlInput("");
+                          setAutoVerifyUrlError(null);
+                          setShowOptionalHostedUrl(false);
+                        }}
                         className="text-[11px] text-neutral-500 hover:text-neutral-800 underline cursor-pointer"
                       >
                         Hide optional Hosted Video URL
@@ -505,7 +582,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
                     className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-neutral-600 hover:text-neutral-900 underline underline-offset-2 disabled:opacity-50 cursor-pointer"
                   >
                     <Link2 className="w-3.5 h-3.5" />
-                    <span>Optional: Use a Hosted Video URL for Instagram Reels</span>
+                    <span>Optional: Use a Hosted Video URL for {metaLabel}</span>
                   </button>
                 )}
               </div>
@@ -740,9 +817,8 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
                 )}
 
                 {isScheduled &&
-                  selectedPlatforms.includes("instagram") &&
-                  videoFile &&
-                  videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES && (
+                  hasMetaSelected &&
+                  isOver50Mb && (
                     <div
                       className={`p-3 rounded-[6px] border text-xs flex flex-wrap items-center justify-between gap-2 ${
                         hostedVideoUrl
@@ -751,11 +827,15 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
                       }`}
                     >
                       <div className="flex items-center gap-2 min-w-0">
-                        <Link2 className="w-3.5 h-3.5 shrink-0" />
+                        {!hostedVideoUrl ? (
+                          <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                        ) : (
+                          <Link2 className="w-3.5 h-3.5 shrink-0" />
+                        )}
                         <span>
                           {hostedVideoUrl
-                            ? "Verified Hosted Video URL attached in Step 1 for >50 MB Instagram scheduling."
-                            : "This video exceeds 50 MB. Verify a Hosted Video URL in Step 1 above to schedule on Instagram."}
+                            ? `Verified Hosted Video URL attached in Step 1 for >50 MB ${metaLabel} scheduling.`
+                            : `This video exceeds 50 MB. Verify a Hosted Video URL in Step 1 above for reliable ${metaLabel} distribution.`}
                         </span>
                       </div>
                       <button
@@ -815,13 +895,16 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
               <AppleButton
                 type="button"
                 size="md"
-                onClick={() => setIsConfirmModalOpen(true)}
+                onClick={() => void handleOpenConfirmModal()}
+                isLoading={isAutoVerifyingUrl}
+                loadingText="Verifying URL..."
                 disabled={
                   !videoFile ||
                   !title ||
                   selectedChannelIds.length === 0 ||
                   hasBlockingPreflightError ||
-                  isDispatching
+                  isDispatching ||
+                  isGracePending
                 }
                 className="shadow-apple-soft"
               >
@@ -1013,20 +1096,21 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
                   {isScheduled ? "Scheduled Release" : "Instant Upload"}
                 </span>
               </div>
-              {selectedPlatforms.includes("instagram") &&
-                videoFile &&
-                videoFile.size > SUPABASE_FREE_FILE_LIMIT_BYTES && (
-                  <div className="flex justify-between items-center">
-                    <span>Instagram (&gt;50 MB):</span>
-                    <span
-                      className={`font-semibold ${
-                        hostedVideoUrl ? "text-emerald-700" : "text-amber-700"
-                      }`}
-                    >
-                      {hostedVideoUrl ? "Hosted URL Ready" : "Hosted URL Recommended"}
-                    </span>
-                  </div>
-                )}
+              {hasMetaSelected && isOver50Mb && (
+                <div className="flex justify-between items-center gap-2">
+                  <span>{metaLabel} (&gt;50 MB):</span>
+                  <span
+                    className={`inline-flex items-center gap-1 font-semibold ${
+                      hostedVideoUrl ? "text-emerald-700" : "text-amber-700"
+                    }`}
+                  >
+                    {!hostedVideoUrl && (
+                      <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                    )}
+                    {hostedVideoUrl ? "Hosted URL Ready" : "Hosted URL Needed"}
+                  </span>
+                </div>
+              )}
             </div>
 
             {preflight && preflight.errors.length > 0 && (
@@ -1060,7 +1144,9 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
             <AppleButton
               className="w-full shadow-apple-soft"
               size="lg"
-              onClick={() => setIsConfirmModalOpen(true)}
+              onClick={() => void handleOpenConfirmModal()}
+              isLoading={isAutoVerifyingUrl}
+              loadingText="Verifying URL..."
               disabled={
                 !videoFile ||
                 !title ||
@@ -1101,6 +1187,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
         isScheduled={isScheduled}
         scheduledDateTime={scheduledDateTime}
         verifiedHostedUrl={hostedVideoUrl || null}
+        hostedUrlError={autoVerifyUrlError}
         channels={channels}
         selectedChannelIds={selectedChannelIds}
         onToggleChannel={toggleChannel}

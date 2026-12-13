@@ -294,6 +294,7 @@ export async function dispatchMultiChannelUpload(
             title: fbPayload.title,
             description: fbPayload.description,
             scheduledPublishAt: metadata.scheduledPublishAt,
+            hostedVideoUrl: metadata.hostedVideoUrl || null,
           },
           taskId,
           onProgress: (percent, speed) => {

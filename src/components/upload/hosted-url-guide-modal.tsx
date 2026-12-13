@@ -30,10 +30,10 @@ export const HostedUrlGuideModal: React.FC<HostedUrlGuideModalProps> = ({
             </div>
             <div>
               <h3 className="text-[14.5px] font-semibold text-[#111827]">
-                How to Get a Hosted Video URL (&gt; 50 MB Reels)
+                How to Get a Hosted Video URL (&gt; 50 MB Instagram &amp; Facebook)
               </h3>
               <p className="text-[11.5px] text-[#6b7280]">
-                Lets Instagram schedule videos larger than Supabase Free&apos;s 50 MB cap
+                Avoids Supabase Storage caps and large browser upload timeouts for Instagram &amp; Facebook
               </p>
             </div>
           </div>
