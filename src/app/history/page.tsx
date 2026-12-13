@@ -254,9 +254,7 @@ export default async function HistoryPage({
               pageSize={pageSize}
               totalCount={totalCount}
               itemLabel="tasks"
-              getPageHref={(target) =>
-                target <= 1 ? "/history" : `/history?page=${target}`
-              }
+              basePath="/history"
               className="rounded-[6px] border border-neutral-200 bg-white mt-3"
             />
           </div>

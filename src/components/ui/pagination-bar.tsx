@@ -10,6 +10,7 @@ interface PaginationBarProps {
   totalCount: number;
   onPageChange?: (nextPage: number) => void;
   getPageHref?: (targetPage: number) => string;
+  basePath?: string;
   itemLabel?: string;
   className?: string;
 }
@@ -39,6 +40,7 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
   totalCount,
   onPageChange,
   getPageHref,
+  basePath,
   itemLabel = "items",
   className = "",
 }) => {
@@ -67,9 +69,17 @@ export const PaginationBar: React.FC<PaginationBarProps> = ({
         : "bg-white text-neutral-700 border-neutral-200 hover:bg-neutral-50 hover:text-neutral-900 cursor-pointer"
     }`;
 
-    if (getPageHref && !disabled && !isActive) {
+    const href = getPageHref
+      ? getPageHref(targetPage)
+      : basePath
+      ? targetPage <= 1
+        ? basePath
+        : `${basePath}?page=${targetPage}`
+      : null;
+
+    if (href && !disabled && !isActive) {
       return (
-        <Link href={getPageHref(targetPage)} className={baseCls} aria-label={ariaLabel}>
+        <Link href={href} className={baseCls} aria-label={ariaLabel}>
           {label}
         </Link>
       );
