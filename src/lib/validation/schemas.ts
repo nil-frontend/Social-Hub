@@ -75,7 +75,7 @@ export const instagramInitiateSchema = z.object({
   socialAccountId: uuidSchema,
   caption: z.string().max(2200).optional().default(""),
   scheduledPublishAt: z.string().datetime({ offset: true }).nullable().optional().default(null),
-  hostedVideoUrl: z.string().url("Valid hostedVideoUrl is required.").nullable().optional().default(null),
+  hostedVideoUrl: z.string().trim().max(2048, "URL must be under 2048 characters.").url("Valid hostedVideoUrl is required.").nullable().optional().default(null),
 });
 
 const metaContainerIdSchema = z
@@ -110,7 +110,7 @@ export const instagramScheduleSchema = z
     socialAccountId: uuidSchema,
     taskId: uuidSchema,
     storagePath: z.string().min(1).optional().nullable(),
-    hostedVideoUrl: z.string().url("Valid hostedVideoUrl is required.").optional().nullable(),
+    hostedVideoUrl: z.string().trim().max(2048, "URL must be under 2048 characters.").url("Valid hostedVideoUrl is required.").optional().nullable(),
     caption: z.string().max(2200).optional().default(""),
     scheduledPublishAt: z.string().datetime({ offset: true }),
   })
@@ -119,7 +119,7 @@ export const instagramScheduleSchema = z
   });
 
 export const validateHostedUrlSchema = z.object({
-  url: z.string().trim().url("Enter a valid HTTPS URL."),
+  url: z.string().trim().max(2048, "URL must be under 2048 characters.").url("Enter a valid HTTPS URL."),
 });
 
 export const updateDisplayNameSchema = z.object({

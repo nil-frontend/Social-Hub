@@ -196,6 +196,15 @@ export const HostedUrlField: React.FC<HostedUrlFieldProps> = ({
         </div>
       )}
 
+      {inputUrl.trim().length > 0 && !verifiedUrl && !validationError && !isValidating && (
+        <div className="flex items-start gap-1.5 text-[11.5px] text-amber-800 font-medium">
+          <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
+          <span className="leading-snug">
+            Not verified yet &mdash; click <strong>Verify URL</strong> above before distributing so Instagram uses this link.
+          </span>
+        </div>
+      )}
+
       {validationError && (
         <div className="flex items-start gap-1.5 text-[11.5px] text-rose-700">
           <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0 mt-0.5" />
