@@ -6,10 +6,10 @@
 ---
 
 ## 1. Database Schema & Worker Claim RPCs (ERR-DB)
-- [ ] **ERR-DB-01**: Extend `public.publish_tasks` with `error_code TEXT`, `error_stage TEXT`, and `error_details JSONB`.
-- [ ] **ERR-DB-02**: Create `public.error_reports` (`id`, `user_id`, `report_type` `'bug' | 'feature'`, `task_id`, `platform`, `channel_name`, `route`, `error_code`, `title`, `error_summary`, `user_note`, `diagnostic_payload JSONB`, `status` `'open' | 'investigating' | 'planned' | 'resolved'`, `admin_note`, `resolved_by`, `resolved_at`, `created_at`, `updated_at`) with indexes (`user_id`, `report_type`, `status`, `created_at`) and strict RLS (`authenticated` owner `INSERT`/`SELECT` gated by `is_user_access_allowed(auth.uid())`; admin triage via `service_role` only).
-- [ ] **ERR-DB-03**: Update `public.claim_due_instagram_initiate_tasks(p_limit)` to filter `(pt.next_retry_at IS NULL OR pt.next_retry_at <= NOW())` and return `pt.retry_count` so backoff retries run cleanly without early re-claims.
-- [ ] **ERR-DB-04**: Apply live Supabase migration and keep `docs/database/full_production_schema.sql` 100% synced.
+- [x] **ERR-DB-01**: Extend `public.publish_tasks` with `error_code TEXT`, `error_stage TEXT`, and `error_details JSONB`.
+- [x] **ERR-DB-02**: Create `public.error_reports` (`id`, `user_id`, `report_type` `'bug' | 'feature'`, `task_id`, `platform`, `channel_name`, `route`, `error_code`, `title`, `error_summary`, `user_note`, `diagnostic_payload JSONB`, `status` `'open' | 'investigating' | 'planned' | 'resolved'`, `admin_note`, `resolved_by`, `resolved_at`, `created_at`, `updated_at`) with indexes (`user_id`, `report_type`, `status`, `created_at`) and strict RLS (`authenticated` owner `INSERT`/`SELECT` gated by `is_user_access_allowed(auth.uid())`; admin triage via `service_role` only).
+- [x] **ERR-DB-03**: Update `public.claim_due_instagram_initiate_tasks(p_limit)` to filter `(pt.next_retry_at IS NULL OR pt.next_retry_at <= NOW())` and return `pt.retry_count` so backoff retries run cleanly without early re-claims.
+- [x] **ERR-DB-04**: Apply live Supabase migration and keep `docs/database/full_production_schema.sql` 100% synced.
 
 ## 2. IG Worker Backoff & Structured Error Capture (ERR-WORK)
 - [ ] **ERR-WORK-01**: Add `parseMetaErrorDetails()` in `src/lib/meta/token-manager.ts` capturing `code`, `subcode`, `fbtraceId`, `isTransient`, `userTitle`, `userMsg`, and formatted message (never exposing tokens/headers).

@@ -19,11 +19,11 @@ flowchart TD
 
 ---
 
-### [ ] Phase 19: Supabase Error Telemetry Schema & Worker Claim RPC
-- [ ] Add `error_code`, `error_stage`, `error_details` (`JSONB`) columns to `public.publish_tasks`.
-- [ ] Create `public.error_reports` table (`report_type`: `'bug' | 'feature'`, `status`: `'open' | 'investigating' | 'planned' | 'resolved'`) with tenant-scoped RLS (`is_user_access_allowed(auth.uid())`) and indexes.
-- [ ] Update `public.claim_due_instagram_initiate_tasks` to respect `pt.next_retry_at` and return `pt.retry_count`.
-- [ ] Apply migration in Supabase and sync `docs/database/full_production_schema.sql`.
+### [x] Phase 19: Supabase Error Telemetry Schema & Worker Claim RPC
+- [x] Add `error_code`, `error_stage`, `error_details` (`JSONB`) columns to `public.publish_tasks`.
+- [x] Create `public.error_reports` table (`report_type`: `'bug' | 'feature'`, `status`: `'open' | 'investigating' | 'planned' | 'resolved'`) with tenant-scoped RLS (`is_user_access_allowed(auth.uid())`) and indexes.
+- [x] Update `public.claim_due_instagram_initiate_tasks` to respect `pt.next_retry_at` and return `pt.retry_count`.
+- [x] Apply migration in Supabase and sync `docs/database/full_production_schema.sql`.
 
 ### [ ] Phase 20: Resilient IG Worker Auto-Retry & Structured Diagnostics
 - [ ] Add `parseMetaErrorDetails()` in `src/lib/meta/token-manager.ts` capturing code, subcode, transient flag, and `fbtrace_id`.

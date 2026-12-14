@@ -124,6 +124,9 @@ CREATE TABLE IF NOT EXISTS public.publish_tasks (
     platform_video_id TEXT,
     platform_video_url TEXT,
     error_message TEXT,
+    error_code TEXT,
+    error_stage TEXT,
+    error_details JSONB,
     started_at TIMESTAMPTZ,
     completed_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
@@ -136,6 +139,8 @@ CREATE TABLE IF NOT EXISTS public.publish_tasks (
     hosted_video_url TEXT,
     CONSTRAINT publish_tasks_progress_percent_check
         CHECK (progress_percent >= 0 AND progress_percent <= 100),
+    CONSTRAINT publish_tasks_error_details_object_check
+        CHECK (error_details IS NULL OR jsonb_typeof(error_details) = 'object'),
     CONSTRAINT publish_tasks_status_check
         CHECK (status = ANY (ARRAY[
             'pending'::text,
@@ -186,9 +191,52 @@ CREATE TABLE IF NOT EXISTS public.admin_audit_logs (
     action TEXT NOT NULL,
     target_user_id UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
     target_request_id UUID REFERENCES public.instagram_tester_requests(id) ON DELETE SET NULL,
+    target_report_id UUID,
     details JSONB NOT NULL DEFAULT '{}'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 2g-2. User Bug Reports & Feature Requests
+CREATE TABLE IF NOT EXISTS public.error_reports (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    report_type TEXT NOT NULL DEFAULT 'bug'::text,
+    task_id UUID REFERENCES public.publish_tasks(id) ON DELETE SET NULL,
+    platform TEXT,
+    channel_name TEXT,
+    route TEXT,
+    error_code TEXT,
+    title TEXT NOT NULL,
+    error_summary TEXT,
+    user_note TEXT NOT NULL DEFAULT ''::text,
+    diagnostic_payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    status TEXT NOT NULL DEFAULT 'open'::text,
+    admin_note TEXT,
+    resolved_by UUID REFERENCES public.profiles(id) ON DELETE SET NULL,
+    resolved_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT error_reports_type_check
+        CHECK (report_type = ANY (ARRAY['bug'::text, 'feature'::text])),
+    CONSTRAINT error_reports_platform_check
+        CHECK (platform IS NULL OR platform = ANY (ARRAY['youtube'::text, 'facebook'::text, 'instagram'::text])),
+    CONSTRAINT error_reports_status_check
+        CHECK (status = ANY (ARRAY['open'::text, 'investigating'::text, 'planned'::text, 'resolved'::text])),
+    CONSTRAINT error_reports_diagnostic_object_check
+        CHECK (jsonb_typeof(diagnostic_payload) = 'object')
+);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'admin_audit_logs_target_report_id_fkey'
+    ) THEN
+        ALTER TABLE public.admin_audit_logs
+            ADD CONSTRAINT admin_audit_logs_target_report_id_fkey
+            FOREIGN KEY (target_report_id) REFERENCES public.error_reports(id) ON DELETE SET NULL;
+    END IF;
+END $$;
 
 -- 2h. Performance, Approval Queue & Scheduler Indexes
 CREATE INDEX IF NOT EXISTS idx_profiles_approval_queue
@@ -224,6 +272,16 @@ CREATE INDEX IF NOT EXISTS idx_publish_tasks_account_id
 CREATE INDEX IF NOT EXISTS idx_publish_tasks_scheduled_due
     ON public.publish_tasks USING btree (status, scheduled_publish_at, next_retry_at)
     WHERE (status = ANY (ARRAY['scheduled'::text, 'processing'::text]));
+
+CREATE INDEX IF NOT EXISTS idx_publish_tasks_failed_created
+    ON public.publish_tasks USING btree (status, created_at DESC)
+    WHERE (status = 'failed'::text);
+
+CREATE INDEX IF NOT EXISTS idx_error_reports_user_created
+    ON public.error_reports USING btree (user_id, created_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_error_reports_admin_triage
+    ON public.error_reports USING btree (status, report_type, created_at DESC);
 
 -- ------------------------------------------------------------------------------
 -- 3. Trigger Functions & Triggers
@@ -389,6 +447,31 @@ CREATE TRIGGER trg_publish_tasks_tenant_integrity
     BEFORE INSERT OR UPDATE ON public.publish_tasks
     FOR EACH ROW EXECUTE FUNCTION public.enforce_publish_task_tenant_integrity();
 
+-- 3c. Enforce task_id ownership on error_reports writes
+CREATE OR REPLACE FUNCTION public.enforce_error_report_tenant_integrity()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    IF NEW.task_id IS NOT NULL THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM public.publish_tasks pt
+            WHERE pt.id = NEW.task_id
+              AND pt.user_id = NEW.user_id
+        ) THEN
+            RAISE EXCEPTION 'task_id does not belong to user_id';
+        END IF;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_error_reports_tenant_integrity ON public.error_reports;
+CREATE TRIGGER trg_error_reports_tenant_integrity
+    BEFORE INSERT OR UPDATE ON public.error_reports
+    FOR EACH ROW EXECUTE FUNCTION public.enforce_error_report_tenant_integrity();
+
 -- ------------------------------------------------------------------------------
 -- 4. Service-Role RPC Functions (Rate Limiting & Instagram Worker Queue)
 -- ------------------------------------------------------------------------------
@@ -473,6 +556,7 @@ END;
 $$;
 
 -- 4b. Atomic Claim for Due Scheduled Instagram Initiations (FOR UPDATE SKIP LOCKED)
+DROP FUNCTION IF EXISTS public.claim_due_instagram_initiate_tasks(INTEGER);
 CREATE OR REPLACE FUNCTION public.claim_due_instagram_initiate_tasks(p_limit INTEGER DEFAULT 5)
 RETURNS TABLE (
     id UUID,
@@ -482,7 +566,8 @@ RETURNS TABLE (
     storage_path TEXT,
     hosted_video_url TEXT,
     caption TEXT,
-    scheduled_publish_at TIMESTAMPTZ
+    scheduled_publish_at TIMESTAMPTZ,
+    retry_count INTEGER
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -517,6 +602,7 @@ BEGIN
           AND pt.container_id IS NULL
           AND pt.scheduled_publish_at IS NOT NULL
           AND pt.scheduled_publish_at <= NOW()
+          AND (pt.next_retry_at IS NULL OR pt.next_retry_at <= NOW())
     ),
     due AS (
         SELECT pt.id
@@ -543,7 +629,8 @@ BEGIN
         pt.storage_path,
         pt.hosted_video_url,
         pt.caption,
-        pt.scheduled_publish_at;
+        pt.scheduled_publish_at,
+        pt.retry_count;
 END;
 $$;
 
@@ -641,6 +728,7 @@ BEGIN
           )
           AND pt.container_id IS NULL
           AND pt.scheduled_publish_at <= NOW()
+          AND (pt.next_retry_at IS NULL OR pt.next_retry_at <= NOW())
     ) INTO v_has_initiate;
 
     IF v_has_initiate THEN
@@ -727,6 +815,7 @@ ALTER TABLE public.publish_tasks ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.rate_limit_buckets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.instagram_tester_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.admin_audit_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.error_reports ENABLE ROW LEVEL SECURITY;
 
 -- 5a. Table & Column Privileges (Secret & admin/approval columns excluded from anon/authenticated)
 REVOKE ALL ON TABLE public.rate_limit_buckets FROM PUBLIC, anon, authenticated;
@@ -804,6 +893,40 @@ GRANT DELETE ON TABLE public.social_accounts TO authenticated;
 REVOKE ALL ON TABLE public.video_drafts FROM PUBLIC, anon;
 REVOKE ALL ON TABLE public.publish_tasks FROM PUBLIC, anon;
 
+REVOKE ALL ON TABLE public.error_reports FROM PUBLIC, anon, authenticated;
+GRANT SELECT (
+    id,
+    user_id,
+    report_type,
+    task_id,
+    platform,
+    channel_name,
+    route,
+    error_code,
+    title,
+    error_summary,
+    user_note,
+    diagnostic_payload,
+    status,
+    admin_note,
+    resolved_at,
+    created_at,
+    updated_at
+) ON TABLE public.error_reports TO authenticated;
+GRANT INSERT (
+    user_id,
+    report_type,
+    task_id,
+    platform,
+    channel_name,
+    route,
+    error_code,
+    title,
+    error_summary,
+    user_note,
+    diagnostic_payload
+) ON TABLE public.error_reports TO authenticated;
+
 -- 5b. RLS Policies (strictly scoped to authenticated owner)
 DROP POLICY IF EXISTS "Users can view their own profile" ON public.profiles;
 DROP POLICY IF EXISTS "Users can update their own profile" ON public.profiles;
@@ -865,9 +988,24 @@ CREATE POLICY "Users can cancel pending instagram tester requests"
         AND public.current_user_access_allowed()
     );
 
+DROP POLICY IF EXISTS "Users can view own error reports" ON public.error_reports;
+CREATE POLICY "Users can view own error reports"
+    ON public.error_reports FOR SELECT TO authenticated
+    USING (auth.uid() = user_id AND public.current_user_access_allowed());
+
+DROP POLICY IF EXISTS "Users can submit own error reports" ON public.error_reports;
+CREATE POLICY "Users can submit own error reports"
+    ON public.error_reports FOR INSERT TO authenticated
+    WITH CHECK (
+        auth.uid() = user_id
+        AND status = 'open'::text
+        AND public.current_user_access_allowed()
+    );
+
 -- 5c. Function Execution Privileges
 REVOKE ALL ON FUNCTION public.handle_new_user() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.enforce_publish_task_tenant_integrity() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.enforce_error_report_tenant_integrity() FROM PUBLIC, anon, authenticated;
 
 DO $$
 BEGIN

@@ -5,8 +5,8 @@
 - **Milestone 2 (v2.0)**: Shipped & Archived (`2026-11-30`)
 - **Milestone 3 (v3.0)**: Shipped & Archived (`2026-12-01`)
 - **Milestone 4 (v4.0)**: Shipped & Archived (`2026-12-14`)
-- **Active Milestone**: **Milestone 5 (V5 — Planned & Ready for Phase 19)**
-- **Active Phase**: Ready to plan & execute Phase 19
+- **Active Milestone**: **Milestone 5 (V5 — In Progress)**
+- **Active Phase**: Phase 19 Complete → Ready for Phase 20 (Resilient IG Worker Auto-Retry & Diagnostics)
 
 ---
 
@@ -18,7 +18,7 @@
 ---
 
 ## Milestone 5 Phased Plan
-- [ ] **Phase 19**: Supabase Error Telemetry Schema & Worker Claim RPC
+- [x] **Phase 19**: Supabase Error Telemetry Schema & Worker Claim RPC
 - [ ] **Phase 20**: Resilient IG Worker Auto-Retry & Structured Diagnostics
 - [ ] **Phase 21**: Error UX, `/feedback` (Bug & Feature Reports) & `/admin` Errors & Reports Tab
 

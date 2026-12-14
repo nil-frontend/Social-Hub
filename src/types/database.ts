@@ -135,7 +135,34 @@ export interface PublishTask {
   next_retry_at?: string | null;
   caption?: string | null;
   error_message: string | null;
+  error_code?: string | null;
+  error_stage?: string | null;
+  error_details?: Record<string, unknown> | null;
   started_at: string | null;
   completed_at: string | null;
   created_at: string;
+}
+
+export type ErrorReportType = "bug" | "feature";
+export type ErrorReportStatus = "open" | "investigating" | "planned" | "resolved";
+
+export interface ErrorReport {
+  id: string;
+  user_id: string;
+  report_type: ErrorReportType;
+  task_id: string | null;
+  platform: Platform | null;
+  channel_name: string | null;
+  route: string | null;
+  error_code: string | null;
+  title: string;
+  error_summary: string | null;
+  user_note: string;
+  diagnostic_payload: Record<string, unknown>;
+  status: ErrorReportStatus;
+  admin_note: string | null;
+  resolved_by?: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
 }
