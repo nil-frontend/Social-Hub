@@ -13,6 +13,7 @@ import {
 import { normalizeHostedVideoUrl, sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { resolveEffectiveTaskStatus } from "@/lib/utils/task-status";
+import { sanitizeErrorDetails } from "@/lib/utils/error-sanitizer";
 import type { PublishTask, PublishTaskStatus } from "@/types/database";
 
 const createTasksSchema = z.object({
@@ -135,7 +136,10 @@ export async function updatePublishTask(
     progress_percent?: number;
     platform_video_id?: string;
     platform_video_url?: string;
-    error_message?: string;
+    error_message?: string | null;
+    error_code?: string | null;
+    error_stage?: string | null;
+    error_details?: Record<string, unknown> | null;
     scheduled_publish_at?: string;
     completed_at?: string;
   }
@@ -194,6 +198,27 @@ export async function updatePublishTask(
     }
     if (typeof update.error_message === "string") {
       safeUpdate.error_message = update.error_message.slice(0, 1000);
+    } else if (update.error_message === null) {
+      safeUpdate.error_message = null;
+    }
+    if (typeof update.error_code === "string") {
+      safeUpdate.error_code = update.error_code.trim().slice(0, 80);
+    } else if (update.error_code === null) {
+      safeUpdate.error_code = null;
+    }
+    if (typeof update.error_stage === "string") {
+      safeUpdate.error_stage = update.error_stage.trim().slice(0, 64);
+    } else if (update.error_stage === null) {
+      safeUpdate.error_stage = null;
+    }
+    if (update.error_details !== undefined) {
+      safeUpdate.error_details = sanitizeErrorDetails(update.error_details);
+    }
+    if (safeUpdate.status === "published" || safeUpdate.status === "scheduled") {
+      safeUpdate.error_message = null;
+      safeUpdate.error_code = null;
+      safeUpdate.error_stage = null;
+      safeUpdate.error_details = null;
     }
     if (typeof update.scheduled_publish_at === "string") {
       const parsedDate = new Date(update.scheduled_publish_at);
@@ -240,6 +265,8 @@ async function cleanupStaleUploadTasks(supabase: any, userId: string) {
         .update({
           status: "failed",
           error_message: "Upload interrupted or timed out — please retry.",
+          error_code: "UPLOAD_TIMEOUT",
+          error_stage: "upload_cleanup",
           completed_at: new Date().toISOString(),
         })
         .eq("user_id", userId)
@@ -252,6 +279,8 @@ async function cleanupStaleUploadTasks(supabase: any, userId: string) {
         .update({
           status: "failed",
           error_message: "Processing timed out — please retry.",
+          error_code: "PROCESSING_TIMEOUT",
+          error_stage: "upload_cleanup",
           completed_at: new Date().toISOString(),
         })
         .eq("user_id", userId)
@@ -289,7 +318,11 @@ function mapPublishTaskRows(rows: any[]): PublishTaskWithDetails[] {
     platform_video_url: row.platform_video_url,
     storage_path: row.storage_path ?? null,
     hosted_video_url: row.hosted_video_url ?? null,
+    retry_count: row.retry_count ?? 0,
     error_message: row.error_message,
+    error_code: row.error_code ?? null,
+    error_stage: row.error_stage ?? null,
+    error_details: row.error_details ?? null,
     started_at: row.started_at,
     completed_at: row.completed_at,
     created_at: row.created_at,
@@ -591,6 +624,9 @@ export async function retryScheduledTaskAction(
         next_retry_at: null,
         scheduled_publish_at: retryAt,
         error_message: null,
+        error_code: null,
+        error_stage: null,
+        error_details: null,
       })
       .eq("id", parsedId.data)
       .eq("user_id", user.id)

@@ -10,6 +10,7 @@ import {
   formatFacebookPayload,
   formatInstagramPayload,
 } from "@/lib/ai/metadata-transformer";
+import { inferPlatformErrorCode } from "@/lib/utils/error-sanitizer";
 import type { SocialAccount } from "@/types/database";
 
 export interface ChannelUploadProgress {
@@ -433,15 +434,28 @@ export async function dispatchMultiChannelUpload(
         onProgress({ ...progressMap });
       }
     } catch (err: any) {
-      console.error(`Upload failed for channel ${channel.account_name}:`, err);
+      const msg = err?.message || "Upload failed";
+      const platformName = (channel.platform || "youtube") as string;
+      const errCode = inferPlatformErrorCode(platformName, msg);
+      const errStage = `${platformName}_dispatch`;
+      console.error(`Upload failed for channel ${channel.account_name}:`, msg);
       progressMap[channel.id].status = "failed";
-      progressMap[channel.id].error = err?.message || "Upload failed";
+      progressMap[channel.id].error = msg;
       onProgress({ ...progressMap });
 
       if (taskId) {
         await updatePublishTask(taskId, {
           status: "failed",
-          error_message: err?.message || "Upload failed",
+          error_message: msg,
+          error_code: errCode,
+          error_stage: errStage,
+          error_details: {
+            stage: errStage,
+            platform: platformName,
+            channel_name: channel.account_name,
+            raw_message: String(msg).slice(0, 500),
+            recorded_at: new Date().toISOString(),
+          },
         });
       }
     }

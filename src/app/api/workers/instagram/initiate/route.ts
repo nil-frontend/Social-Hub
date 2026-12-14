@@ -2,8 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
   getMetaTokenAdmin,
-  formatMetaApiError,
+  parseMetaErrorDetails,
   deactivateMetaAccountIfRevoked,
+  type MetaErrorDetails,
 } from "@/lib/meta/token-manager";
 import { verifyCronAuthorization, cleanupStorageIfUnused } from "@/lib/workers/cron-auth";
 import { normalizeHostedVideoUrl } from "@/lib/storage/hosted-url";
@@ -11,8 +12,14 @@ import {
   assertHostnameResolvesPublicly,
   validateSafeStoragePath,
 } from "@/lib/security/url-safety";
+import {
+  inferPlatformErrorCode,
+  sanitizeErrorDetails,
+} from "@/lib/utils/error-sanitizer";
 
 const META_GRAPH_VERSION = "v21.0";
+const MAX_INITIATE_AUTO_RETRIES = 4;
+const INITIATE_BACKOFF_MINUTES = [1, 2, 4, 8] as const;
 
 interface ClaimedInitiateTask {
   id: string;
@@ -23,6 +30,53 @@ interface ClaimedInitiateTask {
   hosted_video_url: string | null;
   caption: string | null;
   scheduled_publish_at: string;
+  retry_count?: number;
+}
+
+class WorkerInitiateError extends Error {
+  errorCode: string;
+  isTransient: boolean;
+  metaDetails: MetaErrorDetails | null;
+
+  constructor(
+    message: string,
+    opts: {
+      errorCode: string;
+      isTransient: boolean;
+      metaDetails?: MetaErrorDetails | null;
+    }
+  ) {
+    super(message);
+    this.errorCode = opts.errorCode;
+    this.isTransient = opts.isTransient;
+    this.metaDetails = opts.metaDetails ?? null;
+  }
+}
+
+function classifyUnexpectedInitiateError(err: unknown): WorkerInitiateError {
+  if (err instanceof WorkerInitiateError) return err;
+
+  const message =
+    err instanceof Error && err.message
+      ? err.message
+      : "Instagram scheduled initiation failed.";
+  const lower = message.toLowerCase();
+  const isTimeoutOrNet =
+    (err instanceof Error && err.name === "AbortError") ||
+    lower.includes("timeout") ||
+    lower.includes("timed out") ||
+    lower.includes("network") ||
+    lower.includes("econnreset") ||
+    lower.includes("etimedout") ||
+    lower.includes("unexpected error") ||
+    lower.includes("retry your request later") ||
+    lower.includes("fetch failed");
+
+  return new WorkerInitiateError(message, {
+    errorCode: inferPlatformErrorCode("instagram", message),
+    isTransient: isTimeoutOrNet,
+    metaDetails: null,
+  });
 }
 
 /**
@@ -104,47 +158,115 @@ export async function POST(request: NextRequest) {
 
         if (!res.ok || !data?.id) {
           await deactivateMetaAccountIfRevoked(task.social_account_id, data);
-          throw new Error(
-            formatMetaApiError(data, `Instagram container initiation failed (${res.status})`)
+          const metaDetails = parseMetaErrorDetails(
+            data,
+            `Instagram container initiation failed (${res.status})`,
+            res.status
           );
+          const errorCode = metaDetails.code
+            ? `META_${metaDetails.code}`
+            : `IG_HTTP_${res.status}`;
+          throw new WorkerInitiateError(metaDetails.formattedMessage, {
+            errorCode,
+            isTransient: metaDetails.isTransient,
+            metaDetails,
+          });
         }
 
-        // 3. Save container_id & schedule Job B check in ~45 seconds
+        // 3. Save container_id & clear previous attempt error telemetry
         await admin
           .from("publish_tasks")
           .update({
             container_id: data.id,
             next_retry_at: new Date(Date.now() + 45_000).toISOString(),
             error_message: null,
+            error_code: null,
+            error_stage: null,
+            error_details: null,
           })
           .eq("id", task.id);
 
         results.push({ taskId: task.id, status: "container_created", detail: data.id });
-      } catch (taskErr: any) {
-        const message = taskErr?.message || "Instagram scheduled initiation failed.";
-        console.error(`[Worker IG Initiate] Task ${task.id} failed:`, message);
+      } catch (taskErr: unknown) {
+        const classified = classifyUnexpectedInitiateError(taskErr);
+        const currentRetries = Math.max(0, Number(task.retry_count ?? 0));
+        const shouldAutoRetry =
+          classified.isTransient && currentRetries < MAX_INITIATE_AUTO_RETRIES;
 
-        const { data: curRow } = await admin
-          .from("publish_tasks")
-          .select("retry_count")
-          .eq("id", task.id)
-          .maybeSingle();
-        const exhaustedRetries = (curRow?.retry_count ?? 0) >= 10;
+        console.error(
+          `[Worker IG Initiate] Task ${task.id} attempt #${currentRetries + 1} failed (${classified.errorCode}):`,
+          classified.message
+        );
+
+        const detailsPayload = sanitizeErrorDetails({
+          stage: "ig_initiate",
+          attempt: currentRetries + 1,
+          source_type: task.hosted_video_url ? "hosted_url" : "storage",
+          is_transient: classified.isTransient,
+          meta_code: classified.metaDetails?.code ?? null,
+          meta_subcode: classified.metaDetails?.subcode ?? null,
+          meta_type: classified.metaDetails?.type ?? null,
+          http_status: classified.metaDetails?.httpStatus ?? null,
+          fbtrace_id: classified.metaDetails?.fbtraceId ?? null,
+          user_title: classified.metaDetails?.userTitle ?? null,
+          user_msg: classified.metaDetails?.userMsg ?? null,
+          raw_message: classified.metaDetails?.rawMessage ?? classified.message,
+          recorded_at: new Date().toISOString(),
+        });
+
+        if (shouldAutoRetry) {
+          const backoffMinutes =
+            INITIATE_BACKOFF_MINUTES[
+              Math.min(currentRetries, INITIATE_BACKOFF_MINUTES.length - 1)
+            ];
+          const nextRetryCount = currentRetries + 1;
+          const retryAt = new Date(Date.now() + backoffMinutes * 60_000).toISOString();
+
+          await admin
+            .from("publish_tasks")
+            .update({
+              status: "scheduled",
+              container_id: null,
+              retry_count: nextRetryCount,
+              next_retry_at: retryAt,
+              error_message: `Attempt ${nextRetryCount}/${MAX_INITIATE_AUTO_RETRIES + 1} paused (${classified.message}) — auto-retrying in ${backoffMinutes}m.`,
+              error_code: classified.errorCode,
+              error_stage: "ig_initiate",
+              error_details: detailsPayload,
+            })
+            .eq("id", task.id);
+
+          results.push({
+            taskId: task.id,
+            status: "requeued_backoff",
+            detail: `retry_${nextRetryCount}_in_${backoffMinutes}m`,
+          });
+          continue;
+        }
+
+        const exhaustedManualCap = currentRetries >= 10;
 
         await admin
           .from("publish_tasks")
           .update({
             status: "failed",
-            error_message: message,
+            next_retry_at: null,
+            error_message: classified.message,
+            error_code: classified.errorCode,
+            error_stage: "ig_initiate",
+            error_details: {
+              ...(detailsPayload || {}),
+              auto_retries_exhausted: classified.isTransient,
+            },
             completed_at: new Date().toISOString(),
-            ...(exhaustedRetries ? { storage_path: null } : {}),
+            ...(exhaustedManualCap ? { storage_path: null } : {}),
           })
           .eq("id", task.id);
 
-        if (exhaustedRetries) {
+        if (exhaustedManualCap) {
           await cleanupStorageIfUnused(admin, task.storage_path, task.id);
         }
-        results.push({ taskId: task.id, status: "failed", detail: message });
+        results.push({ taskId: task.id, status: "failed", detail: classified.message });
       }
     }
 

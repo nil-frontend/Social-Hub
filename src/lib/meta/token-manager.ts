@@ -113,33 +113,116 @@ export async function getMetaTokenAdmin(
   };
 }
 
+export interface MetaErrorDetails {
+  code: number | null;
+  subcode: number | null;
+  type: string | null;
+  fbtraceId: string | null;
+  httpStatus: number | null;
+  isTransient: boolean;
+  isRevoked: boolean;
+  userTitle: string | null;
+  userMsg: string | null;
+  rawMessage: string;
+  formattedMessage: string;
+}
+
+/**
+ * Extracts structured, non-secret diagnostic metadata from a Meta Graph API
+ * error response and maps common error codes to actionable user messages.
+ */
+export function parseMetaErrorDetails(
+  errResponse: any,
+  fallbackMessage: string,
+  httpStatus?: number
+): MetaErrorDetails {
+  const metaError = errResponse?.error;
+  const status = typeof httpStatus === "number" ? httpStatus : null;
+
+  if (!metaError || typeof metaError !== "object") {
+    const isTransientHttp =
+      status !== null && (status >= 500 || status === 429 || status === 408);
+    return {
+      code: null,
+      subcode: null,
+      type: null,
+      fbtraceId: null,
+      httpStatus: status,
+      isTransient: isTransientHttp,
+      isRevoked: false,
+      userTitle: null,
+      userMsg: null,
+      rawMessage: fallbackMessage.slice(0, 500),
+      formattedMessage: fallbackMessage,
+    };
+  }
+
+  const code = typeof metaError.code === "number" ? metaError.code : null;
+  const subcode =
+    typeof metaError.error_subcode === "number" ? metaError.error_subcode : null;
+  const type =
+    typeof metaError.type === "string" ? metaError.type.slice(0, 80) : null;
+  const fbtraceId =
+    typeof metaError.fbtrace_id === "string"
+      ? metaError.fbtrace_id.slice(0, 128)
+      : null;
+  const userTitle =
+    typeof metaError.error_user_title === "string"
+      ? metaError.error_user_title.slice(0, 160)
+      : null;
+  const userMsg =
+    typeof metaError.error_user_msg === "string"
+      ? metaError.error_user_msg.slice(0, 500)
+      : null;
+  const rawMessage = String(metaError.message || fallbackMessage).slice(0, 500);
+
+  const isRevoked = code === 190;
+  const isTransient =
+    metaError.is_transient === true ||
+    code === 1 ||
+    code === 2 ||
+    code === 4 ||
+    code === 17 ||
+    code === 341 ||
+    (status !== null && (status >= 500 || status === 429 || status === 408));
+
+  let formattedMessage = rawMessage;
+  if (code === 190) {
+    if (subcode === 463 || subcode === 467) {
+      formattedMessage =
+        "Meta access token has expired or been revoked. Please reconnect your account in Channels.";
+    } else {
+      formattedMessage = `Meta authentication error: ${rawMessage}. Please reconnect your account.`;
+    }
+  } else if (code === 368 || code === 4 || code === 17) {
+    formattedMessage =
+      "Meta rate limit reached. Please wait a few minutes before publishing again.";
+  } else if (code === 200 || code === 10) {
+    formattedMessage = `Permission error: ${rawMessage}. Ensure your Meta user has permissions to publish on this Page.`;
+  } else if (userMsg && userMsg !== rawMessage) {
+    formattedMessage = `${rawMessage} (${userMsg})`;
+  }
+
+  return {
+    code,
+    subcode,
+    type,
+    fbtraceId,
+    httpStatus: status,
+    isTransient,
+    isRevoked,
+    userTitle,
+    userMsg,
+    rawMessage,
+    formattedMessage,
+  };
+}
+
 /**
  * Parses and maps Meta Graph API error responses into actionable user-friendly messages.
  */
 export function formatMetaApiError(errResponse: any, fallbackMessage: string): string {
-  const metaError = errResponse?.error;
-  if (!metaError) return fallbackMessage;
-
-  const code = metaError.code;
-  const subcode = metaError.error_subcode;
-  const rawMsg = metaError.message || fallbackMessage;
-
-  if (code === 190) {
-    if (subcode === 463 || subcode === 467) {
-      return "Meta access token has expired or been revoked. Please reconnect your account in Channels.";
-    }
-    return `Meta authentication error: ${rawMsg}. Please reconnect your account.`;
-  }
-
-  if (code === 368 || code === 4 || code === 17) {
-    return "Meta rate limit reached. Please wait a few minutes before publishing again.";
-  }
-
-  if (code === 200 || code === 10) {
-    return `Permission error: ${rawMsg}. Ensure your Meta user has permissions to publish on this Page.`;
-  }
-
-  return rawMsg;
+  return parseMetaErrorDetails(errResponse, fallbackMessage).formattedMessage;
 }
 
 /**

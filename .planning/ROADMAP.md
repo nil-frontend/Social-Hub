@@ -25,10 +25,10 @@ flowchart TD
 - [x] Update `public.claim_due_instagram_initiate_tasks` to respect `pt.next_retry_at` and return `pt.retry_count`.
 - [x] Apply migration in Supabase and sync `docs/database/full_production_schema.sql`.
 
-### [ ] Phase 20: Resilient IG Worker Auto-Retry & Structured Diagnostics
-- [ ] Add `parseMetaErrorDetails()` in `src/lib/meta/token-manager.ts` capturing code, subcode, transient flag, and `fbtrace_id`.
-- [ ] Upgrade `POST /api/workers/instagram/initiate` for exponential backoff auto-retries (`+1m`, `+2m`, `+4m`, `+8m`, max 4) on transient failures.
-- [ ] Persist sanitized `error_code`, `error_stage`, `error_details` across Job A, Job B, immediate uploads, and clear them cleanly on retry/success.
+### [x] Phase 20: Resilient IG Worker Auto-Retry & Structured Diagnostics
+- [x] Add `parseMetaErrorDetails()` in `src/lib/meta/token-manager.ts` capturing code, subcode, transient flag, and `fbtrace_id`.
+- [x] Upgrade `POST /api/workers/instagram/initiate` for exponential backoff auto-retries (`+1m`, `+2m`, `+4m`, `+8m`, max 4) on transient failures.
+- [x] Persist sanitized `error_code`, `error_stage`, `error_details` across Job A, Job B, immediate uploads, and clear them cleanly on retry/success.
 
 ### [ ] Phase 21: Error UX, `/feedback` (Bug & Feature Reports) & `/admin` Errors & Reports Tab
 - [ ] Add `submitErrorReportAction` & `getMyErrorReportsAction` (`src/app/actions/error-reports.ts`) with Zod validation, rate limits, and secret redaction.
