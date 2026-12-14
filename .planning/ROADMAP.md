@@ -21,7 +21,7 @@ flowchart TD
 
 ### [ ] Phase 19: Supabase Error Telemetry Schema & Worker Claim RPC
 - [ ] Add `error_code`, `error_stage`, `error_details` (`JSONB`) columns to `public.publish_tasks`.
-- [ ] Create `public.error_reports` table with tenant-scoped RLS (`is_user_access_allowed(auth.uid())`) and indexes.
+- [ ] Create `public.error_reports` table (`report_type`: `'bug' | 'feature'`, `status`: `'open' | 'investigating' | 'planned' | 'resolved'`) with tenant-scoped RLS (`is_user_access_allowed(auth.uid())`) and indexes.
 - [ ] Update `public.claim_due_instagram_initiate_tasks` to respect `pt.next_retry_at` and return `pt.retry_count`.
 - [ ] Apply migration in Supabase and sync `docs/database/full_production_schema.sql`.
 
@@ -30,8 +30,9 @@ flowchart TD
 - [ ] Upgrade `POST /api/workers/instagram/initiate` for exponential backoff auto-retries (`+1m`, `+2m`, `+4m`, `+8m`, max 4) on transient failures.
 - [ ] Persist sanitized `error_code`, `error_stage`, `error_details` across Job A, Job B, immediate uploads, and clear them cleanly on retry/success.
 
-### [ ] Phase 21: Calendar/History/Upload Error UX & `/admin` Errors & Reports Tab
-- [ ] Add `submitErrorReportAction` (`src/app/actions/error-reports.ts`) with Zod validation, rate limits, and secret redaction.
-- [ ] Upgrade Calendar `RescheduleModal`, `/history`, `UploadProgressModal`, and `BatchDispatchModal` to display saved error diagnostics, Retry controls, and **Report Issue to Admin**.
-- [ ] Add **Errors & Reports** tab in `/admin` with triage (`Open` / `Investigating` / `Resolved`), audit logging, and diagnostic viewer.
+### [ ] Phase 21: Error UX, `/feedback` (Bug & Feature Reports) & `/admin` Errors & Reports Tab
+- [ ] Add `submitErrorReportAction` & `getMyErrorReportsAction` (`src/app/actions/error-reports.ts`) with Zod validation, rate limits, and secret redaction.
+- [ ] Build unified `/feedback` page (Bug Reports + Feature Requests tabs, editable pre-filled error payload from URL params/`taskId`, and user's submitted items status tracker) linked in Sidebar & `⌘K` Command Palette.
+- [ ] Upgrade Calendar `RescheduleModal`, `/history`, `UploadProgressModal`, and `BatchDispatchModal` to display saved error diagnostics, Retry controls, and **Report Error** button routing straight to `/feedback` with that error pre-filled and editable.
+- [ ] Add **Errors & Reports** tab in `/admin` filtering Bug Reports, Feature Requests, and Auto System Failures with triage (`Open` / `Investigating` / `Planned` / `Resolved`), audit logging, and diagnostic viewer.
 - [ ] Update documentation and run full typecheck, lint, build, and security verification.

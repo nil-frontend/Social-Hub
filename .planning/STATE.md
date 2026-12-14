@@ -12,15 +12,15 @@
 
 ## Confirmed V5 Architectural Decisions
 1. **IG Worker Auto-Retry (`V5-A1`)**: Transient errors in `/api/workers/instagram/initiate` automatically re-queue up to **4 times** with exponential backoff (`+1m`, `+2m`, `+4m`, `+8m`) before marking Failed.
-2. **Structured Error Telemetry + Reporting (`V5-A2`)**: Store `error_code`, `error_stage`, `error_details` JSONB on `publish_tasks` and persist user-submitted bug reports in `public.error_reports` (RLS + Admin triage).
-3. **Full Error & Report Visibility (`V5-A3`)**: Surface error details, Retry, and **Report Issue to Admin** in Calendar modal, `/history`, Upload Progress / Batch Modals, and a new **Errors & Reports** tab in `/admin`.
+2. **Structured Error Telemetry + Reporting (`V5-A2`)**: Store `error_code`, `error_stage`, `error_details` JSONB on `publish_tasks` and persist both Bug Reports and Feature Requests in `public.error_reports` (`report_type`: `'bug' | 'feature'`, RLS + Admin triage).
+3. **Full Error Visibility & Pre-Filled `/feedback` Page (`V5-A3`)**: Surface error details, Retry, and **Report Error** (deep-linking to `/feedback` with the error pre-filled & editable, alongside a **Feature Request** tab) in Calendar modal, `/history`, Upload/Batch modals, plus an **Errors & Reports** tab in `/admin`.
 
 ---
 
 ## Milestone 5 Phased Plan
 - [ ] **Phase 19**: Supabase Error Telemetry Schema & Worker Claim RPC
 - [ ] **Phase 20**: Resilient IG Worker Auto-Retry & Structured Diagnostics
-- [ ] **Phase 21**: Calendar/History/Upload Error UX & `/admin` Errors & Reports Tab
+- [ ] **Phase 21**: Error UX, `/feedback` (Bug & Feature Reports) & `/admin` Errors & Reports Tab
 
 ---
 

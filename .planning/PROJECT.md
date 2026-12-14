@@ -13,8 +13,8 @@
 
 ### Version 5 (V5) Core Pillars & Confirmed Decisions
 1. **Resilient IG Worker Auto-Retry (`V5-A1`)**: Transient failures in `POST /api/workers/instagram/initiate` (including Meta `"An unexpected error has occurred. Please retry your request later."`, HTTP 5xx, timeouts, or transient CDN fetch errors) automatically re-queue up to **4 retries** with exponential backoff (`+1m`, `+2m`, `+4m`, `+8m`) while keeping `status = 'scheduled'` until exhausted.
-2. **Structured Error Telemetry & Reporting Table (`V5-A2`)**: Extend `public.publish_tasks` with `error_code`, `error_stage`, and `error_details` (`jsonb` — sanitized, zero tokens/secrets), and create `public.error_reports` for user-submitted bug reports with RLS (`is_user_access_allowed(auth.uid())`) and Admin triage (`open` → `investigating` → `resolved`).
-3. **End-to-End Error Visibility & Actionability (`V5-A3`)**: Expose saved `error_message`, `error_code`, actionable hints, **Retry**, and **Report Issue to Admin** across Calendar (`RescheduleModal`), Publish History (`/history`), Upload Progress & Batch Modals, backed by a dedicated **Errors & Reports** tab in `/admin`.
+2. **Structured Error Telemetry & Feedback/Reports Table (`V5-A2`)**: Extend `public.publish_tasks` with `error_code`, `error_stage`, and `error_details` (`jsonb` — sanitized, zero tokens/secrets), and create `public.error_reports` (`report_type`: `'bug' | 'feature'`) for both pre-filled/manual Bug Reports and Feature Requests with RLS (`is_user_access_allowed(auth.uid())`) and Admin triage (`open` → `investigating` / `planned` → `resolved`).
+3. **End-to-End Error Visibility, Pre-Filled `/feedback` Page & Admin Triage (`V5-A3`)**: Expose saved `error_message`, `error_code`, actionable hints, **Retry**, and a **"Report Error"** button across Calendar (`RescheduleModal`), Publish History (`/history`), Upload Progress & Batch Modals that routes to `/feedback` (the unified **Bug Report & Feature Request** page) with the error pre-filled and editable before submitting—backed by a dedicated **Errors & Reports** tab in `/admin`.
 
 ---
 
@@ -49,15 +49,17 @@ erDiagram
     ERROR_REPORTS {
         uuid id PK
         uuid user_id FK
+        text report_type "bug | feature"
         uuid task_id FK "nullable"
         text platform "nullable"
         text channel_name "nullable"
-        text route "e.g. /calendar, /history, /upload"
+        text route "e.g. /calendar, /history, /upload, /feedback"
         text error_code "nullable"
-        text error_summary
-        text user_note "nullable"
+        text title
+        text error_summary "nullable"
+        text user_note "editable description / steps"
         jsonb diagnostic_payload
-        text status "open | investigating | resolved"
+        text status "open | investigating | planned | resolved"
         text admin_note "nullable"
         uuid resolved_by FK "nullable"
         timestamptz resolved_at "nullable"
@@ -74,5 +76,5 @@ erDiagram
 |---|---|---|
 | **Instagram Scheduler (V3-1B)** | Supabase `pg_cron` + `pg_net` → Vercel Worker Routes | Single TypeScript codebase for AES-256-GCM decryption & worker orchestration. |
 | **IG Job A Auto-Retry (V5-A1)** | Up to 4 exponential retries (`+1m`, `+2m`, `+4m`, `+8m`) on transient errors | Prevents transient Meta Graph API / external URL fetch blips (`code: 2`) from killing scheduled drops on attempt 0. |
-| **Structured Error Storage (V5-A2)** | `publish_tasks` (`error_code`, `error_stage`, `error_details`) + `error_reports` | Captures exact API/worker diagnostic context automatically without leaking tokens, while giving creators a direct Admin escalation channel. |
-| **Unified Error UX (V5-A3)** | Calendar modal, `/history`, Upload modals + `/admin` Errors & Reports tab | Every failed card/row displays what failed, why, how to retry, and a 1-click Report Issue flow. |
+| **Structured Error Storage (V5-A2)** | `publish_tasks` (`error_code`, `error_stage`, `error_details`) + `error_reports` (`bug \| feature`) | Captures exact API/worker diagnostic context automatically without leaking tokens, while storing both Bug Reports and Feature Requests in one schema. |
+| **Unified Error & `/feedback` UX (V5-A3)** | Pre-filled `/feedback` page + Calendar/History/Upload alerts + `/admin` tab | Users see why any drop failed, click **Report Error** to land on `/feedback` with the error pre-filled & editable, or submit Feature Requests anytime. |
