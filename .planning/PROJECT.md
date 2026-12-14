@@ -9,7 +9,8 @@
   - `v2.0.0` (Milestone 2) — Multi-Platform Expansion (Separated FB/IG OAuth, AI Content Engine, Content Calendar, Analytics).
   - `v3.0.0` (Milestone 3) — Crash Protection (`zod`), Private Storage Instagram Background Scheduler (`pg_cron` + `pg_net`), Hybrid Calendar Sync & Minimalist `antislop` UI/UX.
   - `v4.0.0` (Milestone 4) — Admin Panel (`/admin`), User Approval & Date-Range Access Control, Instagram Tester Onboarding Queue & Meta Unified Login Hardening.
-- **Active Milestone**: **Milestone 5 (V5)** — Instagram Worker Resilience, Structured Error Telemetry & Admin Error Reporting.
+  - `v5.0.0` (Milestone 5) — IG Worker Exponential Backoff Retries (`+1m/+2m/+4m/+8m`), Structured Error Telemetry, Pre-Filled `/feedback` Portal (Bug Reports & Feature Requests), `/admin` Errors & Reports Triage & Scheduling Guardrails.
+- **Status**: All V5 milestones shipped (`2026-12-14`). Run `/gsd-new-milestone` when starting Milestone 6 (V6).
 
 ### Version 5 (V5) Core Pillars & Confirmed Decisions
 1. **Resilient IG Worker Auto-Retry (`V5-A1`)**: Transient failures in `POST /api/workers/instagram/initiate` (including Meta `"An unexpected error has occurred. Please retry your request later."`, HTTP 5xx, timeouts, or transient CDN fetch errors) automatically re-queue up to **4 retries** with exponential backoff (`+1m`, `+2m`, `+4m`, `+8m`) while keeping `status = 'scheduled'` until exhausted.
