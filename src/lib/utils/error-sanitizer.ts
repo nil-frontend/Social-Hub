@@ -5,6 +5,24 @@ const MAX_KEYS = 24;
 const MAX_STRING_LEN = 800;
 
 /**
+ * Redacts Bearer headers and inline token/secret key-value pairs from freeform text.
+ */
+export function redactSecretText(
+  text: string | null | undefined,
+  maxLen: number = MAX_STRING_LEN
+): string | null {
+  if (!text) return null;
+  const cleaned = text
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]")
+    .replace(
+      /(access_token|refresh_token|client_secret|api[_-]?key|secret|password)\s*[:=]\s*("[^"]*"|'[^']*'|\S+)/gi,
+      "$1=[REDACTED]"
+    )
+    .trim();
+  return cleaned ? cleaned.slice(0, maxLen) : null;
+}
+
+/**
  * Sanitizes an error-detail record before persisting to JSONB so tokens,
  * cookies, secrets, or oversized payloads are never stored.
  */
@@ -32,9 +50,7 @@ export function sanitizeErrorDetails(
     }
 
     if (typeof value === "string") {
-      clean[safeKey] = value
-        .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]")
-        .slice(0, MAX_STRING_LEN);
+      clean[safeKey] = redactSecretText(value, MAX_STRING_LEN) ?? "";
       count++;
       continue;
     }
@@ -44,17 +60,23 @@ export function sanitizeErrorDetails(
         .slice(0, 10)
         .map((item) =>
           typeof item === "string"
-            ? item.slice(0, 200)
+            ? redactSecretText(item, 200) ?? ""
             : typeof item === "number" || typeof item === "boolean" || item === null
             ? item
-            : String(item).slice(0, 200)
+            : redactSecretText(String(item), 200) ?? ""
         );
       count++;
       continue;
     }
 
     if (typeof value === "object") {
-      clean[safeKey] = JSON.stringify(value).slice(0, MAX_STRING_LEN);
+      const sanitizedNested = !Array.isArray(value)
+        ? sanitizeErrorDetails(value as Record<string, unknown>)
+        : null;
+      clean[safeKey] =
+        sanitizedNested !== null
+          ? sanitizedNested
+          : redactSecretText(JSON.stringify(value), MAX_STRING_LEN) ?? "{}";
       count++;
     }
   }

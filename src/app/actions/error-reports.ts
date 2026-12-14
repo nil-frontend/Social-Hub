@@ -4,7 +4,11 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { requireApprovedUser } from "@/lib/security/access-control";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
-import { sanitizeErrorDetails, inferPlatformErrorCode } from "@/lib/utils/error-sanitizer";
+import {
+  sanitizeErrorDetails,
+  inferPlatformErrorCode,
+  redactSecretText,
+} from "@/lib/utils/error-sanitizer";
 import {
   errorReportSubmitSchema,
   parseBody,
@@ -25,15 +29,6 @@ export interface TaskReportPrefill {
   errorMessage: string | null;
   errorDetails: Record<string, unknown> | null;
   retryCount: number;
-}
-
-function redactInlineTokens(text: string | null | undefined, maxLen: number): string | null {
-  if (!text) return null;
-  const cleaned = text
-    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [REDACTED]")
-    .replace(/(access_token|refresh_token|client_secret|api[_-]?key)\s*[:=]\s*\S+/gi, "$1=[REDACTED]")
-    .trim();
-  return cleaned ? cleaned.slice(0, maxLen) : null;
 }
 
 /**
@@ -115,7 +110,7 @@ export async function getTaskPrefillForReportAction(
       (accountRel as { account_name?: string } | null)?.account_name || "Connected Channel";
     const videoTitle =
       (draftRel as { title?: string } | null)?.title || "Untitled Video";
-    const errorMessage = redactInlineTokens(data.error_message, 2000);
+    const errorMessage = redactSecretText(data.error_message, 2000);
     const errorCode =
       data.error_code || (errorMessage ? inferPlatformErrorCode(platform, errorMessage) : null);
 
@@ -256,9 +251,9 @@ export async function submitErrorReportAction(input: {
 
     const finalErrorSummary =
       clean.reportType === "bug"
-        ? redactInlineTokens(clean.errorSummary, 2000)
+        ? redactSecretText(clean.errorSummary, 2000)
         : null;
-    const finalUserNote = redactInlineTokens(clean.userNote, 4000) || clean.userNote.trim();
+    const finalUserNote = redactSecretText(clean.userNote, 4000) || clean.userNote.trim();
 
     if (clean.reportType === "bug" && !verifiedErrorCode && finalErrorSummary && verifiedPlatform) {
       verifiedErrorCode = inferPlatformErrorCode(verifiedPlatform, finalErrorSummary);

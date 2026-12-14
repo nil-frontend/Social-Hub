@@ -5,10 +5,6 @@ import toast from "react-hot-toast";
 import {
   Bug,
   Lightbulb,
-  AlertCircle,
-  CheckCircle2,
-  Clock,
-  Sparkles,
   FileJson,
   ChevronDown,
   ChevronUp,
@@ -21,6 +17,7 @@ import { AppleBadge } from "@/components/ui/apple/badge";
 import { LocalTime } from "@/components/ui/local-time";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { PlatformIcon } from "@/components/ui/platform-icon";
+import { ReportStatusBadge } from "@/components/feedback/report-status-badge";
 import {
   updateErrorReportStatusAction,
   type AdminErrorReportRow,
@@ -37,39 +34,6 @@ interface AdminReportsTabProps {
   pageSize: number;
   onPageSizeChange: (nextSize: number) => void;
   onRefresh: () => void;
-}
-
-function getStatusBadge(status: ErrorReportStatus): {
-  label: string;
-  variant: "neutral" | "warning" | "success" | "facebook";
-  icon: React.ReactNode;
-} {
-  switch (status) {
-    case "investigating":
-      return {
-        label: "Investigating",
-        variant: "warning",
-        icon: <Clock className="w-3 h-3" />,
-      };
-    case "planned":
-      return {
-        label: "Planned",
-        variant: "facebook",
-        icon: <Sparkles className="w-3 h-3" />,
-      };
-    case "resolved":
-      return {
-        label: "Resolved",
-        variant: "success",
-        icon: <CheckCircle2 className="w-3 h-3" />,
-      };
-    default:
-      return {
-        label: "Open",
-        variant: "neutral",
-        icon: <AlertCircle className="w-3 h-3" />,
-      };
-  }
 }
 
 export const AdminReportsTab: React.FC<AdminReportsTabProps> = ({
@@ -216,7 +180,6 @@ export const AdminReportsTab: React.FC<AdminReportsTabProps> = ({
           <>
             <div className="divide-y divide-neutral-200">
               {paginatedReports.map((rep) => {
-                const statusUi = getStatusBadge(rep.status);
                 const diagKeys = Object.keys(rep.diagnostic_payload || {});
                 const isDiagOpen = Boolean(expandedDiagIds[rep.id]);
 
@@ -237,10 +200,7 @@ export const AdminReportsTab: React.FC<AdminReportsTabProps> = ({
                             <span>{rep.report_type === "bug" ? "Bug" : "Feature"}</span>
                           </AppleBadge>
 
-                          <AppleBadge variant={statusUi.variant} size="sm">
-                            {statusUi.icon}
-                            <span>{statusUi.label}</span>
-                          </AppleBadge>
+                          <ReportStatusBadge status={rep.status} />
 
                           {rep.platform && (
                             <span className="inline-flex items-center gap-1 text-[11px] font-medium text-neutral-700 bg-neutral-100 border border-neutral-200 px-1.5 py-0.5 rounded-[4px]">

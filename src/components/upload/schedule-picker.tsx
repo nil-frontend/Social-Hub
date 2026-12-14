@@ -164,8 +164,7 @@ export const SchedulePicker: React.FC<SchedulePickerProps> = ({
       )}
 
       <p className="text-[11px] text-apple-ink-muted leading-relaxed">
-        Minimum lead time: YouTube +{bounds.hasYouTubeLimit ? "15 min" : "—"}, Facebook{" "}
-        {bounds.hasFacebookLimit ? "10 min–30 days" : "10 min–30 days"}, Instagram ≥5 min.
+        Minimum lead time: YouTube ≥15 min, Facebook 10 min–30 days, Instagram ≥5 min.
       </p>
     </div>
   );

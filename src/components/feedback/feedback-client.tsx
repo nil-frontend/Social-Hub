@@ -7,9 +7,6 @@ import {
   Lightbulb,
   Send,
   AlertCircle,
-  CheckCircle2,
-  Clock,
-  Sparkles,
   FileJson,
   ChevronDown,
   ChevronUp,
@@ -21,13 +18,13 @@ import { AppleBadge } from "@/components/ui/apple/badge";
 import { AppleInput } from "@/components/ui/apple/input";
 import { LocalTime } from "@/components/ui/local-time";
 import { PlatformIcon } from "@/components/ui/platform-icon";
+import { ReportStatusBadge } from "@/components/feedback/report-status-badge";
 import {
   submitErrorReportAction,
   type TaskReportPrefill,
 } from "@/app/actions/error-reports";
 import type {
   ErrorReport,
-  ErrorReportStatus,
   ErrorReportType,
   Platform,
 } from "@/types/database";
@@ -60,39 +57,6 @@ const FEATURE_AREAS = [
   "Publishing History",
   "General Workspace",
 ] as const;
-
-function getStatusBadge(status: ErrorReportStatus): {
-  label: string;
-  variant: "neutral" | "warning" | "success" | "facebook";
-  icon: React.ReactNode;
-} {
-  switch (status) {
-    case "investigating":
-      return {
-        label: "Investigating",
-        variant: "warning",
-        icon: <Clock className="w-3 h-3" />,
-      };
-    case "planned":
-      return {
-        label: "Planned",
-        variant: "facebook",
-        icon: <Sparkles className="w-3 h-3" />,
-      };
-    case "resolved":
-      return {
-        label: "Resolved",
-        variant: "success",
-        icon: <CheckCircle2 className="w-3 h-3" />,
-      };
-    default:
-      return {
-        label: "Open",
-        variant: "neutral",
-        icon: <AlertCircle className="w-3 h-3" />,
-      };
-  }
-}
 
 export const FeedbackClient: React.FC<FeedbackClientProps> = ({
   initialReports,
@@ -514,9 +478,7 @@ export const FeedbackClient: React.FC<FeedbackClientProps> = ({
             </div>
           ) : (
             <div className="divide-y divide-neutral-200 max-h-[680px] overflow-y-auto">
-              {filteredReports.map((item) => {
-                const statusUi = getStatusBadge(item.status);
-                return (
+              {filteredReports.map((item) => (
                   <div key={item.id} className="p-4 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -548,10 +510,7 @@ export const FeedbackClient: React.FC<FeedbackClientProps> = ({
                         )}
                       </div>
 
-                      <AppleBadge variant={statusUi.variant} size="sm" className="shrink-0">
-                        {statusUi.icon}
-                        <span>{statusUi.label}</span>
-                      </AppleBadge>
+                      <ReportStatusBadge status={item.status} className="shrink-0" />
                     </div>
 
                     <p className="text-[13px] font-semibold text-neutral-900 leading-snug">
@@ -580,8 +539,7 @@ export const FeedbackClient: React.FC<FeedbackClientProps> = ({
                       <LocalTime date={item.created_at} />
                     </div>
                   </div>
-                );
-              })}
+              ))}
             </div>
           )}
         </AppleCard>
