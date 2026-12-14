@@ -6,10 +6,8 @@ import type { VideoAnalyticsItem } from "@/types/analytics";
 import { AppleCard } from "@/components/ui/apple/card";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
+import { PlatformIcon } from "@/components/ui/platform-icon";
 import {
-  Tv,
-  Share2,
-  Instagram,
   Eye,
   Heart,
   MessageSquare,
@@ -76,9 +74,9 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
   const visibleVideos = sortedVideos.slice(startIdx, startIdx + pageSize);
 
   const platformBadge = (p: string) => {
-    if (p === "youtube") return <Tv className="w-3.5 h-3.5 text-red-600" />;
-    if (p === "facebook") return <Share2 className="w-3.5 h-3.5 text-blue-600" />;
-    return <Instagram className="w-3.5 h-3.5 text-pink-600" />;
+    if (p === "youtube") return <PlatformIcon platform="youtube" variant="brand" className="w-3.5 h-3.5" />;
+    if (p === "facebook") return <PlatformIcon platform="facebook" variant="brand" className="w-3.5 h-3.5" />;
+    return <PlatformIcon platform="instagram" variant="brand" className="w-3.5 h-3.5" />;
   };
 
   return (

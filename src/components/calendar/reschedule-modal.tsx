@@ -6,6 +6,7 @@ import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { ChannelAvatar } from "@/components/ui/channel-avatar";
+import { PlatformIcon } from "@/components/ui/platform-icon";
 import { rescheduleDropAction, cancelScheduledDropAction } from "@/app/actions/calendar";
 import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
@@ -14,9 +15,6 @@ import {
   X,
   Calendar,
   Clock,
-  Tv,
-  Share2,
-  Instagram,
   CheckCircle2,
   AlertCircle,
   ExternalLink,
@@ -139,17 +137,17 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
   const platformInfo = {
     youtube: {
       name: "YouTube",
-      icon: <Tv className="w-3.5 h-3.5 text-red-600" />,
+      icon: <PlatformIcon platform="youtube" variant="brand" className="w-4 h-4" />,
       badge: "bg-red-50 text-red-700 border-red-200",
     },
     facebook: {
       name: "Facebook Page",
-      icon: <Share2 className="w-3.5 h-3.5 text-blue-600" />,
+      icon: <PlatformIcon platform="facebook" variant="brand" className="w-4 h-4" />,
       badge: "bg-blue-50 text-blue-700 border-blue-200",
     },
     instagram: {
       name: "Instagram Reel",
-      icon: <Instagram className="w-3.5 h-3.5 text-pink-600" />,
+      icon: <PlatformIcon platform="instagram" variant="brand" className="w-4 h-4" />,
       badge: "bg-pink-50 text-pink-700 border-pink-200",
     },
   }[drop.platform];

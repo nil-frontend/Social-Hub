@@ -230,6 +230,7 @@ export default async function DashboardPage() {
                           alt={task.channel_name}
                           platform={task.platform || "youtube"}
                           channelId={task.social_account_id}
+                          showPlatformBadge
                           className="w-8 h-8 rounded-[6px] border border-neutral-200"
                           iconClassName="w-4 h-4"
                         />

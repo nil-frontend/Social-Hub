@@ -109,6 +109,7 @@ export const ChannelCard: React.FC<ChannelCardProps> = ({ channel }) => {
             alt={channel.account_name}
             platform={channel.platform}
             channelId={channel.id}
+            showPlatformBadge
             className="w-12 h-12 rounded-[6px] border border-neutral-200"
             iconClassName="w-6 h-6"
           />

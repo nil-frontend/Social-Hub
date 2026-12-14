@@ -127,6 +127,7 @@ export default async function HistoryPage({
                         alt={task.channel_name}
                         platform={task.platform || "youtube"}
                         channelId={task.social_account_id}
+                        showPlatformBadge
                         className="w-9 h-9 rounded-[6px] border border-neutral-200 mt-0.5"
                         iconClassName="w-4 h-4"
                       />

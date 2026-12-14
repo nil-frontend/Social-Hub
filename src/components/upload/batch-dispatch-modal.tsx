@@ -10,9 +10,6 @@ import {
   XCircle,
   Loader2,
   Calendar,
-  Tv,
-  Share2,
-  Instagram,
   StopCircle,
   Minimize2,
   Maximize2,
@@ -23,6 +20,7 @@ import {
   Copy,
   Check,
 } from "lucide-react";
+import { PlatformIcon } from "@/components/ui/platform-icon";
 import {
   buildErrorDiagnosticReport,
   getUploadErrorHint,
@@ -407,13 +405,11 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
                   className="bg-white border border-[#e5e7eb] rounded-[4px] px-3 py-2 flex flex-wrap items-center justify-between gap-2"
                 >
                   <div className="flex items-center gap-2 min-w-0 flex-1">
-                    {ch.platform === "instagram" ? (
-                      <Instagram className="w-3.5 h-3.5 text-pink-600 shrink-0" />
-                    ) : ch.platform === "facebook" ? (
-                      <Share2 className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                    ) : (
-                      <Tv className="w-3.5 h-3.5 text-red-600 shrink-0" />
-                    )}
+                    <PlatformIcon
+                      platform={(ch.platform || "youtube") as "youtube" | "facebook" | "instagram"}
+                      variant="brand"
+                      className="w-3.5 h-3.5"
+                    />
                     <span className="text-[12px] font-medium text-[#111827] truncate">
                       {ch.channelName}
                     </span>

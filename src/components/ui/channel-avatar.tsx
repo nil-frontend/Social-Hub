@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Instagram, Share2, Tv } from "lucide-react";
+import { PlatformIcon } from "@/components/ui/platform-icon";
 import { sanitizeSafeHttpsUrl } from "@/lib/storage/hosted-url";
 import type { Platform } from "@/types/database";
 
@@ -61,6 +61,7 @@ export interface ChannelAvatarProps {
   alt: string;
   platform: Platform;
   channelId?: string | null;
+  showPlatformBadge?: boolean;
   className?: string;
   imgClassName?: string;
   iconClassName?: string;
@@ -69,13 +70,15 @@ export interface ChannelAvatarProps {
 
 /**
  * Renders a connected channel's avatar safely with `no-referrer`, automatic
- * one-shot OAuth CDN URL refresh on expiry, and clean fallback to the platform icon.
+ * one-shot OAuth CDN URL refresh on expiry, optional corner platform badge,
+ * and clean fallback to the official platform icon.
  */
 export function ChannelAvatar({
   src,
   alt,
   platform,
   channelId,
+  showPlatformBadge = false,
   className = "w-9 h-9 rounded-[6px] border border-neutral-200",
   imgClassName = "w-full h-full object-cover",
   iconClassName = "w-4 h-4",
@@ -140,7 +143,7 @@ export function ChannelAvatar({
 
   const showImage = Boolean(activeSrc) && !hasError;
 
-  return (
+  const avatarFrame = (
     <div
       className={`relative overflow-hidden shrink-0 flex items-center justify-center ${
         showImage ? "" : fallbackClassName || defaultFallbackColors
@@ -156,13 +159,25 @@ export function ChannelAvatar({
           onError={() => void handleImageError()}
           className={imgClassName}
         />
-      ) : platform === "youtube" ? (
-        <Tv className={iconClassName} />
-      ) : platform === "facebook" ? (
-        <Share2 className={iconClassName} />
       ) : (
-        <Instagram className={iconClassName} />
+        <PlatformIcon platform={platform} variant="brand" className={iconClassName} />
       )}
+    </div>
+  );
+
+  if (!showPlatformBadge) {
+    return avatarFrame;
+  }
+
+  return (
+    <div className="relative inline-flex shrink-0">
+      {avatarFrame}
+      <span
+        aria-hidden="true"
+        className="absolute -bottom-1 -right-1 inline-flex items-center justify-center w-4 h-4 rounded-full bg-white border border-neutral-200 shadow-2xs"
+      >
+        <PlatformIcon platform={platform} variant="brand" className="w-2.5 h-2.5" />
+      </span>
     </div>
   );
 }

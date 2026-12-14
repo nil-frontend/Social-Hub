@@ -8,8 +8,9 @@ import { InstagramConnectTrigger } from "@/components/channels/instagram-connect
 import { InstagramTesterCard } from "@/components/channels/instagram-tester-card";
 import { getConnectedChannels } from "@/app/actions/channels";
 import { getMyInstagramTesterRequestsAction } from "@/app/actions/instagram-requests";
+import { PlatformIcon } from "@/components/ui/platform-icon";
 import { safeDecodeURIComponent } from "@/lib/storage/hosted-url";
-import { Tv, Plus, AlertCircle, ArrowUpRight, Share2, Instagram, BookOpen } from "lucide-react";
+import { Plus, AlertCircle, ArrowUpRight, BookOpen } from "lucide-react";
 
 interface ChannelsPageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
@@ -58,19 +59,19 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
         <div className="flex items-center gap-1.5 flex-wrap">
           <a href="/api/auth/youtube/connect">
             <AppleButton size="sm" variant="secondary">
-              <Tv className="w-3.5 h-3.5 text-red-600" />
+              <PlatformIcon platform="youtube" variant="brand" className="w-3.5 h-3.5" />
               <span>Add YouTube</span>
             </AppleButton>
           </a>
           <a href="/api/auth/facebook/connect">
             <AppleButton size="sm" variant="secondary">
-              <Share2 className="w-3.5 h-3.5 text-blue-600" />
+              <PlatformIcon platform="facebook" variant="brand" className="w-3.5 h-3.5" />
               <span>Add Facebook</span>
             </AppleButton>
           </a>
           <InstagramConnectTrigger>
             <AppleButton size="sm">
-              <Instagram className="w-3.5 h-3.5" />
+              <PlatformIcon platform="instagram" variant="mono" className="w-3.5 h-3.5" />
               <span>Add Instagram</span>
             </AppleButton>
           </InstagramConnectTrigger>
@@ -253,15 +254,9 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
         ) : (
           <AppleCard variant="canvas" className="p-10 text-center flex flex-col items-center">
             <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-10 h-10 rounded-[6px] bg-red-50 border border-red-200 text-red-600 flex items-center justify-center">
-                <Tv className="w-5 h-5" />
-              </div>
-              <div className="w-10 h-10 rounded-[6px] bg-blue-50 border border-blue-200 text-blue-600 flex items-center justify-center">
-                <Share2 className="w-5 h-5" />
-              </div>
-              <div className="w-10 h-10 rounded-[6px] bg-fuchsia-50 border border-fuchsia-200 text-fuchsia-600 flex items-center justify-center">
-                <Instagram className="w-5 h-5" />
-              </div>
+              <PlatformIcon platform="youtube" variant="badge" badgeClassName="w-10 h-10 rounded-[6px]" iconClassName="w-5 h-5" />
+              <PlatformIcon platform="facebook" variant="badge" badgeClassName="w-10 h-10 rounded-[6px]" iconClassName="w-5 h-5" />
+              <PlatformIcon platform="instagram" variant="badge" badgeClassName="w-10 h-10 rounded-[6px]" iconClassName="w-5 h-5" />
             </div>
             <h3 className="text-[16px] font-semibold text-neutral-900 mb-1">
               {currentTab === "all"
@@ -278,7 +273,7 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
                 className="p-4 rounded-[6px] border border-neutral-200 bg-white hover:border-neutral-300 text-left transition-colors group flex flex-col justify-between"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <Tv className="w-4 h-4 text-red-600" />
+                  <PlatformIcon platform="youtube" variant="brand" className="w-4 h-4" />
                   <Plus className="w-3.5 h-3.5 text-neutral-400 group-hover:text-neutral-900" />
                 </div>
                 <div>
@@ -292,7 +287,7 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
                 className="p-4 rounded-[6px] border border-neutral-200 bg-white hover:border-neutral-300 text-left transition-colors group flex flex-col justify-between"
               >
                 <div className="flex items-center justify-between mb-2">
-                  <Share2 className="w-4 h-4 text-blue-600" />
+                  <PlatformIcon platform="facebook" variant="brand" className="w-4 h-4" />
                   <Plus className="w-3.5 h-3.5 text-neutral-400 group-hover:text-neutral-900" />
                 </div>
                 <div>
@@ -303,7 +298,7 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
 
               <InstagramConnectTrigger className="p-4 rounded-[6px] border border-neutral-200 bg-white hover:border-neutral-300 text-left transition-colors group flex flex-col justify-between cursor-pointer">
                 <div className="flex items-center justify-between mb-2">
-                  <Instagram className="w-4 h-4 text-fuchsia-600" />
+                  <PlatformIcon platform="instagram" variant="brand" className="w-4 h-4" />
                   <Plus className="w-3.5 h-3.5 text-neutral-400 group-hover:text-neutral-900" />
                 </div>
                 <div>

@@ -12,7 +12,6 @@ import type { VideoMetadata } from "@/components/upload/video-dropzone";
 import {
   X,
   UploadCloud,
-  Tv,
   Check,
   Clock,
   Film,
@@ -22,8 +21,6 @@ import {
   Tag,
   Eye,
   Layers,
-  Share2,
-  Instagram,
 } from "lucide-react";
 
 interface DistributeConfirmModalProps {
@@ -276,6 +273,7 @@ export const DistributeConfirmModal: React.FC<DistributeConfirmModalProps> = ({
                           alt={channel.account_name}
                           platform={channel.platform}
                           channelId={channel.id}
+                          showPlatformBadge
                           className="w-8 h-8 rounded-lg"
                           iconClassName="w-4 h-4"
                         />

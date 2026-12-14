@@ -3,7 +3,8 @@
 import React, { useState, useRef } from "react";
 import type { TimelinePoint, TimeRangeOption } from "@/types/analytics";
 import { AppleCard } from "@/components/ui/apple/card";
-import { Tv, Share2, Instagram, TrendingUp } from "lucide-react";
+import { PlatformIcon } from "@/components/ui/platform-icon";
+import { TrendingUp } from "lucide-react";
 
 interface PerformanceChartProps {
   timeline: TimelinePoint[];
@@ -228,7 +229,7 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({
               : "bg-apple-canvas text-apple-ink-muted/50 border-apple-hairline"
           }`}
         >
-          <Tv className="w-3 h-3 text-red-600" />
+          <PlatformIcon platform="youtube" variant="brand" className="w-3.5 h-3.5" />
           <span>YouTube</span>
         </button>
 
@@ -241,7 +242,7 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({
               : "bg-apple-canvas text-apple-ink-muted/50 border-apple-hairline"
           }`}
         >
-          <Share2 className="w-3 h-3 text-blue-600" />
+          <PlatformIcon platform="facebook" variant="brand" className="w-3.5 h-3.5" />
           <span>Facebook</span>
         </button>
 
@@ -254,7 +255,7 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({
               : "bg-apple-canvas text-apple-ink-muted/50 border-apple-hairline"
           }`}
         >
-          <Instagram className="w-3 h-3 text-pink-600" />
+          <PlatformIcon platform="instagram" variant="brand" className="w-3.5 h-3.5" />
           <span>Instagram</span>
         </button>
       </div>
@@ -441,7 +442,7 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({
               {showYouTube && (
                 <div className="flex items-center justify-between gap-4 text-red-700">
                   <span className="flex items-center gap-1 font-sans">
-                    <Tv className="w-2.5 h-2.5" />
+                    <PlatformIcon platform="youtube" variant="brand" className="w-2.5 h-2.5" />
                     <span>YouTube</span>
                   </span>
                   <span className="font-bold">{hoveredPoint.youtube.toLocaleString()} views</span>
@@ -451,7 +452,7 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({
               {showFacebook && (
                 <div className="flex items-center justify-between gap-4 text-blue-700">
                   <span className="flex items-center gap-1 font-sans">
-                    <Share2 className="w-2.5 h-2.5" />
+                    <PlatformIcon platform="facebook" variant="brand" className="w-2.5 h-2.5" />
                     <span>Facebook</span>
                   </span>
                   <span className="font-bold">{hoveredPoint.facebook.toLocaleString()} views</span>
@@ -461,7 +462,7 @@ export const PerformanceChart: React.FC<PerformanceChartProps> = ({
               {showInstagram && (
                 <div className="flex items-center justify-between gap-4 text-pink-700">
                   <span className="flex items-center gap-1 font-sans">
-                    <Instagram className="w-2.5 h-2.5" />
+                    <PlatformIcon platform="instagram" variant="brand" className="w-2.5 h-2.5" />
                     <span>Instagram</span>
                   </span>
                   <span className="font-bold">{hoveredPoint.instagram.toLocaleString()} views</span>

@@ -3,15 +3,13 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppleButton } from "@/components/ui/apple/button";
+import { PlatformIcon } from "@/components/ui/platform-icon";
 import type { CalendarViewMode } from "@/types/calendar";
 import {
   ChevronLeft,
   ChevronRight,
   Calendar as CalendarIcon,
   Plus,
-  Tv,
-  Share2,
-  Instagram,
   Layers,
 } from "lucide-react";
 
@@ -205,7 +203,7 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
                   : "text-apple-ink-muted hover:text-apple-ink"
               }`}
             >
-              <Tv className="w-3 h-3 text-red-600" />
+              <PlatformIcon platform="youtube" variant="brand" className="w-3.5 h-3.5" />
               <span>YouTube ({counts.youtube})</span>
             </button>
 
@@ -218,7 +216,7 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
                   : "text-apple-ink-muted hover:text-apple-ink"
               }`}
             >
-              <Share2 className="w-3 h-3 text-blue-600" />
+              <PlatformIcon platform="facebook" variant="brand" className="w-3.5 h-3.5" />
               <span>Facebook ({counts.facebook})</span>
             </button>
 
@@ -231,7 +229,7 @@ export const CalendarHeader: React.FC<CalendarHeaderProps> = ({
                   : "text-apple-ink-muted hover:text-apple-ink"
               }`}
             >
-              <Instagram className="w-3 h-3 text-pink-600" />
+              <PlatformIcon platform="instagram" variant="brand" className="w-3.5 h-3.5" />
               <span>Instagram ({counts.instagram})</span>
             </button>
           </div>

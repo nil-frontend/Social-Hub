@@ -33,7 +33,7 @@ import {
 } from "@/lib/youtube/dispatcher";
 import { validatePreflightSync, type SocialPlatform } from "@/lib/validation/video-preflight";
 import type { SocialAccount, VideoDraft } from "@/types/database";
-import { Tv, Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, AlertTriangle, Share2, Instagram, Sparkles, Wand2, Loader2, Link2 } from "lucide-react";
+import { Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, AlertTriangle, Sparkles, Loader2, Link2 } from "lucide-react";
 
 interface UploadWizardProps {
   channels: SocialAccount[];
@@ -1041,6 +1041,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
                           alt={channel.account_name}
                           platform={channel.platform}
                           channelId={channel.id}
+                          showPlatformBadge
                           className="w-8 h-8 rounded-[4px] border border-neutral-200"
                           iconClassName="w-4 h-4"
                         />

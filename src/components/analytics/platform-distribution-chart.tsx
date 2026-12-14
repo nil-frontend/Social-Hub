@@ -3,7 +3,7 @@
 import React from "react";
 import type { PlatformShare } from "@/types/analytics";
 import { AppleCard } from "@/components/ui/apple/card";
-import { Tv, Share2, Instagram } from "lucide-react";
+import { PlatformIcon } from "@/components/ui/platform-icon";
 
 interface PlatformDistributionProps {
   shares: PlatformShare[];
@@ -63,7 +63,7 @@ export const PlatformDistributionChart: React.FC<PlatformDistributionProps> = ({
         <div className="p-3 rounded-xl bg-red-50/50 border border-red-200/50 space-y-1">
           <div className="flex items-center justify-between text-xs text-red-900 font-semibold">
             <span className="flex items-center gap-1.5">
-              <Tv className="w-3.5 h-3.5 text-red-600" />
+              <PlatformIcon platform="youtube" variant="brand" className="w-3.5 h-3.5" />
               <span>YouTube</span>
             </span>
             <span>{ytShare}%</span>
@@ -77,7 +77,7 @@ export const PlatformDistributionChart: React.FC<PlatformDistributionProps> = ({
         <div className="p-3 rounded-xl bg-blue-50/50 border border-blue-200/50 space-y-1">
           <div className="flex items-center justify-between text-xs text-blue-900 font-semibold">
             <span className="flex items-center gap-1.5">
-              <Share2 className="w-3.5 h-3.5 text-blue-600" />
+              <PlatformIcon platform="facebook" variant="brand" className="w-3.5 h-3.5" />
               <span>Facebook</span>
             </span>
             <span>{fbShare}%</span>
@@ -91,7 +91,7 @@ export const PlatformDistributionChart: React.FC<PlatformDistributionProps> = ({
         <div className="p-3 rounded-xl bg-pink-50/50 border border-pink-200/50 space-y-1">
           <div className="flex items-center justify-between text-xs text-pink-900 font-semibold">
             <span className="flex items-center gap-1.5">
-              <Instagram className="w-3.5 h-3.5 text-pink-600" />
+              <PlatformIcon platform="instagram" variant="brand" className="w-3.5 h-3.5" />
               <span>Instagram</span>
             </span>
             <span>{igShare}%</span>

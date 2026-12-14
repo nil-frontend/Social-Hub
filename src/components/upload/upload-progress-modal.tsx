@@ -147,6 +147,7 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
                       alt={channel.channelName}
                       platform={channel.platform || "youtube"}
                       channelId={channel.channelId}
+                      showPlatformBadge
                       className="w-8 h-8 rounded-lg"
                       iconClassName="w-4 h-4"
                     />

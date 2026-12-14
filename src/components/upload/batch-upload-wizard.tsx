@@ -41,6 +41,7 @@ import { deleteVideoDraft, saveBatchDraft } from "@/app/actions/drafts";
 import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
 import { SUPABASE_FREE_FILE_LIMIT_BYTES } from "@/lib/storage/hosted-url";
 import type { SocialPlatform } from "@/lib/validation/video-preflight";
+import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import type {
   BatchDraftItemPayload,
   SocialAccount,
@@ -54,9 +55,6 @@ import {
   AlertCircle,
   Layers,
   ArrowRight,
-  Tv,
-  Share2,
-  Instagram,
   Check,
   Bookmark,
   FileVideo,
@@ -1099,13 +1097,15 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
                       }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      {channel.platform === "youtube" ? (
-                        <Tv className="w-4 h-4 text-red-600 shrink-0" />
-                      ) : channel.platform === "facebook" ? (
-                        <Share2 className="w-4 h-4 text-blue-600 shrink-0" />
-                      ) : (
-                        <Instagram className="w-4 h-4 text-pink-600 shrink-0" />
-                      )}
+                      <ChannelAvatar
+                        src={channel.account_avatar_url}
+                        alt={channel.account_name}
+                        platform={channel.platform}
+                        channelId={channel.id}
+                        showPlatformBadge
+                        className="w-7 h-7 rounded-[4px] border border-neutral-200"
+                        iconClassName="w-3.5 h-3.5"
+                      />
                       <div className="min-w-0">
                         <span className="text-xs font-medium text-apple-ink truncate block">
                           {channel.account_name}

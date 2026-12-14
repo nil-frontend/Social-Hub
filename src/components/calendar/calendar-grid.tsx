@@ -479,7 +479,7 @@ export const CalendarGrid: React.FC<CalendarGridProps> = ({
                 </div>
 
                 {/* Drop Cards inside day cell */}
-                <div className="space-y-1.5 flex-1 overflow-y-auto max-h-[160px] pr-0.5">
+                <div className="space-y-1.5 flex-1">
                   {cellDrops.slice(0, 3).map((drop) => (
                     <DropCard key={drop.id} drop={drop} onClick={onSelectDrop} />
                   ))}
