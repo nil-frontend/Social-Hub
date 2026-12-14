@@ -17,6 +17,11 @@ export interface CalendarDrop {
   platformVideoId?: string | null;
   platformVideoUrl?: string | null;
   errorMessage?: string | null;
+  errorCode?: string | null;
+  errorStage?: string | null;
+  errorDetails?: Record<string, unknown> | null;
+  retryCount?: number;
+  canRetry?: boolean;
   createdAt: string;
 }
 

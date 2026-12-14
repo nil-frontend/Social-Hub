@@ -84,6 +84,9 @@ erDiagram
         text platform_video_id
         text platform_video_url
         text error_message
+        text error_code
+        text error_stage
+        jsonb error_details
         text storage_path
         text hosted_video_url
         text container_id
@@ -122,8 +125,30 @@ erDiagram
         text action
         uuid target_user_id FK
         uuid target_request_id FK
+        uuid target_report_id FK
         jsonb details
         timestamptz created_at
+    }
+
+    ERROR_REPORTS {
+        uuid id PK
+        uuid user_id FK
+        text report_type "bug | feature"
+        uuid task_id FK
+        text platform
+        text channel_name
+        text route
+        text error_code
+        text title
+        text error_summary
+        text user_note
+        jsonb diagnostic_payload
+        text status "open | investigating | planned | resolved"
+        text admin_note
+        uuid resolved_by FK
+        timestamptz resolved_at
+        timestamptz created_at
+        timestamptz updated_at
     }
 ```
 
@@ -140,6 +165,7 @@ Every table in `public` and `storage` has **Row Level Security enabled**. In add
 | `public.video_drafts` | None | `ALL` (`SELECT`, `INSERT`, `UPDATE`, `DELETE`) scoped strictly to `auth.uid() = user_id` and `current_user_access_allowed()` | Full access |
 | `public.publish_tasks` | None | `ALL` scoped to `auth.uid() = user_id` and `current_user_access_allowed()`, protected by `trg_publish_tasks_tenant_integrity` trigger | Full access (background workers & RPC claims) |
 | `public.instagram_tester_requests` | None | `SELECT` own rows; `INSERT` restricted (`user_id, instagram_username, submitted_input`, `status = 'pending_admin'`); `DELETE` own `'pending_admin'` rows only when `current_user_access_allowed()` | Full access (admin invite/reject & OAuth sync) |
+| `public.error_reports` | None | `SELECT` own rows; `INSERT` own rows (`status = 'open'`) when `current_user_access_allowed()` | Full access (admin triage status & replies) |
 | `public.admin_audit_logs` | None | None (`REVOKE ALL` + RLS enabled with no client policies) | Full access (`admin.ts` audit trail) |
 | `public.rate_limit_buckets` | None | None (`REVOKE ALL` + RLS enabled with no client policies) | Full access via `check_rate_limit()` |
 

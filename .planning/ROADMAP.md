@@ -30,9 +30,9 @@ flowchart TD
 - [x] Upgrade `POST /api/workers/instagram/initiate` for exponential backoff auto-retries (`+1m`, `+2m`, `+4m`, `+8m`, max 4) on transient failures.
 - [x] Persist sanitized `error_code`, `error_stage`, `error_details` across Job A, Job B, immediate uploads, and clear them cleanly on retry/success.
 
-### [ ] Phase 21: Error UX, `/feedback` (Bug & Feature Reports) & `/admin` Errors & Reports Tab
-- [ ] Add `submitErrorReportAction` & `getMyErrorReportsAction` (`src/app/actions/error-reports.ts`) with Zod validation, rate limits, and secret redaction.
-- [ ] Build unified `/feedback` page (Bug Reports + Feature Requests tabs, editable pre-filled error payload from URL params/`taskId`, and user's submitted items status tracker) linked in Sidebar & `⌘K` Command Palette.
-- [ ] Upgrade Calendar `RescheduleModal`, `/history`, `UploadProgressModal`, and `BatchDispatchModal` to display saved error diagnostics, Retry controls, and **Report Error** button routing straight to `/feedback` with that error pre-filled and editable.
-- [ ] Add **Errors & Reports** tab in `/admin` filtering Bug Reports, Feature Requests, and Auto System Failures with triage (`Open` / `Investigating` / `Planned` / `Resolved`), audit logging, and diagnostic viewer.
-- [ ] Update documentation and run full typecheck, lint, build, and security verification.
+### [x] Phase 21: Error UX, `/feedback` (Bug & Feature Reports) & `/admin` Errors & Reports Tab
+- [x] Add `submitErrorReportAction` & `getMyErrorReportsAction` (`src/app/actions/error-reports.ts`) with Zod validation, rate limits, and secret redaction.
+- [x] Build unified `/feedback` page (Bug Reports + Feature Requests tabs, editable pre-filled error payload from URL params/`taskId`, and user's submitted items status tracker) linked in Sidebar & `⌘K` Command Palette.
+- [x] Upgrade Calendar `RescheduleModal`, `/history`, `UploadProgressModal`, and `BatchDispatchModal` to display saved error diagnostics, Retry controls, and **Report Error** button routing straight to `/feedback` with that error pre-filled and editable.
+- [x] Add **Errors & Reports** tab in `/admin` filtering Bug Reports, Feature Requests, and Auto System Failures with triage (`Open` / `Investigating` / `Planned` / `Resolved`), audit logging, and diagnostic viewer.
+- [x] Update documentation and run full typecheck, lint, build, and security verification.

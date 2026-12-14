@@ -11,11 +11,16 @@ import {
   adminAccessWindowSchema,
   adminIgRequestActionSchema,
   adminRoleChangeSchema,
+  adminErrorReportUpdateSchema,
 } from "@/lib/validation/schemas";
+import { sanitizeErrorDetails } from "@/lib/utils/error-sanitizer";
 import type {
   Profile,
   InstagramTesterRequest,
   UserApprovalStatus,
+  ErrorReport,
+  ErrorReportStatus,
+  Platform,
 } from "@/types/database";
 
 export interface AdminUserRow extends Profile {
@@ -36,7 +41,30 @@ export interface AdminAuditLogRow {
   target_user_id: string | null;
   target_email: string | null;
   target_request_id: string | null;
+  target_report_id: string | null;
   details: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface AdminErrorReportRow extends ErrorReport {
+  user_email: string;
+  user_name: string | null;
+}
+
+export interface AdminFailedTaskRow {
+  id: string;
+  user_id: string;
+  user_email: string;
+  user_name: string | null;
+  platform: Platform;
+  channel_name: string;
+  video_title: string;
+  error_code: string | null;
+  error_stage: string | null;
+  error_message: string | null;
+  error_details: Record<string, unknown> | null;
+  retry_count: number;
+  scheduled_publish_at: string | null;
   created_at: string;
 }
 
@@ -45,6 +73,8 @@ export interface AdminDashboardData {
   users: AdminUserRow[];
   igRequests: AdminIgRequestRow[];
   auditLogs: AdminAuditLogRow[];
+  errorReports: AdminErrorReportRow[];
+  failedTasks: AdminFailedTaskRow[];
   metaAppRolesUrl: string;
 }
 
@@ -70,6 +100,7 @@ async function writeAdminAuditLog(params: {
   action: string;
   targetUserId?: string | null;
   targetRequestId?: string | null;
+  targetReportId?: string | null;
   details?: Record<string, unknown>;
 }) {
   try {
@@ -79,6 +110,7 @@ async function writeAdminAuditLog(params: {
       action: params.action,
       target_user_id: params.targetUserId ?? null,
       target_request_id: params.targetRequestId ?? null,
+      target_report_id: params.targetReportId ?? null,
       details: params.details ?? {},
     });
     if (auditErr) {
@@ -159,7 +191,14 @@ export async function getAdminDashboardDataAction(): Promise<{
       return all;
     };
 
-    const [profilesList, requestsList, logsList, authUsersList] = await Promise.all([
+    const [
+      profilesList,
+      requestsList,
+      logsList,
+      reportsList,
+      failedTasksRes,
+      authUsersList,
+    ] = await Promise.all([
       fetchPaginatedRows<Profile>(
         "profiles",
         "id, email, full_name, avatar_url, role, approval_status, email_confirmed_at, access_starts_at, access_expires_at, restriction_reason, approved_by, approved_at, created_at, updated_at"
@@ -170,10 +209,42 @@ export async function getAdminDashboardDataAction(): Promise<{
       ),
       fetchPaginatedRows<any>(
         "admin_audit_logs",
-        "id, admin_id, action, target_user_id, target_request_id, details, created_at"
+        "id, admin_id, action, target_user_id, target_request_id, target_report_id, details, created_at"
       ),
+      fetchPaginatedRows<ErrorReport>(
+        "error_reports",
+        "id, user_id, report_type, task_id, platform, channel_name, route, error_code, title, error_summary, user_note, diagnostic_payload, status, admin_note, resolved_by, resolved_at, created_at, updated_at"
+      ),
+      admin
+        .from("publish_tasks")
+        .select(`
+          id,
+          user_id,
+          status,
+          error_code,
+          error_stage,
+          error_message,
+          error_details,
+          retry_count,
+          scheduled_publish_at,
+          created_at,
+          social_accounts (
+            account_name,
+            platform
+          ),
+          video_drafts (
+            title
+          )
+        `)
+        .or("status.eq.failed,error_message.not.is.null")
+        .order("created_at", { ascending: false })
+        .limit(300),
       fetchAllAuthUsers(),
     ]);
+
+    if (failedTasksRes.error) {
+      console.warn("[Admin] Failed loading failed publish_tasks:", failedTasksRes.error);
+    }
 
     const providerMap = new Map<string, string[]>();
     for (const authUser of authUsersList) {
@@ -214,9 +285,50 @@ export async function getAdminDashboardDataAction(): Promise<{
         ? profileMap.get(log.target_user_id)?.email || null
         : null,
       target_request_id: log.target_request_id,
+      target_report_id: log.target_report_id ?? null,
       details: (log.details as Record<string, unknown>) || {},
       created_at: log.created_at,
     }));
+
+    const errorReports: AdminErrorReportRow[] = reportsList.map((rep) => {
+      const owner = profileMap.get(rep.user_id);
+      return {
+        ...rep,
+        diagnostic_payload:
+          sanitizeErrorDetails(rep.diagnostic_payload as Record<string, unknown>) || {},
+        user_email: owner?.email || "Unknown user",
+        user_name: owner?.full_name || null,
+      };
+    });
+
+    const failedTasks: AdminFailedTaskRow[] = ((failedTasksRes.data as any[]) || []).map((t) => {
+      const owner = profileMap.get(t.user_id);
+      const accountRel = Array.isArray(t.social_accounts)
+        ? t.social_accounts[0]
+        : t.social_accounts;
+      const draftRel = Array.isArray(t.video_drafts)
+        ? t.video_drafts[0]
+        : t.video_drafts;
+
+      return {
+        id: t.id,
+        user_id: t.user_id,
+        user_email: owner?.email || "Unknown user",
+        user_name: owner?.full_name || null,
+        platform: (accountRel?.platform || "youtube") as Platform,
+        channel_name: accountRel?.account_name || "Connected Channel",
+        video_title: draftRel?.title || "Untitled Video",
+        error_code: t.error_code ?? null,
+        error_stage: t.error_stage ?? null,
+        error_message: t.error_message ?? null,
+        error_details: sanitizeErrorDetails(
+          t.error_details as Record<string, unknown> | null | undefined
+        ),
+        retry_count: t.retry_count ?? 0,
+        scheduled_publish_at: t.scheduled_publish_at ?? null,
+        created_at: t.created_at,
+      };
+    });
 
     return {
       success: true,
@@ -225,6 +337,8 @@ export async function getAdminDashboardDataAction(): Promise<{
         users,
         igRequests,
         auditLogs,
+        errorReports,
+        failedTasks,
         metaAppRolesUrl: getMetaAppRolesUrl(),
       },
     };
@@ -623,5 +737,90 @@ export async function updateUserRoleAction(input: {
 
   revalidatePath("/admin");
   revalidatePath("/", "layout");
+  return { success: true };
+}
+
+/**
+ * Updates triage status and optional admin note for a user-submitted Bug Report or Feature Request.
+ */
+export async function updateErrorReportStatusAction(input: {
+  reportId: string;
+  status: ErrorReportStatus;
+  adminNote?: string | null;
+}): Promise<{ success: boolean; error?: string }> {
+  const auth = await requireAdminUser();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+
+  const rl = await checkRateLimit(
+    RATE_LIMITS.DRAFT_MUTATION,
+    `admin:${auth.user.id}:report_triage`
+  );
+  if (!rl.allowed) {
+    return {
+      success: false,
+      error: `Please wait ${rl.retryAfterSeconds}s before updating more reports.`,
+    };
+  }
+
+  const parsed = parseBody(adminErrorReportUpdateSchema, input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error };
+  }
+
+  const { reportId, status, adminNote } = parsed.data;
+  const admin = createAdminClient();
+
+  const { data: existing, error: fetchErr } = await admin
+    .from("error_reports")
+    .select("id, user_id, report_type, status, title")
+    .eq("id", reportId)
+    .single();
+
+  if (fetchErr || !existing) {
+    return { success: false, error: "Feedback report not found." };
+  }
+
+  const now = new Date().toISOString();
+  const updatePayload: Record<string, unknown> = {
+    status,
+    admin_note: adminNote?.trim() || null,
+    updated_at: now,
+  };
+
+  if (status === "resolved") {
+    updatePayload.resolved_by = auth.user.id;
+    updatePayload.resolved_at = now;
+  } else {
+    updatePayload.resolved_by = null;
+    updatePayload.resolved_at = null;
+  }
+
+  const { error: updateErr } = await admin
+    .from("error_reports")
+    .update(updatePayload)
+    .eq("id", reportId);
+
+  if (updateErr) {
+    return { success: false, error: updateErr.message };
+  }
+
+  await writeAdminAuditLog({
+    adminId: auth.user.id,
+    action: `error_report_${status}`,
+    targetUserId: existing.user_id,
+    targetReportId: existing.id,
+    details: {
+      report_type: existing.report_type,
+      previous_status: existing.status,
+      new_status: status,
+      title: String(existing.title).slice(0, 120),
+      admin_note: adminNote?.trim() || null,
+    },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/feedback");
   return { success: true };
 }

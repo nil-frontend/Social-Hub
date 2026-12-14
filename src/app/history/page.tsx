@@ -10,6 +10,7 @@ import { PaginationBar } from "@/components/ui/pagination-bar";
 import { getPublishHistoryPage } from "@/app/actions/tasks";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import { resolveEffectiveTaskStatus } from "@/lib/utils/task-status";
+import { buildFeedbackErrorUrl, getUploadErrorHint } from "@/lib/utils/error-hints";
 import {
   Clock,
   ExternalLink,
@@ -20,6 +21,7 @@ import {
   Layers,
   Calendar,
   XCircle,
+  Bug,
 } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -174,10 +176,34 @@ export default async function HistoryPage({
                           )}
                         </div>
 
-                        {task.error_message && (
-                          <p className="text-xs text-rose-700 bg-rose-50 px-2.5 py-1 rounded-[4px] border border-rose-200 mt-1 break-words max-w-full">
-                            {task.error_message}
-                          </p>
+                        {(task.error_message || isFailed) && (
+                          <div className="mt-1.5 p-2.5 rounded-[6px] border border-rose-200 bg-rose-50/85 space-y-1 max-w-full">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {task.error_code && (
+                                <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded-[4px] bg-white border border-rose-200 text-rose-700">
+                                  {task.error_code}
+                                </span>
+                              )}
+                              {task.error_stage && (
+                                <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded-[4px] bg-white border border-rose-200 text-neutral-600">
+                                  {task.error_stage}
+                                </span>
+                              )}
+                              {(task.retry_count ?? 0) > 0 && (
+                                <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded-[4px] bg-white border border-rose-200 text-neutral-600">
+                                  Attempts: {task.retry_count}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-rose-800 break-words">
+                              {task.error_message || "Publishing failed before an error detail was recorded."}
+                            </p>
+                            {getUploadErrorHint(task.platform || "youtube", task.error_message) && (
+                              <p className="text-[11px] text-rose-700/90 leading-snug">
+                                {getUploadErrorHint(task.platform || "youtube", task.error_message)}
+                              </p>
+                            )}
+                          </div>
                         )}
                       </div>
                     </div>
@@ -227,6 +253,27 @@ export default async function HistoryPage({
                         task.platform === "instagram" &&
                         Boolean(task.storage_path || task.hosted_video_url) && (
                         <RetryTaskButton taskId={task.id} />
+                      )}
+
+                      {(isFailed || Boolean(task.error_message)) && (
+                        <Link
+                          href={buildFeedbackErrorUrl({
+                            taskId: task.id,
+                            platform: task.platform,
+                            channelName: task.channel_name,
+                            videoTitle: task.video_title,
+                            errorCode: task.error_code,
+                            errorStage: task.error_stage,
+                            errorMessage: task.error_message,
+                            route: "/history",
+                          })}
+                          className="inline-flex"
+                        >
+                          <AppleButton variant="ghost" size="sm">
+                            <Bug className="w-3.5 h-3.5 text-rose-600" />
+                            <span>Report Error</span>
+                          </AppleButton>
+                        </Link>
                       )}
 
                       {watchUrl ? (

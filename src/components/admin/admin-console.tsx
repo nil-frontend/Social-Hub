@@ -18,6 +18,7 @@ import {
   X,
   History,
   Send,
+  Bug,
 } from "lucide-react";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleButton } from "@/components/ui/apple/button";
@@ -25,6 +26,7 @@ import { AppleBadge } from "@/components/ui/apple/badge";
 import { AppleInput } from "@/components/ui/apple/input";
 import { LocalTime } from "@/components/ui/local-time";
 import { PaginationBar } from "@/components/ui/pagination-bar";
+import { AdminReportsTab } from "@/components/admin/admin-reports-tab";
 import { buildSafeInstagramProfileUrl } from "@/lib/meta/instagram-handle";
 import {
   updateUserApprovalAction,
@@ -40,7 +42,7 @@ interface AdminConsoleProps {
   initialData: AdminDashboardData;
 }
 
-type MainTab = "users" | "instagram" | "audit";
+type MainTab = "users" | "instagram" | "reports" | "audit";
 type UserFilter =
   | "pending_verified"
   | "approved"
@@ -130,7 +132,15 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
   const [igRejectModal, setIgRejectModal] = useState<AdminIgRequestRow | null>(null);
   const [igRejectNote, setIgRejectNote] = useState("");
 
-  const { users, igRequests, auditLogs, currentAdminId, metaAppRolesUrl } = initialData;
+  const {
+    users,
+    igRequests,
+    auditLogs,
+    errorReports,
+    failedTasks,
+    currentAdminId,
+    metaAppRolesUrl,
+  } = initialData;
 
   const kpis = useMemo(() => {
     const pendingApprovals = users.filter(
@@ -151,14 +161,18 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
     const pendingIgInvites = igRequests.filter(
       (r) => r.status === "pending_admin"
     ).length;
+    const openReports = errorReports.filter(
+      (r) => r.status === "open" || r.status === "investigating"
+    ).length;
 
     return {
       pendingApprovals,
       activeApproved,
       restrictedOrExpired,
       pendingIgInvites,
+      openReports,
     };
-  }, [users, igRequests]);
+  }, [users, igRequests, errorReports]);
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -466,6 +480,20 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
           </button>
           <button
             type="button"
+            onClick={() => setMainTab("reports")}
+            className={`px-3 py-1.5 rounded-[4px] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
+              mainTab === "reports"
+                ? "bg-white text-neutral-900 shadow-apple-soft"
+                : "text-neutral-600 hover:text-neutral-900"
+            }`}
+          >
+            <Bug className="w-3.5 h-3.5 text-rose-600" />
+            <span>
+              Errors &amp; Reports ({kpis.openReports}/{errorReports.length})
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => setMainTab("audit")}
             className={`px-3 py-1.5 rounded-[4px] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
               mainTab === "audit"
@@ -492,6 +520,8 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
               placeholder={
                 mainTab === "users"
                   ? "Search user email or name..."
+                  : mainTab === "reports"
+                  ? "Search bug, code, user, or channel..."
                   : "Search @handle or user email..."
               }
               className="w-full h-8 pl-8 pr-3 rounded-[6px] border border-neutral-200 bg-white text-xs text-neutral-900 placeholder:text-neutral-400 focus:outline-none focus:border-neutral-400"
@@ -871,7 +901,19 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
         </AppleCard>
       )}
 
-      {/* TAB 3: AUDIT LOG */}
+      {/* TAB 3: ERRORS & REPORTS */}
+      {mainTab === "reports" && (
+        <AdminReportsTab
+          errorReports={errorReports}
+          failedTasks={failedTasks}
+          search={search}
+          pageSize={adminPageSize}
+          onPageSizeChange={handleAdminPageSizeChange}
+          onRefresh={refreshData}
+        />
+      )}
+
+      {/* TAB 4: AUDIT LOG */}
       {mainTab === "audit" && (
         <AppleCard variant="canvas" className="overflow-hidden">
           {auditLogs.length === 0 ? (

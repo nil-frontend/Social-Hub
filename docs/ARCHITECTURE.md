@@ -72,8 +72,8 @@ Instagram Graph API does **not** support native future timestamps on media conta
      - **Files `> 50 MB` (or manual URL override):** Creator enters an HTTPS link (Google Drive share URL, Dropbox link, or direct MP4 CDN URL), validated against SSRF & reachability via `POST /api/storage/validate-url`.
   2. Browser calls `POST /api/meta/instagram/schedule` to save `storage_path` or `hosted_video_url`, `caption`, and `scheduled_publish_at` on `publish_tasks` (`status = 'scheduled'`).
   3. Every minute, Postgres `pg_cron` (`social-hub-instagram-dispatcher`) runs `dispatch_due_instagram_jobs()`, calling `/api/workers/instagram/initiate` and `/api/workers/instagram/publish` with `Authorization: Bearer <cron_secret>` via `pg_net`.
-  4. Job A generates a 1-hour Storage signed URL (or re-validates `hosted_video_url` DNS) and creates an Instagram `video_url` container, storing `container_id`.
-  5. Job B polls encoding status (`+30s` backoff up to 10 retries) and calls `media_publish` once `FINISHED`, then calls `cleanupStorageIfUnused()`.
+  4. Job A generates a 1-hour Storage signed URL (or re-validates `hosted_video_url` DNS) and creates an Instagram `video_url` container via `parseMetaErrorDetails()`. Transient failures (e.g., Meta `code === 2`, `is_transient === true`, HTTP 5xx/429, or network timeouts) automatically re-queue `status = 'scheduled'` up to **4 times** with exponential backoff (`+1m`, `+2m`, `+4m`, `+8m`), persisting sanitized `error_code`, `error_stage: 'ig_initiate'`, and `error_details` while keeping media intact. Permanent errors or exhausted retries mark `status = 'failed'`; success stores `container_id` and clears prior error fields.
+  5. Job B polls encoding status (`+30s` backoff up to 10 retries) and calls `media_publish` once `FINISHED`, persists structured diagnostics on failure, and clears error columns + calls `cleanupStorageIfUnused()` on completion.
   6. Daily at `03:30 UTC`, `social-hub-storage-cleanup` invokes `POST /api/workers/storage/cleanup` to delete >7-day completed task media and >2-hour unreferenced orphan uploads.
 
 ---
@@ -110,9 +110,10 @@ Located in [gemini-client.ts](../src/lib/ai/gemini-client.ts) and [user-api-key.
 | `/calendar` | Protected (Approved) | Monthly schedule grid with live reschedule/cancel sync |
 | `/channels` | Protected (Approved) | Connect/pause/disconnect (`ConfirmModal`) channels, self-healing avatars & IG tester queue |
 | `/analytics` | Protected (Approved) | Cross-platform engagement KPIs, timelines & paginated Content Leaderboard (`15/page`) |
-| `/history` | Protected (Approved) | Server-paginated task log (`20/page`, `?page=`) with status badges & scheduled IG retry |
+| `/history` | Protected (Approved) | Server-paginated task log (`20/page`, `?page=`) with status badges, structured error hints, **Report Error** shortcut & scheduled IG retry |
+| `/feedback` | Protected (Approved) | Unified **Bug Report** (pre-filled & editable from failed drops) & **Feature Request** submission portal + status tracker |
 | `/settings` | Protected (Approved) | Display name, password change/reset email, BYOK Gemini key, Danger Zone account delete & PWA card |
-| `/admin` | Protected (Super Admin) | Paginated (`20/page`) user approval/date-window console, IG tester queue & audit logs |
+| `/admin` | Protected (Super Admin) | Paginated (`20/page`) user approval/date-window console, IG tester queue, **Errors & Reports** triage tab & audit logs |
 
 ### API Routes (`src/app/api/**/route.ts`)
 | Route | Method | Auth / Rate Limit | Purpose |
@@ -142,7 +143,8 @@ Located in [gemini-client.ts](../src/lib/ai/gemini-client.ts) and [user-api-key.
 
 ### Server Actions (`src/app/actions/*.ts`)
 - [auth.ts](../src/app/actions/auth.ts): `getCurrentUser` (`React.cache`), `signIn`, `signUp`, `requestPasswordReset`, `completePasswordReset`, `signInWithGoogle`, `signOut`.
-- [admin.ts](../src/app/actions/admin.ts): `getAdminDashboardDataAction`, `updateUserApprovalAction`, `updateUserAccessWindowAction`, `updateInstagramTesterRequestAction`.
+- [admin.ts](../src/app/actions/admin.ts): `getAdminDashboardDataAction`, `updateUserApprovalAction`, `updateUserAccessWindowAction`, `updateInstagramTesterRequestAction`, `updateUserRoleAction`, `updateErrorReportStatusAction`.
+- [error-reports.ts](../src/app/actions/error-reports.ts): `submitErrorReportAction`, `getMyErrorReportsAction`, `getTaskPrefillForReportAction`.
 - [instagram-requests.ts](../src/app/actions/instagram-requests.ts): `getMyInstagramTesterRequestsAction`, `submitInstagramTesterRequestAction`, `cancelInstagramTesterRequestAction`.
 - [channels.ts](../src/app/actions/channels.ts): `getConnectedChannels`, `disconnectChannel`, `toggleChannelActive`.
 - [drafts.ts](../src/app/actions/drafts.ts): `saveVideoDraft`, `saveBatchDraft`, `getVideoDrafts` (filters out already-dispatched rows), `deleteVideoDraft`.

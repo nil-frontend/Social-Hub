@@ -111,6 +111,16 @@ export async function getScheduledDrops(): Promise<CalendarDrop[]> {
             platformVideoId: task.platform_video_id || null,
             platformVideoUrl: task.platform_video_url || null,
             errorMessage: task.error_message || null,
+            errorCode: task.error_code || null,
+            errorStage: task.error_stage || null,
+            errorDetails:
+              (task.error_details as Record<string, unknown> | null) || null,
+            retryCount: task.retry_count ?? 0,
+            canRetry:
+              status === "failed" &&
+              platform === "instagram" &&
+              (task.retry_count ?? 0) < 10 &&
+              Boolean(task.storage_path || task.hosted_video_url),
             createdAt: draft.created_at,
           });
         }

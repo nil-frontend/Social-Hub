@@ -112,6 +112,27 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialDrops }) => {
     setDrops((prev) => prev.filter((d) => d.id !== dropId));
   };
 
+  // Optimistic Retry Re-queue (flips failed IG task back to scheduled + refreshes server state)
+  const handleRetried = (dropId: string) => {
+    const soonIso = new Date(Date.now() + 15_000).toISOString();
+    setDrops((prev) =>
+      prev.map((d) =>
+        d.id === dropId
+          ? {
+              ...d,
+              status: "scheduled",
+              scheduledAt: soonIso,
+              errorMessage: null,
+              errorCode: null,
+              errorStage: null,
+              canRetry: false,
+            }
+          : d
+      )
+    );
+    router.refresh();
+  };
+
   // Platform Filtering
   const filteredDrops = drops.filter((d) => {
     if (platformFilter === "all") return true;
@@ -180,6 +201,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialDrops }) => {
         }}
         onRescheduled={handleRescheduled}
         onCancelled={handleCancelled}
+        onRetried={handleRetried}
       />
     </div>
   );

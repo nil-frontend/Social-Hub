@@ -15,6 +15,7 @@ import type { SocialAccount } from "@/types/database";
 
 export interface ChannelUploadProgress {
   channelId: string;
+  taskId?: string;
   channelName: string;
   avatarUrl: string | null;
   platform?: "youtube" | "facebook" | "instagram";
@@ -25,6 +26,8 @@ export interface ChannelUploadProgress {
   videoUrl?: string;
   playlistWarning?: string;
   error?: string;
+  errorCode?: string;
+  errorStage?: string;
 }
 
 export type ProgressListener = (progressMap: Record<string, ChannelUploadProgress>) => void;
@@ -123,6 +126,7 @@ export async function dispatchMultiChannelUpload(
   const uploadPromises = targetChannels.map(async (channel) => {
     const taskId = taskIdMap[channel.id];
     const syncProgressBucket = createProgressBucketTracker(taskId);
+    progressMap[channel.id].taskId = taskId;
 
     try {
       progressMap[channel.id].status = "initiating";
@@ -441,6 +445,8 @@ export async function dispatchMultiChannelUpload(
       console.error(`Upload failed for channel ${channel.account_name}:`, msg);
       progressMap[channel.id].status = "failed";
       progressMap[channel.id].error = msg;
+      progressMap[channel.id].errorCode = errCode;
+      progressMap[channel.id].errorStage = errStage;
       onProgress({ ...progressMap });
 
       if (taskId) {

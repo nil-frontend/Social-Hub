@@ -32,7 +32,7 @@ export default async function AdminPage() {
   return (
     <WorkspaceShell
       title="Admin Console"
-      subtitle="User Approvals, Date Windows & IG Tester Queue"
+      subtitle="User Approvals, IG Tester Queue & Errors/Reports"
     >
       <AdminConsole initialData={res.data} />
     </WorkspaceShell>

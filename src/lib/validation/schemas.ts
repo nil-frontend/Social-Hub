@@ -247,6 +247,37 @@ export const adminRoleChangeSchema = z.object({
   role: z.enum(["user", "admin"]),
 });
 
+export const errorReportSubmitSchema = z.object({
+  reportType: z.enum(["bug", "feature"]),
+  taskId: uuidSchema.optional().nullable().default(null),
+  platform: z.enum(["youtube", "facebook", "instagram"]).optional().nullable().default(null),
+  channelName: z.string().trim().max(160).optional().nullable().default(null),
+  route: z.string().trim().max(160).optional().nullable().default(null),
+  errorCode: z.string().trim().max(80).optional().nullable().default(null),
+  title: z
+    .string()
+    .trim()
+    .min(3, "Please enter a short summary title (at least 3 characters).")
+    .max(160, "Summary title must be under 160 characters."),
+  errorSummary: z.string().trim().max(2000).optional().nullable().default(null),
+  userNote: z
+    .string()
+    .trim()
+    .min(5, "Please describe the bug or feature idea (at least 5 characters).")
+    .max(4000, "Description must be under 4000 characters."),
+  diagnosticPayload: z
+    .record(z.string(), z.unknown())
+    .optional()
+    .nullable()
+    .default({}),
+});
+
+export const adminErrorReportUpdateSchema = z.object({
+  reportId: uuidSchema,
+  status: z.enum(["open", "investigating", "planned", "resolved"]),
+  adminNote: z.string().trim().max(1500).optional().nullable().default(null),
+});
+
 export const youtubeVideoIdSchema = z
   .string()
   .trim()

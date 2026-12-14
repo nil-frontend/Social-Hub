@@ -1,15 +1,21 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import Link from "next/link";
 import toast from "react-hot-toast";
 import { AppleButton } from "@/components/ui/apple/button";
-import { AppleBadge } from "@/components/ui/apple/badge";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import { rescheduleDropAction, cancelScheduledDropAction } from "@/app/actions/calendar";
+import { retryScheduledTaskAction } from "@/app/actions/tasks";
 import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
+import {
+  buildErrorDiagnosticReport,
+  buildFeedbackErrorUrl,
+  getUploadErrorHint,
+} from "@/lib/utils/error-hints";
 import type { CalendarDrop } from "@/types/calendar";
 import {
   X,
@@ -19,6 +25,10 @@ import {
   AlertCircle,
   ExternalLink,
   Trash2,
+  RotateCcw,
+  Copy,
+  Check,
+  Bug,
 } from "lucide-react";
 
 interface RescheduleModalProps {
@@ -27,6 +37,7 @@ interface RescheduleModalProps {
   onClose: () => void;
   onRescheduled: (dropId: string, draftId: string, newDateTimeIso: string) => void;
   onCancelled: (dropId: string, draftId: string) => void;
+  onRetried?: (dropId: string) => void;
 }
 
 export const RescheduleModal: React.FC<RescheduleModalProps> = ({
@@ -35,10 +46,13 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
   onClose,
   onRescheduled,
   onCancelled,
+  onRetried,
 }) => {
   const [selectedDateTime, setSelectedDateTime] = useState("");
   const [isUpdating, setIsUpdating] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [isRetrying, setIsRetrying] = useState(false);
+  const [copiedError, setCopiedError] = useState(false);
   const [confirmAction, setConfirmAction] = useState<"reschedule" | "cancel" | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -131,6 +145,41 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
     } else {
       setErrorMessage(res.error || "Failed to cancel scheduled drop.");
       toast.error(res.error || "Failed to cancel scheduled drop.");
+    }
+  };
+
+  const handleRetryFailedDrop = async () => {
+    setIsRetrying(true);
+    setErrorMessage(null);
+    const res = await retryScheduledTaskAction(drop.id);
+    setIsRetrying(false);
+
+    if (res.success) {
+      toast.success("Task re-queued. It will run on the next worker cycle.");
+      onRetried?.(drop.id);
+      onClose();
+    } else {
+      setErrorMessage(res.error || "Could not re-queue this drop.");
+      toast.error(res.error || "Could not re-queue this drop.");
+    }
+  };
+
+  const handleCopyDiagnostic = async () => {
+    const report = buildErrorDiagnosticReport({
+      platform: drop.platform,
+      channelName: drop.channelName,
+      videoTitle: drop.title,
+      error: drop.errorMessage || "Unknown scheduled drop error",
+      errorCode: drop.errorCode,
+      errorStage: drop.errorStage,
+    });
+    try {
+      await navigator.clipboard.writeText(report);
+      setCopiedError(true);
+      toast.success("Diagnostic report copied.");
+      setTimeout(() => setCopiedError(false), 2000);
+    } catch {
+      toast.error("Could not copy error diagnostic.");
     }
   };
 
@@ -253,6 +302,97 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
               </a>
             )}
           </div>
+
+          {/* Failed Drop Diagnostics & Recovery */}
+          {drop.status === "failed" && (
+            <div className="p-3.5 rounded-[6px] border border-rose-200 bg-rose-50/85 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-rose-800">
+                    <AlertCircle className="w-3.5 h-3.5 text-rose-600" />
+                    <span>Failure Diagnostics</span>
+                  </span>
+                  {drop.errorCode && (
+                    <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded-[4px] bg-white border border-rose-200 text-rose-700">
+                      {drop.errorCode}
+                    </span>
+                  )}
+                  {drop.errorStage && (
+                    <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded-[4px] bg-white border border-rose-200 text-neutral-600">
+                      {drop.errorStage}
+                    </span>
+                  )}
+                  {(drop.retryCount ?? 0) > 0 && (
+                    <span className="text-[10.5px] font-mono px-1.5 py-0.5 rounded-[4px] bg-white border border-rose-200 text-neutral-600">
+                      Attempts: {drop.retryCount}
+                    </span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleCopyDiagnostic()}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-white border border-rose-200 text-[11px] font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
+                >
+                  {copiedError ? (
+                    <>
+                      <Check className="w-3 h-3 text-emerald-600" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      <span>Copy Diagnostic</span>
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <p className="text-xs text-rose-800 font-medium break-words whitespace-pre-wrap">
+                {drop.errorMessage || "Scheduled publish failed before a specific error code was returned."}
+              </p>
+
+              {getUploadErrorHint(drop.platform, drop.errorMessage) && (
+                <p className="text-[11px] text-rose-700/90 leading-relaxed">
+                  {getUploadErrorHint(drop.platform, drop.errorMessage)}
+                </p>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {drop.canRetry && (
+                  <AppleButton
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void handleRetryFailedDrop()}
+                    isLoading={isRetrying}
+                    loadingText="Re-queuing..."
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Retry Now</span>
+                  </AppleButton>
+                )}
+
+                <Link
+                  href={buildFeedbackErrorUrl({
+                    taskId: drop.id,
+                    platform: drop.platform,
+                    channelName: drop.channelName,
+                    videoTitle: drop.title,
+                    errorCode: drop.errorCode,
+                    errorStage: drop.errorStage,
+                    errorMessage: drop.errorMessage,
+                    route: "/calendar",
+                  })}
+                  onClick={onClose}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-[4px] border border-rose-300 bg-white text-[12px] font-medium text-rose-700 hover:bg-rose-100 transition-colors"
+                >
+                  <Bug className="w-3.5 h-3.5" />
+                  <span>Report Error</span>
+                </Link>
+              </div>
+            </div>
+          )}
 
           {/* Rescheduling Form */}
           {drop.status === "scheduled" && (

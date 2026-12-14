@@ -74,6 +74,7 @@ export async function middleware(request: NextRequest) {
     "/calendar",
     "/analytics",
     "/history",
+    "/feedback",
     "/settings",
     "/admin",
   ];

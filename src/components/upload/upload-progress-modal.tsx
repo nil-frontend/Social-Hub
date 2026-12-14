@@ -11,6 +11,7 @@ import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import {
   buildErrorDiagnosticReport,
+  buildFeedbackErrorUrl,
   getUploadErrorHint,
 } from "@/lib/utils/error-hints";
 import type { ChannelUploadProgress } from "@/lib/youtube/dispatcher";
@@ -25,6 +26,7 @@ import {
   Pencil,
   Copy,
   Check,
+  Bug,
 } from "lucide-react";
 
 interface UploadProgressModalProps {
@@ -67,6 +69,8 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
       channelName: channel.channelName,
       videoTitle,
       error: channel.error || "Unknown upload error",
+      errorCode: channel.errorCode,
+      errorStage: channel.errorStage,
     });
 
     try {
@@ -247,31 +251,57 @@ export const UploadProgressModal: React.FC<UploadProgressModalProps> = ({
                   </div>
                 </div>
 
-                {/* Actionable Error Details & Copy Report */}
+                {/* Actionable Error Details & Copy / Report */}
                 {isFailed && (
                   <div className="p-2.5 rounded-[6px] border border-rose-200 bg-rose-50/80 space-y-1.5 text-[11.5px]">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-rose-800 font-medium break-words whitespace-pre-wrap min-w-0 flex-1">
-                        {channel.error || "Unknown upload error occurred."}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => void handleCopyError(channel)}
-                        title="Copy error report"
-                        className="shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] border border-rose-200 bg-white text-[11px] font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
-                      >
-                        {copiedChannelId === channel.channelId ? (
-                          <>
-                            <Check className="w-3 h-3 text-emerald-600" />
-                            <span>Copied</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3" />
-                            <span>Copy Error</span>
-                          </>
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        {channel.errorCode && (
+                          <span className="inline-block text-[10px] font-mono px-1.5 py-0.2 rounded-[4px] bg-white border border-rose-200 text-rose-700">
+                            {channel.errorCode}
+                          </span>
                         )}
-                      </button>
+                        <p className="text-rose-800 font-medium break-words whitespace-pre-wrap">
+                          {channel.error || "Unknown upload error occurred."}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyError(channel)}
+                          title="Copy error report"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] border border-rose-200 bg-white text-[11px] font-medium text-rose-700 hover:bg-rose-100 cursor-pointer"
+                        >
+                          {copiedChannelId === channel.channelId ? (
+                            <>
+                              <Check className="w-3 h-3 text-emerald-600" />
+                              <span>Copied</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="w-3 h-3" />
+                              <span>Copy</span>
+                            </>
+                          )}
+                        </button>
+                        <Link
+                          href={buildFeedbackErrorUrl({
+                            taskId: channel.taskId,
+                            platform: channel.platform || "youtube",
+                            channelName: channel.channelName,
+                            videoTitle,
+                            errorCode: channel.errorCode,
+                            errorStage: channel.errorStage,
+                            errorMessage: channel.error,
+                            route: "/upload",
+                          })}
+                          onClick={onClose}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] border border-rose-300 bg-white text-[11px] font-medium text-rose-700 hover:bg-rose-100 transition-colors"
+                        >
+                          <Bug className="w-3 h-3" />
+                          <span>Report</span>
+                        </Link>
+                      </div>
                     </div>
                     {getUploadErrorHint(channel.platform || "youtube", channel.error) && (
                       <p className="text-[11px] text-rose-700/90 leading-relaxed">

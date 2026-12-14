@@ -19,10 +19,12 @@ import {
   X,
   Copy,
   Check,
+  Bug,
 } from "lucide-react";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import {
   buildErrorDiagnosticReport,
+  buildFeedbackErrorUrl,
   getUploadErrorHint,
 } from "@/lib/utils/error-hints";
 import type { ChannelUploadProgress } from "@/lib/youtube/dispatcher";
@@ -143,6 +145,8 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
       channelName: failedChannel?.channelName || "Batch Queue",
       videoTitle: item.title,
       error: item.error || failedChannel?.error || "Unknown batch error",
+      errorCode: failedChannel?.errorCode,
+      errorStage: failedChannel?.errorStage,
     });
 
     try {
@@ -463,10 +467,14 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
                   <p className="text-[12.5px] font-medium text-[#111827] truncate">
                     {item.title}
                   </p>
-                  {item.error && (
+                  {item.error && (() => {
+                    const failedChannel = Object.values(item.channelMap).find(
+                      (c) => c.status === "failed"
+                    );
+                    return (
                     <div className="mt-1 space-y-1">
-                      <div className="flex items-start gap-2">
-                        <p className="text-[11px] text-rose-700 break-words whitespace-pre-wrap">
+                      <div className="flex flex-wrap items-start gap-1.5">
+                        <p className="text-[11px] text-rose-700 break-words whitespace-pre-wrap flex-1 min-w-0">
                           {item.error}
                         </p>
                         <button
@@ -487,22 +495,38 @@ export const BatchDispatchModal: React.FC<BatchDispatchModalProps> = ({
                             </>
                           )}
                         </button>
+                        <Link
+                          href={buildFeedbackErrorUrl({
+                            taskId: failedChannel?.taskId,
+                            platform: failedChannel?.platform || "youtube",
+                            channelName: failedChannel?.channelName,
+                            videoTitle: item.title,
+                            errorCode: failedChannel?.errorCode,
+                            errorStage: failedChannel?.errorStage,
+                            errorMessage: item.error,
+                            route: "/upload",
+                          })}
+                          onClick={onClose}
+                          className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] border border-rose-300 bg-white text-[10.5px] font-medium text-rose-700 hover:bg-rose-100 transition-colors"
+                        >
+                          <Bug className="w-3 h-3" />
+                          <span>Report</span>
+                        </Link>
                       </div>
                       {getUploadErrorHint(
-                        Object.values(item.channelMap).find((c) => c.status === "failed")
-                          ?.platform || "youtube",
+                        failedChannel?.platform || "youtube",
                         item.error
                       ) && (
                         <p className="text-[10.5px] text-rose-600/90 leading-snug">
                           {getUploadErrorHint(
-                            Object.values(item.channelMap).find((c) => c.status === "failed")
-                              ?.platform || "youtube",
+                            failedChannel?.platform || "youtube",
                             item.error
                           )}
                         </p>
                       )}
                     </div>
-                  )}
+                    );
+                  })()}
                   {Object.values(item.channelMap)
                     .filter((c) => Boolean(c.playlistWarning))
                     .map((c) => (

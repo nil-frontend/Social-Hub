@@ -10,6 +10,7 @@ const WORKSPACE_PREFIXES = [
   "/calendar",
   "/analytics",
   "/history",
+  "/feedback",
   "/settings",
   "/admin",
 ];
