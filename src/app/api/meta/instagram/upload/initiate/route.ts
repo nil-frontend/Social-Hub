@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertApprovedApiUser } from "@/lib/security/access-control";
 import {
   getValidMetaToken,
-  formatMetaApiError,
+  buildMetaErrorJsonPayload,
   deactivateMetaAccountIfRevoked,
 } from "@/lib/meta/token-manager";
 import { parseBody, instagramInitiateSchema } from "@/lib/validation/schemas";
@@ -97,11 +97,13 @@ export async function POST(request: NextRequest) {
 
     if (!res.ok) {
       await deactivateMetaAccountIfRevoked(socialAccountId, data);
-      const errorMsg = formatMetaApiError(
-        data,
-        `Instagram Reel container creation failed (${res.status})`
-      );
-      return NextResponse.json({ error: errorMsg }, { status: res.status });
+      const errPayload = buildMetaErrorJsonPayload({
+        errResponse: data,
+        fallbackMessage: `Instagram Reel container creation failed (${res.status})`,
+        httpStatus: res.status,
+        stage: "ig_immediate_initiate",
+      });
+      return NextResponse.json(errPayload, { status: res.status });
     }
 
     return NextResponse.json({

@@ -5,6 +5,7 @@ import { getValidAccessToken } from "@/lib/youtube/token-manager";
 import { parseBody, youtubeInitiateSchema } from "@/lib/validation/schemas";
 import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
 import { sanitizeYouTubeTags } from "@/lib/utils/tags";
+import { sanitizeErrorDetails } from "@/lib/utils/error-sanitizer";
 import {
   checkRateLimit,
   RATE_LIMITS,
@@ -14,7 +15,7 @@ import {
 const YOUTUBE_RESUMABLE_UPLOAD_INIT_URL =
   "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status";
 
-function formatYouTubeInitiateError(status: number, rawErrorText: string): string {
+function buildYouTubeInitiateErrorPayload(status: number, rawErrorText: string) {
   let rawMessage = `YouTube upload initialization failed (${status}).`;
   let reason = "";
 
@@ -33,28 +34,44 @@ function formatYouTubeInitiateError(status: number, rawErrorText: string): strin
 
   const lowerReason = reason.toLowerCase();
   const lowerMsg = rawMessage.toLowerCase();
+  const isTransient = status >= 500 || status === 429 || status === 408;
+
+  let formattedError = reason ? `YouTube error (${reason}): ${rawMessage}` : rawMessage;
+  let errorCode = reason ? `YT_${reason.toUpperCase()}` : `YT_HTTP_${status}`;
 
   if (lowerReason === "invalidtags" || lowerMsg.includes("invalid video keywords")) {
-    return "YouTube rejected the video tags/keywords (combined quoted tags exceeded YouTube's 500-character limit or contained unsupported characters like < or >). Edit your tags and retry.";
-  }
-
-  if (
+    errorCode = "YT_INVALID_TAGS";
+    formattedError =
+      "YouTube rejected the video tags/keywords (combined quoted tags exceeded YouTube's 500-character limit or contained unsupported characters like < or >). Edit your tags and retry.";
+  } else if (
     lowerReason === "quotaexceeded" ||
     lowerReason === "dailylimitexceeded" ||
     lowerMsg.includes("quota")
   ) {
-    return "YouTube API daily quota limit reached. Please try again later.";
+    errorCode = "YT_QUOTA_EXCEEDED";
+    formattedError = "YouTube API daily quota limit reached. Please try again later.";
+  } else if (lowerReason === "uploadlimitexceeded") {
+    errorCode = "YT_UPLOAD_LIMIT";
+    formattedError =
+      "This YouTube channel reached its daily upload limit. Wait 24 hours or verify channel features in YouTube Studio.";
+  } else if (status === 401 || status === 403 || lowerReason === "forbidden") {
+    errorCode = "YT_AUTH_OR_PERMISSION";
+    formattedError = `YouTube permission or authorization error (${status}): ${rawMessage}. Try reconnecting this YouTube channel in Channels.`;
   }
 
-  if (lowerReason === "uploadlimitexceeded") {
-    return "This YouTube channel reached its daily upload limit. Wait 24 hours or verify channel features in YouTube Studio.";
-  }
-
-  if (status === 401 || status === 403 || lowerReason === "forbidden") {
-    return `YouTube permission or authorization error (${status}): ${rawMessage}. Try reconnecting this YouTube channel in Channels.`;
-  }
-
-  return reason ? `YouTube error (${reason}): ${rawMessage}` : rawMessage;
+  return {
+    error: formattedError,
+    errorCode,
+    errorStage: "yt_initiate",
+    isTransient,
+    errorDetails: sanitizeErrorDetails({
+      stage: "yt_initiate",
+      reason: reason || null,
+      http_status: status,
+      is_transient: isTransient,
+      raw_message: rawMessage,
+    }),
+  };
 }
 
 export async function POST(request: NextRequest) {
@@ -156,11 +173,10 @@ export async function POST(request: NextRequest) {
     if (!initResponse.ok) {
       const errorText = await initResponse.text();
       console.error("YouTube Resumable Upload init failed:", initResponse.status, errorText);
-      const googleMessage = formatYouTubeInitiateError(initResponse.status, errorText);
-      return NextResponse.json(
-        { error: googleMessage },
-        { status: initResponse.status >= 400 && initResponse.status < 600 ? initResponse.status : 502 }
-      );
+      const errPayload = buildYouTubeInitiateErrorPayload(initResponse.status, errorText);
+      return NextResponse.json(errPayload, {
+        status: initResponse.status >= 400 && initResponse.status < 600 ? initResponse.status : 502,
+      });
     }
 
     // Extract the direct Google session URI from the Location response header

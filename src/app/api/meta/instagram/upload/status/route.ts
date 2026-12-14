@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertApprovedApiUser } from "@/lib/security/access-control";
 import {
   getValidMetaToken,
-  formatMetaApiError,
+  buildMetaErrorJsonPayload,
   deactivateMetaAccountIfRevoked,
 } from "@/lib/meta/token-manager";
 import { parseBody, instagramStatusSchema } from "@/lib/validation/schemas";
@@ -53,11 +53,13 @@ export async function POST(request: NextRequest) {
 
     if (!res.ok) {
       await deactivateMetaAccountIfRevoked(socialAccountId, data);
-      const errorMsg = formatMetaApiError(
-        data,
-        `Failed to check Instagram container status (${res.status})`
-      );
-      return NextResponse.json({ error: errorMsg }, { status: res.status });
+      const errPayload = buildMetaErrorJsonPayload({
+        errResponse: data,
+        fallbackMessage: `Failed to check Instagram container status (${res.status})`,
+        httpStatus: res.status,
+        stage: "ig_immediate_status",
+      });
+      return NextResponse.json(errPayload, { status: res.status });
     }
 
     return NextResponse.json({

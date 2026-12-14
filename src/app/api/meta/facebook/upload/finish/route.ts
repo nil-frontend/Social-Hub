@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { assertApprovedApiUser } from "@/lib/security/access-control";
 import {
   getValidMetaToken,
-  formatMetaApiError,
+  buildMetaErrorJsonPayload,
   deactivateMetaAccountIfRevoked,
 } from "@/lib/meta/token-manager";
 import {
@@ -128,11 +128,13 @@ export async function POST(request: NextRequest) {
 
     if (!res.ok) {
       await deactivateMetaAccountIfRevoked(socialAccountId, data);
-      const errorMsg = formatMetaApiError(
-        data,
-        `Facebook video finalization failed (${res.status})`
-      );
-      return NextResponse.json({ error: errorMsg }, { status: res.status });
+      const errPayload = buildMetaErrorJsonPayload({
+        errResponse: data,
+        fallbackMessage: `Facebook video finalization failed (${res.status})`,
+        httpStatus: res.status,
+        stage: "fb_finish",
+      });
+      return NextResponse.json(errPayload, { status: res.status });
     }
 
     const serverVideoId =
@@ -161,6 +163,9 @@ export async function POST(request: NextRequest) {
           platform_video_id: finalVideoId,
           platform_video_url: videoUrl,
           error_message: null,
+          error_code: null,
+          error_stage: null,
+          error_details: null,
           ...(isFutureScheduled
             ? { scheduled_publish_at: scheduledIso }
             : { completed_at: new Date().toISOString() }),

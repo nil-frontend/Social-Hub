@@ -129,6 +129,9 @@ export async function POST(request: NextRequest) {
         retry_count: 0,
         next_retry_at: null,
         error_message: null,
+        error_code: null,
+        error_stage: null,
+        error_details: null,
       })
       .eq("id", taskId)
       .eq("user_id", user.id)

@@ -10,7 +10,12 @@ import {
   formatFacebookPayload,
   formatInstagramPayload,
 } from "@/lib/ai/metadata-transformer";
-import { inferPlatformErrorCode } from "@/lib/utils/error-sanitizer";
+import { inferPlatformErrorCode, sanitizeErrorDetails } from "@/lib/utils/error-sanitizer";
+import {
+  PlatformApiError,
+  parsePlatformErrorResponse,
+  runWithTransientRetry,
+} from "@/lib/utils/upload-retry";
 import type { SocialAccount } from "@/types/database";
 
 export interface ChannelUploadProgress {
@@ -140,29 +145,37 @@ export async function dispatchMultiChannelUpload(
           tags: metadata.tags,
         });
 
-        const initRes = await fetch("/api/youtube/upload/initiate", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            socialAccountId: channel.id,
-            title: ytPayload.title,
-            description: ytPayload.description,
-            tags: ytPayload.tags,
-            categoryId: metadata.categoryId,
-            privacyStatus: metadata.privacyStatus,
-            madeForKids: metadata.madeForKids,
-            scheduledPublishAt: metadata.scheduledPublishAt || null,
-            fileSize: videoFile.size,
-            mimeType: videoFile.type || "video/mp4",
-          }),
-        });
+        const { uploadUrl } = await runWithTransientRetry(
+          async () => {
+            const initRes = await fetch("/api/youtube/upload/initiate", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                socialAccountId: channel.id,
+                title: ytPayload.title,
+                description: ytPayload.description,
+                tags: ytPayload.tags,
+                categoryId: metadata.categoryId,
+                privacyStatus: metadata.privacyStatus,
+                madeForKids: metadata.madeForKids,
+                scheduledPublishAt: metadata.scheduledPublishAt || null,
+                fileSize: videoFile.size,
+                mimeType: videoFile.type || "video/mp4",
+              }),
+            });
 
-        if (!initRes.ok) {
-          const errJson = await initRes.json().catch(() => ({}));
-          throw new Error(errJson.error || `Failed to initiate YouTube upload session (${initRes.status})`);
-        }
+            if (!initRes.ok) {
+              throw await parsePlatformErrorResponse(
+                initRes,
+                `Failed to initiate YouTube upload session (${initRes.status})`,
+                "yt_initiate"
+              );
+            }
 
-        const { uploadUrl } = await initRes.json();
+            return initRes.json();
+          },
+          { maxRetries: 2, baseDelayMs: 1500 }
+        );
 
         progressMap[channel.id].status = "uploading";
         onProgress({ ...progressMap });
@@ -376,25 +389,31 @@ export async function dispatchMultiChannelUpload(
             onProgress({ ...progressMap });
           }
 
-          const scheduleRes = await fetch("/api/meta/instagram/schedule", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              socialAccountId: channel.id,
-              taskId,
-              storagePath,
-              hostedVideoUrl,
-              caption: igPayload.caption,
-              scheduledPublishAt: new Date(metadata.scheduledPublishAt).toISOString(),
-            }),
-          });
+          await runWithTransientRetry(
+            async () => {
+              const scheduleRes = await fetch("/api/meta/instagram/schedule", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  socialAccountId: channel.id,
+                  taskId,
+                  storagePath,
+                  hostedVideoUrl,
+                  caption: igPayload.caption,
+                  scheduledPublishAt: new Date(metadata.scheduledPublishAt!).toISOString(),
+                }),
+              });
 
-          if (!scheduleRes.ok) {
-            const errJson = await scheduleRes.json().catch(() => ({}));
-            throw new Error(
-              errJson.error || `Failed to queue scheduled Instagram Reel (${scheduleRes.status})`
-            );
-          }
+              if (!scheduleRes.ok) {
+                throw await parsePlatformErrorResponse(
+                  scheduleRes,
+                  `Failed to queue scheduled Instagram Reel (${scheduleRes.status})`,
+                  "ig_schedule"
+                );
+              }
+            },
+            { maxRetries: 2, baseDelayMs: 1500 }
+          );
 
           progressMap[channel.id].status = "scheduled";
           progressMap[channel.id].percentage = 100;
@@ -440,8 +459,12 @@ export async function dispatchMultiChannelUpload(
     } catch (err: any) {
       const msg = err?.message || "Upload failed";
       const platformName = (channel.platform || "youtube") as string;
-      const errCode = inferPlatformErrorCode(platformName, msg);
-      const errStage = `${platformName}_dispatch`;
+      const isPlatformErr = err instanceof PlatformApiError;
+      const errCode =
+        (isPlatformErr && err.errorCode) || inferPlatformErrorCode(platformName, msg);
+      const errStage = (isPlatformErr && err.errorStage) || `${platformName}_dispatch`;
+      const extraDetails = isPlatformErr && err.errorDetails ? err.errorDetails : {};
+
       console.error(`Upload failed for channel ${channel.account_name}:`, msg);
       progressMap[channel.id].status = "failed";
       progressMap[channel.id].error = msg;
@@ -455,13 +478,14 @@ export async function dispatchMultiChannelUpload(
           error_message: msg,
           error_code: errCode,
           error_stage: errStage,
-          error_details: {
+          error_details: sanitizeErrorDetails({
+            ...extraDetails,
             stage: errStage,
             platform: platformName,
             channel_name: channel.account_name,
             raw_message: String(msg).slice(0, 500),
             recorded_at: new Date().toISOString(),
-          },
+          }),
         });
       }
     }

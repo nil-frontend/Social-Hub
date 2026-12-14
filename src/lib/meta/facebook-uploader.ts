@@ -1,3 +1,8 @@
+import {
+  parsePlatformErrorResponse,
+  runWithTransientRetry,
+} from "@/lib/utils/upload-retry";
+
 export interface FacebookUploadOptions {
   videoFile: File;
   socialAccountId: string;
@@ -29,25 +34,34 @@ export async function uploadToFacebookPage(
       onProgress(65, 0);
     }
 
-    const finishRes = await fetch("/api/meta/facebook/upload/finish", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        socialAccountId,
-        hostedVideoUrl: hostedUrl,
-        title: metadata.title,
-        description: metadata.description,
-        scheduledPublishAt: metadata.scheduledPublishAt || null,
-        taskId,
-      }),
-    });
+    const result = await runWithTransientRetry(
+      async () => {
+        const finishRes = await fetch("/api/meta/facebook/upload/finish", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            socialAccountId,
+            hostedVideoUrl: hostedUrl,
+            title: metadata.title,
+            description: metadata.description,
+            scheduledPublishAt: metadata.scheduledPublishAt || null,
+            taskId,
+          }),
+        });
 
-    if (!finishRes.ok) {
-      const errData = await finishRes.json().catch(() => ({}));
-      throw new Error(errData.error || `Facebook finish failed with status ${finishRes.status}`);
-    }
+        if (!finishRes.ok) {
+          throw await parsePlatformErrorResponse(
+            finishRes,
+            `Facebook finish failed with status ${finishRes.status}`,
+            "fb_finish"
+          );
+        }
 
-    const result = await finishRes.json();
+        return finishRes.json();
+      },
+      { maxRetries: 2, baseDelayMs: 2000 }
+    );
+
     if (onProgress) {
       onProgress(100, 0);
     }
@@ -60,24 +74,32 @@ export async function uploadToFacebookPage(
 
   const fileSize = videoFile.size;
 
-  // 1. Initiate upload session
-  const initRes = await fetch("/api/meta/facebook/upload/initiate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      socialAccountId,
-      fileSize,
-    }),
-  });
+  // 1. Initiate upload session (retries transient 5xx/rate-limit errors)
+  const { uploadSessionId, videoId } = await runWithTransientRetry(
+    async () => {
+      const initRes = await fetch("/api/meta/facebook/upload/initiate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          socialAccountId,
+          fileSize,
+        }),
+      });
 
-  if (!initRes.ok) {
-    const errData = await initRes.json().catch(() => ({}));
-    throw new Error(errData.error || `Facebook initiate failed with status ${initRes.status}`);
-  }
+      if (!initRes.ok) {
+        throw await parsePlatformErrorResponse(
+          initRes,
+          `Facebook initiate failed with status ${initRes.status}`,
+          "fb_initiate"
+        );
+      }
 
-  const { uploadSessionId, videoId } = await initRes.json();
+      return initRes.json();
+    },
+    { maxRetries: 2, baseDelayMs: 1500 }
+  );
 
-  // 2. Transfer chunks in sequence
+  // 2. Transfer chunks in sequence (each 4MB chunk retries independently up to 3 times at exact offset)
   let startOffset = 0;
   let lastTime = Date.now();
   let lastBytes = 0;
@@ -85,22 +107,31 @@ export async function uploadToFacebookPage(
   while (startOffset < fileSize) {
     const endOffset = Math.min(startOffset + CHUNK_SIZE, fileSize);
     const chunkBlob = videoFile.slice(startOffset, endOffset);
+    const chunkOffset = startOffset;
 
-    const formData = new FormData();
-    formData.append("socialAccountId", socialAccountId);
-    formData.append("uploadSessionId", uploadSessionId);
-    formData.append("startOffset", String(startOffset));
-    formData.append("video_file_chunk", chunkBlob, "chunk.mp4");
+    await runWithTransientRetry(
+      async () => {
+        const formData = new FormData();
+        formData.append("socialAccountId", socialAccountId);
+        formData.append("uploadSessionId", uploadSessionId);
+        formData.append("startOffset", String(chunkOffset));
+        formData.append("video_file_chunk", chunkBlob, "chunk.mp4");
 
-    const transferRes = await fetch("/api/meta/facebook/upload/transfer", {
-      method: "POST",
-      body: formData,
-    });
+        const transferRes = await fetch("/api/meta/facebook/upload/transfer", {
+          method: "POST",
+          body: formData,
+        });
 
-    if (!transferRes.ok) {
-      const errData = await transferRes.json().catch(() => ({}));
-      throw new Error(errData.error || `Facebook transfer failed at byte ${startOffset}`);
-    }
+        if (!transferRes.ok) {
+          throw await parsePlatformErrorResponse(
+            transferRes,
+            `Facebook transfer failed at byte ${chunkOffset}`,
+            "fb_transfer"
+          );
+        }
+      },
+      { maxRetries: 3, baseDelayMs: 1500 }
+    );
 
     const now = Date.now();
     const timeDelta = (now - lastTime) / 1000;
@@ -117,27 +148,35 @@ export async function uploadToFacebookPage(
     startOffset = endOffset;
   }
 
-  // 3. Finalize upload
-  const finishRes = await fetch("/api/meta/facebook/upload/finish", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      socialAccountId,
-      uploadSessionId,
-      videoId,
-      title: metadata.title,
-      description: metadata.description,
-      scheduledPublishAt: metadata.scheduledPublishAt || null,
-      taskId,
-    }),
-  });
+  // 3. Finalize upload (retries transient 5xx / Meta code 2 errors)
+  const result = await runWithTransientRetry(
+    async () => {
+      const finishRes = await fetch("/api/meta/facebook/upload/finish", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          socialAccountId,
+          uploadSessionId,
+          videoId,
+          title: metadata.title,
+          description: metadata.description,
+          scheduledPublishAt: metadata.scheduledPublishAt || null,
+          taskId,
+        }),
+      });
 
-  if (!finishRes.ok) {
-    const errData = await finishRes.json().catch(() => ({}));
-    throw new Error(errData.error || `Facebook finish failed with status ${finishRes.status}`);
-  }
+      if (!finishRes.ok) {
+        throw await parsePlatformErrorResponse(
+          finishRes,
+          `Facebook finish failed with status ${finishRes.status}`,
+          "fb_finish"
+        );
+      }
 
-  const result = await finishRes.json();
+      return finishRes.json();
+    },
+    { maxRetries: 2, baseDelayMs: 2000 }
+  );
 
   if (onProgress) {
     onProgress(100, 0);

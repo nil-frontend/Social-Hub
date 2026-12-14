@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { assertApprovedApiUser } from "@/lib/security/access-control";
 import {
   getValidMetaToken,
-  formatMetaApiError,
+  buildMetaErrorJsonPayload,
   deactivateMetaAccountIfRevoked,
 } from "@/lib/meta/token-manager";
 import { uuidSchema } from "@/lib/validation/schemas";
@@ -88,11 +88,13 @@ export async function POST(request: NextRequest) {
 
     if (!res.ok) {
       await deactivateMetaAccountIfRevoked(accountParse.data, data);
-      const errorMsg = formatMetaApiError(
-        data,
-        `Facebook video chunk transfer failed (${res.status})`
-      );
-      return NextResponse.json({ error: errorMsg }, { status: res.status });
+      const errPayload = buildMetaErrorJsonPayload({
+        errResponse: data,
+        fallbackMessage: `Facebook video chunk transfer failed (${res.status})`,
+        httpStatus: res.status,
+        stage: "fb_transfer",
+      });
+      return NextResponse.json(errPayload, { status: res.status });
     }
 
     return NextResponse.json({

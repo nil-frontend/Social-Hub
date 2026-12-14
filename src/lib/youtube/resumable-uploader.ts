@@ -1,3 +1,5 @@
+import { PlatformApiError } from "@/lib/utils/upload-retry";
+
 export interface UploadProgress {
   percentage: number;
   loaded: number;
@@ -116,17 +118,33 @@ export class ResumableUploader {
           reject(new Error("Upload incomplete (HTTP 308). Chunk resume required."));
         } else {
           let errorMessage = `Google upload failed with status ${xhr.status}`;
+          let ytReason: string | undefined;
           try {
             const errObj = JSON.parse(xhr.responseText);
             if (errObj.error?.message) {
               errorMessage = errObj.error.message;
             }
+            ytReason = errObj.error?.errors?.[0]?.reason;
           } catch {
             if (xhr.responseText) {
               errorMessage = xhr.responseText.slice(0, 200);
             }
           }
-          reject(new Error(errorMessage));
+          reject(
+            new PlatformApiError(errorMessage, {
+              errorCode: ytReason
+                ? `YT_${String(ytReason).toUpperCase()}`
+                : `YT_UPLOAD_HTTP_${xhr.status}`,
+              errorStage: "yt_resumable_put",
+              isTransient: xhr.status >= 500 || xhr.status === 429 || xhr.status === 408,
+              httpStatus: xhr.status,
+              errorDetails: {
+                stage: "yt_resumable_put",
+                reason: ytReason || null,
+                http_status: xhr.status,
+              },
+            })
+          );
         }
       };
 

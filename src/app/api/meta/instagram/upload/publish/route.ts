@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { assertApprovedApiUser } from "@/lib/security/access-control";
 import {
   getValidMetaToken,
-  formatMetaApiError,
+  buildMetaErrorJsonPayload,
   deactivateMetaAccountIfRevoked,
 } from "@/lib/meta/token-manager";
 import { parseBody, instagramPublishSchema } from "@/lib/validation/schemas";
@@ -61,11 +61,13 @@ export async function POST(request: NextRequest) {
 
     if (!res.ok) {
       await deactivateMetaAccountIfRevoked(socialAccountId, data);
-      const errorMsg = formatMetaApiError(
-        data,
-        `Instagram Reel publication failed (${res.status})`
-      );
-      return NextResponse.json({ error: errorMsg }, { status: res.status });
+      const errPayload = buildMetaErrorJsonPayload({
+        errResponse: data,
+        fallbackMessage: `Instagram Reel publication failed (${res.status})`,
+        httpStatus: res.status,
+        stage: "ig_immediate_publish",
+      });
+      return NextResponse.json(errPayload, { status: res.status });
     }
 
     const mediaId = typeof data?.id === "string" ? data.id : undefined;
@@ -83,6 +85,9 @@ export async function POST(request: NextRequest) {
           platform_video_id: mediaId,
           platform_video_url: mediaUrl,
           error_message: null,
+          error_code: null,
+          error_stage: null,
+          error_details: null,
           completed_at: new Date().toISOString(),
         })
         .eq("id", taskId)

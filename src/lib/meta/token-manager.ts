@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { decryptToken } from "@/lib/crypto";
+import { sanitizeErrorDetails } from "@/lib/utils/error-sanitizer";
 import type { Platform, SocialAccount } from "@/types/database";
 
 export interface ValidMetaTokenResult {
@@ -223,6 +224,43 @@ export function parseMetaErrorDetails(
  */
 export function formatMetaApiError(errResponse: any, fallbackMessage: string): string {
   return parseMetaErrorDetails(errResponse, fallbackMessage).formattedMessage;
+}
+
+/**
+ * Builds a structured, token-free error JSON payload for Meta upload Route Handlers.
+ */
+export function buildMetaErrorJsonPayload(params: {
+  errResponse: unknown;
+  fallbackMessage: string;
+  httpStatus: number;
+  stage: string;
+}) {
+  const details = parseMetaErrorDetails(
+    params.errResponse,
+    params.fallbackMessage,
+    params.httpStatus
+  );
+  const errorCode = details.code ? `META_${details.code}` : `META_HTTP_${params.httpStatus}`;
+  const errorDetails = sanitizeErrorDetails({
+    stage: params.stage,
+    meta_code: details.code,
+    meta_subcode: details.subcode,
+    meta_type: details.type,
+    http_status: params.httpStatus,
+    is_transient: details.isTransient,
+    fbtrace_id: details.fbtraceId,
+    user_title: details.userTitle,
+    user_msg: details.userMsg,
+    raw_message: details.rawMessage,
+  });
+
+  return {
+    error: details.formattedMessage,
+    errorCode,
+    errorStage: params.stage,
+    isTransient: details.isTransient,
+    errorDetails,
+  };
 }
 
 /**

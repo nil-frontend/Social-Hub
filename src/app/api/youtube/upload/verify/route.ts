@@ -75,6 +75,9 @@ export async function POST(request: NextRequest) {
               platform_video_id: videoId,
               platform_video_url: videoUrl,
               error_message: null,
+              error_code: null,
+              error_stage: null,
+              error_details: null,
               ...(isFutureScheduled
                 ? { scheduled_publish_at: scheduledAt }
                 : { completed_at: new Date().toISOString() }),
