@@ -16,17 +16,14 @@ const PLATFORM_CONFIG = {
   youtube: {
     name: "YouTube",
     short: "YT",
-    accentBorder: "border-l-[#FF0000]",
   },
   facebook: {
     name: "Facebook",
     short: "FB",
-    accentBorder: "border-l-[#1877F2]",
   },
   instagram: {
     name: "Instagram",
     short: "IG",
-    accentBorder: "border-l-[#DD2A7B]",
   },
 } as const;
 
@@ -49,8 +46,10 @@ export const DropCard: React.FC<DropCardProps> = ({ drop, onClick }) => {
   const isPublished = drop.status === "published";
 
   const surfaceClasses = isFailed
-    ? "bg-rose-50/80 hover:bg-rose-50 border-rose-300 border-l-[3px] border-l-rose-600"
-    : `bg-white hover:bg-neutral-50/90 border-neutral-200/90 hover:border-neutral-300 border-l-[3px] ${platformMeta.accentBorder}`;
+    ? "bg-rose-50/75 hover:bg-rose-50 border-rose-300 border-l-[3px] border-l-rose-600"
+    : isPublished
+    ? "bg-white hover:bg-neutral-50/90 border-neutral-200/90 hover:border-neutral-300 border-l-[3px] border-l-emerald-500"
+    : "bg-white hover:bg-neutral-50/90 border-neutral-200/90 hover:border-neutral-300 border-l-[3px] border-l-slate-400";
 
   const statusLabel = isFailed ? "Failed" : isPublished ? "Live" : "Scheduled";
 
@@ -60,14 +59,14 @@ export const DropCard: React.FC<DropCardProps> = ({ drop, onClick }) => {
         e.stopPropagation();
         onClick(drop);
       }}
-      className={`group relative p-2.5 rounded-[8px] border transition-all text-left cursor-pointer shadow-2xs active:scale-[0.98] space-y-1.5 ${surfaceClasses}`}
+      className={`group relative p-2 rounded-[8px] border transition-all text-left cursor-pointer shadow-2xs active:scale-[0.98] space-y-1.5 ${surfaceClasses}`}
       title={`${platformMeta.name} • ${drop.channelName} • ${statusLabel}${
         localTimeTitle ? ` (${localTimeTitle})` : ""
       }\n${drop.title}`}
     >
-      {/* Row 1: Platform Brand Icon + Release Time + Non-Clipping Status Pill */}
-      <div className="flex items-center justify-between gap-1.5 min-w-0">
-        <div className="flex items-center gap-1.5 min-w-0">
+      {/* Row 1: Platform Brand Icon + Full Release Time + Status Pill */}
+      <div className="flex items-center justify-between gap-1 min-w-0">
+        <div className="flex items-center gap-1 min-w-0">
           <PlatformIcon
             platform={drop.platform}
             variant="badge"
@@ -77,27 +76,27 @@ export const DropCard: React.FC<DropCardProps> = ({ drop, onClick }) => {
           <LocalTime
             date={drop.scheduledAt}
             format="time"
-            className="text-[11px] font-semibold text-neutral-900 tracking-tight truncate tabular-nums"
+            className="text-[10.5px] font-semibold text-neutral-900 tracking-tight whitespace-nowrap shrink-0 tabular-nums"
           />
         </div>
 
         {isPublished ? (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-emerald-50 border border-emerald-200/80 text-[9.5px] font-bold uppercase tracking-wide text-emerald-700 leading-none shrink-0">
+          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[4px] bg-emerald-50 border border-emerald-200/80 text-[9px] font-bold uppercase tracking-wide text-emerald-700 leading-none shrink-0">
             <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />
             <span>Live</span>
           </span>
         ) : isFailed ? (
-          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-rose-100 border border-rose-200 text-[9.5px] font-bold uppercase tracking-wide text-rose-800 leading-none shrink-0">
+          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[4px] bg-rose-100 border border-rose-200 text-[9px] font-bold uppercase tracking-wide text-rose-800 leading-none shrink-0">
             <AlertCircle className="w-2.5 h-2.5 shrink-0" />
             <span>Failed</span>
           </span>
         ) : (
           <span
             title="Scheduled Release"
-            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] bg-amber-50 border border-amber-200/80 text-[9.5px] font-semibold uppercase tracking-wide text-amber-800 leading-none shrink-0"
+            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-[4px] bg-slate-100 border border-slate-200/90 text-[9px] font-semibold uppercase tracking-wide text-slate-600 leading-none shrink-0"
           >
             <Clock className="w-2.5 h-2.5 shrink-0" />
-            <span className="hidden xl:inline">Sched</span>
+            <span>Sched</span>
           </span>
         )}
       </div>
