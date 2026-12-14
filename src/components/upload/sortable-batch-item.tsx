@@ -14,7 +14,11 @@ import {
   SlidersHorizontal,
   AlertCircle,
 } from "lucide-react";
-import { formatLocalDateTimeInput } from "@/lib/utils/schedule-bounds";
+import {
+  formatLocalDateTimeInput,
+  validateScheduleTimestamp,
+} from "@/lib/utils/schedule-bounds";
+import type { SocialPlatform } from "@/lib/validation/video-preflight";
 import { TagInput } from "@/components/upload/tag-input";
 import { HostedUrlField } from "@/components/upload/hosted-url-field";
 import { SUPABASE_FREE_FILE_LIMIT_BYTES } from "@/lib/storage/hosted-url";
@@ -32,7 +36,7 @@ interface SortableBatchItemProps {
   defaults: BatchDefaultsConfig;
   minAttr: string;
   maxAttr?: string;
-  hasFacebookLimit: boolean;
+  selectedPlatforms?: SocialPlatform[];
   hasInstagramSelected?: boolean;
   hasFacebookSelected?: boolean;
   onTitleChange: (id: string, title: string) => void;
@@ -68,7 +72,7 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
   defaults,
   minAttr,
   maxAttr,
-  hasFacebookLimit,
+  selectedPlatforms = [],
   hasInstagramSelected = false,
   hasFacebookSelected = false,
   onTitleChange,
@@ -110,46 +114,31 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
   };
 
   const startEditingTime = () => {
-    const current = new Date(item.scheduledAt);
-    setDraftTimeValue(
-      !isNaN(current.getTime()) ? formatLocalDateTimeInput(current) : minAttr
-    );
+    const check = validateScheduleTimestamp(item.scheduledAt, selectedPlatforms);
+    if (!check.valid) {
+      setDraftTimeValue(check.earliestValidLocalInput);
+    } else {
+      const current = new Date(item.scheduledAt);
+      setDraftTimeValue(
+        !isNaN(current.getTime()) ? formatLocalDateTimeInput(current) : minAttr
+      );
+    }
     setIsEditingTime(true);
   };
 
   const confirmTime = () => {
-    if (!draftTimeValue) {
-      toast.error("Please select a release date and time.");
+    const check = validateScheduleTimestamp(draftTimeValue, selectedPlatforms);
+    if (!check.valid) {
+      toast.error(check.error || "Please choose a valid future release date and time.");
       return;
     }
 
-    const parsed = new Date(draftTimeValue);
-    if (isNaN(parsed.getTime())) {
-      toast.error("Invalid date and time.");
-      return;
-    }
-
-    const diffMs = parsed.getTime() - Date.now();
-    if (diffMs <= 0) {
-      toast.error("Scheduled release time must be in the future.");
-      return;
-    }
-
-    if (hasFacebookLimit) {
-      if (diffMs < 10 * 60 * 1000) {
-        toast.error("Facebook requires scheduled videos to be at least 10 minutes ahead.");
-        return;
-      }
-      if (diffMs > 30 * 24 * 60 * 60 * 1000) {
-        toast.error("Facebook native scheduling supports up to 30 days ahead.");
-        return;
-      }
-    }
-
-    onTimeConfirm(item.id, parsed.toISOString());
+    onTimeConfirm(item.id, new Date(draftTimeValue).toISOString());
     setIsEditingTime(false);
     toast.success("Custom release time confirmed.");
   };
+
+  const itemScheduleCheck = validateScheduleTimestamp(item.scheduledAt, selectedPlatforms);
 
   return (
     <Reorder.Item
@@ -267,15 +256,28 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
               <div className="text-right">
                 <span
                   suppressHydrationWarning
-                  className="text-[11.5px] font-medium text-neutral-900 block tabular-nums"
+                  className={`text-[11.5px] font-medium block tabular-nums ${
+                    !itemScheduleCheck.valid ? "text-rose-600" : "text-neutral-900"
+                  }`}
                 >
                   {formattedDropTime}
                 </span>
                 <span
-                  className={`text-[9.5px] uppercase font-semibold ${item.isCustomTime ? "text-amber-600" : "text-apple-blue"
-                    }`}
+                  className={`text-[9.5px] uppercase font-semibold ${
+                    !itemScheduleCheck.valid
+                      ? "text-rose-600"
+                      : item.isCustomTime
+                      ? "text-amber-600"
+                      : "text-apple-blue"
+                  }`}
                 >
-                  {item.isCustomTime ? "Custom Time" : "Scheduled"}
+                  {!itemScheduleCheck.valid
+                    ? itemScheduleCheck.isPast
+                      ? "Past Time!"
+                      : `Needs ≥${itemScheduleCheck.minMinutesRequired}m`
+                    : item.isCustomTime
+                    ? "Custom Time"
+                    : "Scheduled"}
                 </span>
               </div>
 

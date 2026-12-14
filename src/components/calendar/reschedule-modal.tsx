@@ -9,7 +9,11 @@ import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import { rescheduleDropAction, cancelScheduledDropAction } from "@/app/actions/calendar";
 import { retryScheduledTaskAction } from "@/app/actions/tasks";
-import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
+import {
+  getScheduleBounds,
+  validateScheduleTimestamp,
+} from "@/lib/utils/schedule-bounds";
+import { ScheduleRulesPopover } from "@/components/upload/schedule-rules-popover";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import {
   buildErrorDiagnosticReport,
@@ -77,26 +81,10 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
     if (!selectedDateTime) return;
     setErrorMessage(null);
 
-    const targetDate = new Date(selectedDateTime);
-    if (isNaN(targetDate.getTime())) {
-      setErrorMessage("Please select a valid date and time.");
+    const check = validateScheduleTimestamp(selectedDateTime, [drop.platform]);
+    if (!check.valid) {
+      setErrorMessage(check.error || "Please select a valid future release date and time.");
       return;
-    }
-
-    const diffMs = targetDate.getTime() - Date.now();
-    if (diffMs <= 0) {
-      setErrorMessage("Scheduled release time must be in the future.");
-      return;
-    }
-    if (drop.platform === "facebook") {
-      if (diffMs < 10 * 60 * 1000) {
-        setErrorMessage("Facebook requires scheduled videos to be at least 10 minutes ahead.");
-        return;
-      }
-      if (diffMs > 30 * 24 * 60 * 60 * 1000) {
-        setErrorMessage("Facebook native scheduling only supports up to 30 days ahead.");
-        return;
-      }
     }
 
     setConfirmAction("reschedule");
@@ -397,11 +385,14 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
           {/* Rescheduling Form */}
           {drop.status === "scheduled" && (
             <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <label className="text-xs font-semibold text-apple-ink uppercase tracking-wider flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-apple-ink-muted" />
-                  <span>Release Date & Time</span>
-                </label>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="text-xs font-semibold text-apple-ink uppercase tracking-wider flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-apple-ink-muted" />
+                    <span>Release Date & Time</span>
+                  </label>
+                  <ScheduleRulesPopover selectedPlatforms={[drop.platform]} />
+                </div>
                 <span className="text-[11px] text-apple-ink-muted font-mono">
                   {userTimezone}
                 </span>
@@ -412,7 +403,19 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
                 min={minAttr}
                 max={maxAttr}
                 value={selectedDateTime}
-                onChange={(e) => setSelectedDateTime(e.target.value)}
+                onChange={(e) => {
+                  setSelectedDateTime(e.target.value);
+                  setErrorMessage(null);
+                }}
+                onBlur={() => {
+                  if (!selectedDateTime) return;
+                  const check = validateScheduleTimestamp(selectedDateTime, [drop.platform]);
+                  if (!check.valid) {
+                    setSelectedDateTime(check.earliestValidLocalInput);
+                    setErrorMessage(null);
+                    toast("Adjusted past/too-soon time to earliest valid slot.");
+                  }
+                }}
                 className="w-full bg-white text-neutral-900 text-[13.5px] border border-neutral-200 rounded-[4px] px-3 py-2 outline-none focus:border-neutral-900 focus:ring-2 focus:ring-neutral-900/10 transition-colors cursor-pointer font-medium tabular-nums"
               />
 

@@ -38,7 +38,11 @@ import {
 } from "@/lib/calendar/staggered-scheduler";
 import { generateBatchMetadataAction } from "@/app/actions/ai";
 import { deleteVideoDraft, saveBatchDraft } from "@/app/actions/drafts";
-import { getScheduleBounds } from "@/lib/utils/schedule-bounds";
+import {
+  getScheduleBounds,
+  validateScheduleTimestamp,
+} from "@/lib/utils/schedule-bounds";
+import { ScheduleRulesPopover } from "@/components/upload/schedule-rules-popover";
 import { SUPABASE_FREE_FILE_LIMIT_BYTES } from "@/lib/storage/hosted-url";
 import type { SocialPlatform } from "@/lib/validation/video-preflight";
 import { ChannelAvatar } from "@/components/ui/channel-avatar";
@@ -91,7 +95,14 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
         .map((c) => c.platform as SocialPlatform)
     )
   );
-  const { minAttr, maxAttr, hasFacebookLimit } = getScheduleBounds(selectedPlatforms);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const bounds = getScheduleBounds(selectedPlatforms, nowMs);
+  const { minAttr, maxAttr, hasFacebookLimit } = bounds;
 
   // Staggering State
   const getDefaultStartDate = () => {
@@ -209,8 +220,12 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
       return;
     }
 
-    const baseDate = new Date(startDateTime || Date.now());
-    const safeBaseDate = isNaN(baseDate.getTime()) ? new Date() : baseDate;
+    const startCheck = validateScheduleTimestamp(startDateTime, selectedPlatforms);
+    const parsedBase = new Date(startDateTime || Date.now());
+    const safeBaseDate =
+      !isNaN(parsedBase.getTime()) && startCheck.valid
+        ? parsedBase
+        : startCheck.earliestValidDate;
     const intervalHours = STAGGER_INTERVAL_HOURS[intervalPreset] || 24;
     const { matchedEntries, remainingPending } = matchFilesToBatchDraftItems(
       validFiles,
@@ -418,16 +433,34 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
     );
   };
 
+  const snapStartDateToValid = (silent = false) => {
+    const freshNow = Date.now();
+    setNowMs(freshNow);
+    const check = validateScheduleTimestamp(startDateTime, selectedPlatforms, freshNow);
+    if (check.valid) return;
+
+    const nextStart =
+      check.isTooFar && bounds.maxAttr ? bounds.maxAttr : check.earliestValidLocalInput;
+    setStartDateTime(nextStart);
+    setQueue((prev) => applyStaggerToQueue(prev, nextStart, intervalPreset));
+    if (!silent) {
+      toast("Past or too-soon start date adjusted to earliest valid release slot.");
+    }
+  };
+
   // Recalculate all Staggered Schedules (resets custom times cleanly)
   const handleApplyStagger = () => {
     if (isBatchRunning || queue.length === 0) return;
 
-    const baseDate = new Date(startDateTime);
-    if (isNaN(baseDate.getTime())) {
-      setErrorMessage("Please select a valid start date & time.");
+    const startCheck = validateScheduleTimestamp(startDateTime, selectedPlatforms);
+    if (!startCheck.valid) {
+      const msg = startCheck.error || "Please select a valid future start date & time.";
+      setErrorMessage(msg);
+      toast.error(msg);
       return;
     }
 
+    const baseDate = new Date(startDateTime);
     setQueue((prev) =>
       applyStaggerToQueue(prev, baseDate, intervalPreset, { resetCustom: true })
     );
@@ -611,18 +644,20 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
       }
     }
 
-    if (hasFacebookLimit) {
-      const now = Date.now();
-      const invalidItem = workingQueue.find((item) => {
-        const ms = new Date(item.scheduledAt).getTime();
-        return ms - now < 10 * 60 * 1000 || ms - now > 30 * 24 * 60 * 60 * 1000;
-      });
-      if (invalidItem) {
-        const msg = `Facebook scheduling requires every item (e.g. "${invalidItem.title}") to be between 10 minutes and 30 days ahead.`;
-        setErrorMessage(msg);
-        toast.error(msg);
-        return;
-      }
+    const invalidItem = workingQueue.find(
+      (item) => !validateScheduleTimestamp(item.scheduledAt, selectedPlatforms).valid
+    );
+    if (invalidItem) {
+      const itemCheck = validateScheduleTimestamp(
+        invalidItem.scheduledAt,
+        selectedPlatforms
+      );
+      const msg =
+        itemCheck.error ||
+        `Video "${invalidItem.title}" has a past or invalid scheduled time.`;
+      setErrorMessage(msg);
+      toast.error(msg);
+      return;
     }
 
     setErrorMessage(null);
@@ -887,9 +922,12 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-apple-ink">
-                    First Video Release Date & Time
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="text-xs font-medium text-apple-ink">
+                      First Video Release Date & Time
+                    </label>
+                    <ScheduleRulesPopover selectedPlatforms={selectedPlatforms} align="right" />
+                  </div>
                   <input
                     type="datetime-local"
                     min={minAttr}
@@ -904,8 +942,35 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
                         );
                       }
                     }}
-                    className="w-full bg-white text-neutral-900 text-[13px] border border-neutral-200 rounded-[4px] px-3 py-2 outline-none focus:border-neutral-900 font-medium tabular-nums"
+                    onBlur={() => snapStartDateToValid(false)}
+                    className={`w-full bg-white text-neutral-900 text-[13px] border rounded-[4px] px-3 py-2 outline-none font-medium tabular-nums ${
+                      !validateScheduleTimestamp(startDateTime, selectedPlatforms, nowMs).valid
+                        ? "border-rose-400 focus:border-rose-500"
+                        : "border-neutral-200 focus:border-neutral-900"
+                    }`}
                   />
+                  {(() => {
+                    const startCheck = validateScheduleTimestamp(
+                      startDateTime,
+                      selectedPlatforms,
+                      nowMs
+                    );
+                    if (!startCheck.valid && startCheck.error) {
+                      return (
+                        <div className="p-2 rounded-[4px] bg-rose-50 border border-rose-200 text-[11px] text-rose-800 flex flex-wrap items-center justify-between gap-2">
+                          <span>{startCheck.error}</span>
+                          <button
+                            type="button"
+                            onClick={() => snapStartDateToValid(true)}
+                            className="px-2 py-0.5 rounded-[4px] bg-white border border-rose-300 text-[10.5px] font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer shrink-0"
+                          >
+                            Use Earliest Valid
+                          </button>
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
                   {hasFacebookLimit && (
                     <p className="text-[11px] text-neutral-500">
                       Facebook Pages restrict schedules between 10 minutes and 30 days ahead.
@@ -996,7 +1061,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
                     defaults={batchDefaults}
                     minAttr={minAttr}
                     maxAttr={maxAttr}
-                    hasFacebookLimit={hasFacebookLimit}
+                    selectedPlatforms={selectedPlatforms}
                     hasInstagramSelected={hasInstagramSelected}
                     hasFacebookSelected={hasFacebookSelected}
                     onTitleChange={handleTitleChange}

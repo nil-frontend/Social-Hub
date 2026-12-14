@@ -1,3 +1,5 @@
+import { validateScheduleTimestamp } from "@/lib/utils/schedule-bounds";
+
 export type SocialPlatform = "youtube" | "facebook" | "instagram";
 
 export interface VideoMediaMetadata {
@@ -183,38 +185,20 @@ function evaluatePreflightRules(
     }
   }
 
-  if (platforms.includes("facebook") && isScheduled && scheduledDateTime) {
-    const targetMs = new Date(scheduledDateTime).getTime();
-    if (!isNaN(targetMs)) {
-      const diffMs = targetMs - Date.now();
-      if (diffMs < 10 * 60 * 1000) {
-        errors.push({
-          platform: "facebook",
-          severity: "error",
-          message: "Facebook requires scheduled videos to be at least 10 minutes in the future.",
-        });
-      } else if (diffMs > 30 * 24 * 60 * 60 * 1000) {
-        errors.push({
-          platform: "facebook",
-          severity: "error",
-          message: "Facebook native scheduling is limited to 30 days ahead.",
-        });
-      }
-    }
-  }
-
   if (isScheduled) {
-    if (!scheduledDateTime) {
+    const scheduleValidation = validateScheduleTimestamp(scheduledDateTime, platforms);
+    if (!scheduleValidation.valid && scheduleValidation.error) {
+      const targetPlatform: SocialPlatform | "general" = scheduleValidation.isTooFar
+        ? "facebook"
+        : scheduleValidation.isTooSoon && platforms.includes("youtube")
+        ? "youtube"
+        : scheduleValidation.isTooSoon && platforms.includes("facebook")
+        ? "facebook"
+        : "general";
       errors.push({
-        platform: "general",
+        platform: targetPlatform,
         severity: "error",
-        message: "Please choose a valid future release date and time.",
-      });
-    } else if (new Date(scheduledDateTime).getTime() <= Date.now()) {
-      errors.push({
-        platform: "general",
-        severity: "error",
-        message: "Scheduled release time must be in the future.",
+        message: scheduleValidation.error,
       });
     }
   }

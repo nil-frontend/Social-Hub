@@ -31,6 +31,7 @@ import {
   dispatchMultiChannelUpload,
   type ChannelUploadProgress
 } from "@/lib/youtube/dispatcher";
+import { validateScheduleTimestamp } from "@/lib/utils/schedule-bounds";
 import { validatePreflightSync, type SocialPlatform } from "@/lib/validation/video-preflight";
 import type { SocialAccount, VideoDraft } from "@/types/database";
 import { Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, AlertTriangle, Sparkles, Loader2, Link2 } from "lucide-react";
@@ -294,6 +295,14 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
       isAutoVerifyingUrl
     ) {
       return;
+    }
+
+    if (isScheduled) {
+      const schedCheck = validateScheduleTimestamp(scheduledDateTime, selectedPlatforms);
+      if (!schedCheck.valid) {
+        toast.error(schedCheck.error || "Please choose a valid future release date and time.");
+        return;
+      }
     }
 
     const trimmedRaw = rawHostedUrlInput.trim();
@@ -824,7 +833,19 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
                   <button
                     type="button"
                     disabled={isDispatching}
-                    onClick={() => setIsScheduled(!isScheduled)}
+                    onClick={() => {
+                      const next = !isScheduled;
+                      setIsScheduled(next);
+                      if (next) {
+                        const check = validateScheduleTimestamp(
+                          scheduledDateTime,
+                          selectedPlatforms
+                        );
+                        if (!scheduledDateTime || !check.valid) {
+                          setScheduledDateTime(check.earliestValidIso);
+                        }
+                      }
+                    }}
                     className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${isScheduled ? "bg-apple-blue" : "bg-apple-hairline"
                       }`}
                   >
