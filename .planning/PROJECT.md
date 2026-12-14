@@ -8,92 +8,71 @@
   - `v1.0.0` (Milestone 1) — Multi-Channel YouTube Video Distribution Platform.
   - `v2.0.0` (Milestone 2) — Multi-Platform Expansion (Separated FB/IG OAuth, AI Content Engine, Content Calendar, Analytics).
   - `v3.0.0` (Milestone 3) — Crash Protection (`zod`), Private Storage Instagram Background Scheduler (`pg_cron` + `pg_net`), Hybrid Calendar Sync & Minimalist `antislop` UI/UX.
-- **Active Milestone**: **Milestone 4 (V4)** — Admin Panel, User Approval & Date-Range Access Control, Instagram Tester Onboarding Queue & Meta Unified Login Hardening.
+  - `v4.0.0` (Milestone 4) — Admin Panel (`/admin`), User Approval & Date-Range Access Control, Instagram Tester Onboarding Queue & Meta Unified Login Hardening.
+- **Active Milestone**: **Milestone 5 (V5)** — Instagram Worker Resilience, Structured Error Telemetry & Admin Error Reporting.
 
-### Version 4 (V4) Core Pillars & Confirmed Decisions
-1. **Admin Authority (`ADMIN_EMAILS` + Locked DB Role)**: Super-admin identity backed by server-only `ADMIN_EMAILS` env allowlist + `public.profiles.role = 'admin'` (column-level `UPDATE` strictly revoked from `authenticated`). Includes anti-self-lockout and immutable `public.admin_audit_logs`.
-2. **Email Confirmation + Approval + Date-Range Access Gate**:
-   - Email/password signups must verify via Supabase confirmation email (`auth.users.email_confirmed_at IS NOT NULL`) before appearing in the Admin Approval Queue; Google OAuth signups have confirmed emails automatically and enter as `pending`.
-   - Existing pre-migration accounts are backfilled as `approved`; **new** signups require Admin approval (`pending` → `approved` | `rejected` | `suspended`) and optionally a fixed expiry (`access_expires_at`) or custom UTC date range (`[access_starts_at, access_expires_at]`).
-   - Confirmed unapproved/restricted/expired users signing in are routed strictly to a locked `/account-status` page showing exact status/dates + Sign Out, while **all** workspace routes, Server Actions, APIs, RLS (`is_user_access_allowed(auth.uid())`), and background Instagram cron jobs fail closed.
-3. **Instagram Tester Onboarding Queue & Persistent Dashboard Guide**:
-   - In-app username / Instagram URL submission parser (strict host + regex validation, zero SSRF scraping) stored in `public.instagram_tester_requests`.
-   - Admin queue in `/admin` with 1-click `@handle` copy, sanitized profile verification link, Meta App Roles shortcut, and **Mark Invite Sent** toggle.
-   - Persistent `/dashboard` notification banner (shown until connected) with a button opening the reusable **How to Accept Request** guide modal; auto-resolves to `connected` when `/api/auth/instagram/callback` saves matching `ig.username`.
-   - Patch `getInstagramAuthUrl()` in `src/lib/meta/oauth.ts` to include `override_default_response_type=true` alongside `INSTAGRAM_CONFIG_ID`.
+### Version 5 (V5) Core Pillars & Confirmed Decisions
+1. **Resilient IG Worker Auto-Retry (`V5-A1`)**: Transient failures in `POST /api/workers/instagram/initiate` (including Meta `"An unexpected error has occurred. Please retry your request later."`, HTTP 5xx, timeouts, or transient CDN fetch errors) automatically re-queue up to **4 retries** with exponential backoff (`+1m`, `+2m`, `+4m`, `+8m`) while keeping `status = 'scheduled'` until exhausted.
+2. **Structured Error Telemetry & Reporting Table (`V5-A2`)**: Extend `public.publish_tasks` with `error_code`, `error_stage`, and `error_details` (`jsonb` — sanitized, zero tokens/secrets), and create `public.error_reports` for user-submitted bug reports with RLS (`is_user_access_allowed(auth.uid())`) and Admin triage (`open` → `investigating` → `resolved`).
+3. **End-to-End Error Visibility & Actionability (`V5-A3`)**: Expose saved `error_message`, `error_code`, actionable hints, **Retry**, and **Report Issue to Admin** across Calendar (`RescheduleModal`), Publish History (`/history`), Upload Progress & Batch Modals, backed by a dedicated **Errors & Reports** tab in `/admin`.
 
 ---
 
 ## 2. Tech Stack
 - **Framework**: Next.js 15 (App Router with React 19, Server Actions & API Route Handlers)
 - **Backend & Database**: Supabase (PostgreSQL 17 with column-level grants & RLS, Supabase Auth, Supabase Storage for scheduled IG reels, `pg_cron` + `pg_net`, AES-256-GCM encrypted token & BYOK API key storage)
-- **Validation & Notifications**: `zod` (runtime schemas), `react-hot-toast` (`6px` sharp toast notifications), `cmdk` (`⌘K` command palette)
-- **Video Upload Engine**: YouTube Data API v3 Resumable Upload, Meta Graph API Resumable Upload & Instagram Reels Container Pipeline
-- **Styling & UI**: Tailwind CSS configured with strict `<= 8px` radius tokens, `1px` hairline borders, `tabular-nums`, Lucide React icons
+- **Validation & Notifications**: `zod` (runtime schemas), `react-hot-toast`, `cmdk` (`⌘K` command palette)
+- **Video Upload Engine**: YouTube Data API v3 Resumable Upload, Meta Graph API Resumable/Hosted URL Upload & Instagram Reels Container Pipeline
+- **Styling & UI**: Tailwind CSS (`<= 8px` crisp borders, `tabular-nums`, Lucide UI icons + official Simple Icons `<PlatformIcon />`)
 - **Languages**: TypeScript (Strict mode end-to-end)
 
 ---
 
-## 3. Architecture & Data Model (Milestone 4 Extensions)
+## 3. Data Model Extensions (Milestone 5)
 
 ```mermaid
 erDiagram
-    PROFILES ||--o{ SOCIAL_ACCOUNTS : owns
-    PROFILES ||--o{ VIDEO_DRAFTS : creates
-    PROFILES ||--o{ PUBLISH_TASKS : owns
-    PROFILES ||--o{ INSTAGRAM_TESTER_REQUESTS : submits
-    PROFILES ||--o{ ADMIN_AUDIT_LOGS : targets
-    VIDEO_DRAFTS ||--o{ PUBLISH_TASKS : distributes_to
-    SOCIAL_ACCOUNTS ||--o{ PUBLISH_TASKS : executes_on
+    PROFILES ||--o{ ERROR_REPORTS : submits
+    PUBLISH_TASKS ||--o{ ERROR_REPORTS : referenced_by
 
-    PROFILES {
+    PUBLISH_TASKS {
         uuid id PK
-        text email
-        text role "user | admin (client update revoked)"
-        text approval_status "pending | approved | rejected | suspended"
-        timestamptz email_confirmed_at
-        timestamptz access_starts_at
-        timestamptz access_expires_at
-        text restriction_reason
-        uuid approved_by FK
-        timestamptz approved_at
+        text status
+        text error_message
+        text error_code "e.g. META_2, YT_invalidTags"
+        text error_stage "e.g. ig_initiate, ig_publish, yt_initiate"
+        jsonb error_details "sanitized code, subcode, fbtrace_id, attempt history"
+        integer retry_count
+        timestamptz next_retry_at
     }
 
-    INSTAGRAM_TESTER_REQUESTS {
+    ERROR_REPORTS {
         uuid id PK
         uuid user_id FK
-        text instagram_username "lowercase normalized"
-        text submitted_input
-        text status "pending_admin | invite_sent | connected | rejected"
-        text admin_note
-        timestamptz invited_at
-        timestamptz connected_at
-        uuid reviewed_by FK
+        uuid task_id FK "nullable"
+        text platform "nullable"
+        text channel_name "nullable"
+        text route "e.g. /calendar, /history, /upload"
+        text error_code "nullable"
+        text error_summary
+        text user_note "nullable"
+        jsonb diagnostic_payload
+        text status "open | investigating | resolved"
+        text admin_note "nullable"
+        uuid resolved_by FK "nullable"
+        timestamptz resolved_at "nullable"
         timestamptz created_at
         timestamptz updated_at
-    }
-
-    ADMIN_AUDIT_LOGS {
-        uuid id PK
-        uuid admin_id FK
-        text action
-        uuid target_user_id FK
-        uuid target_request_id FK
-        jsonb details
-        timestamptz created_at
     }
 ```
 
 ---
 
-## 4. Key Architectural Decisions (V3 + V4 Confirmed)
+## 4. Key Architectural Decisions (V3–V5)
 
 | Decision | Chosen Approach | Rationale |
 |---|---|---|
-| **Instagram Scheduler (V3-1B)** | Supabase `pg_cron` + `pg_net` → Vercel Worker Routes | Single TypeScript codebase for AES-256-GCM decryption, 2-step execution within Vercel Hobby limits. |
-| **Storage Strategy (V3-2A)** | Private `scheduled-videos` bucket only for queued/IG scheduled jobs | Immediate YT/FB/IG browser streams stay fast; auto-deleted post-publish + daily orphan sweep. |
-| **Admin Authority (V4-A1)** | Server-only `ADMIN_EMAILS` + locked DB `role = 'admin'` | Zero reliance on mutable `user_metadata`; breaks cleanly out of bootstrap chicken-and-egg without weakening RLS/column grants. |
-| **Migration Backfill (V4-A2)** | Backfill existing users as `approved`; gate new signups only | Prevents locking out active creators and `metareviewer@nilstudio.dpdns.org` on deploy. |
-| **Restricted UX (V4-A3)** | Locked `/account-status` screen + fail-closed RLS/API/Middleware | Gives users clear status/dates + Sign Out while completely isolating workspace data, routes, and REST endpoints. |
-| **Scheduled Cron Policy (V4-A4)** | Pause/skip queued IG cron tasks while restricted/expired | Enforces date/suspension boundaries across background workers (`claim_due_instagram_*`) until extended/re-approved. |
-| **IG Tester Resolution (V4-A5)** | Auto-mark `connected` on OAuth callback + `override_default_response_type=true` | Eliminates stale Dashboard banners automatically and fixes Meta Business Unified Login URL parameters. |
+| **Instagram Scheduler (V3-1B)** | Supabase `pg_cron` + `pg_net` → Vercel Worker Routes | Single TypeScript codebase for AES-256-GCM decryption & worker orchestration. |
+| **IG Job A Auto-Retry (V5-A1)** | Up to 4 exponential retries (`+1m`, `+2m`, `+4m`, `+8m`) on transient errors | Prevents transient Meta Graph API / external URL fetch blips (`code: 2`) from killing scheduled drops on attempt 0. |
+| **Structured Error Storage (V5-A2)** | `publish_tasks` (`error_code`, `error_stage`, `error_details`) + `error_reports` | Captures exact API/worker diagnostic context automatically without leaking tokens, while giving creators a direct Admin escalation channel. |
+| **Unified Error UX (V5-A3)** | Calendar modal, `/history`, Upload modals + `/admin` Errors & Reports tab | Every failed card/row displays what failed, why, how to retry, and a 1-click Report Issue flow. |
