@@ -273,7 +273,6 @@ export async function submitErrorReportAction(input: {
         error_summary: finalErrorSummary,
         user_note: finalUserNote,
         diagnostic_payload: combinedPayload,
-        status: "open",
       })
       .select(ERROR_REPORT_COLUMNS)
       .single();
