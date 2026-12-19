@@ -99,6 +99,10 @@ export const BatchUploadProvider: React.FC<{ children: React.ReactNode }> = ({
 
     const succeededDraftIds: string[] = [];
     const succeededItemIds: string[] = [];
+    const batchId =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? crypto.randomUUID()
+        : null;
 
     try {
       for (let i = 0; i < queue.length; i++) {
@@ -119,6 +123,7 @@ export const BatchUploadProvider: React.FC<{ children: React.ReactNode }> = ({
 
       try {
         const draftRes = await saveVideoDraft({
+          batch_id: batchId,
           title: resolved.title,
           description: resolved.description,
           tags: resolved.tags,

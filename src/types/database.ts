@@ -102,6 +102,7 @@ export interface BatchDraftPayload {
 export interface VideoDraft {
   id: string;
   user_id: string;
+  batch_id?: string | null;
   draft_type?: DraftType;
   batch_payload?: BatchDraftPayload | null;
   title: string;

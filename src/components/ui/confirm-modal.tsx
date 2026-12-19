@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, HelpCircle, X } from "lucide-react";
 import { AppleButton } from "@/components/ui/apple/button";
 
@@ -27,6 +27,7 @@ interface ConfirmModalProps {
     label: string;
     onClick: () => void;
   };
+  requireConfirmText?: string;
 }
 
 export const ConfirmModal: React.FC<ConfirmModalProps> = ({
@@ -44,8 +45,19 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   warningMessage,
   warningItems = [],
   warningAction,
+  requireConfirmText,
 }) => {
+  const [typedConfirm, setTypedConfirm] = useState("");
+
+  useEffect(() => {
+    if (!isOpen) setTypedConfirm("");
+  }, [isOpen]);
+
   if (!isOpen) return null;
+
+  const isConfirmMatched = requireConfirmText
+    ? typedConfirm.trim().toLowerCase() === requireConfirmText.trim().toLowerCase()
+    : true;
 
   return (
     <div
@@ -139,6 +151,23 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
               </div>
             </div>
           )}
+          {requireConfirmText && (
+            <div className="space-y-1.5">
+              <label className="block text-xs font-medium text-neutral-700">
+                Type <span className="font-mono font-semibold text-rose-700">{requireConfirmText}</span> to confirm
+              </label>
+              <input
+                type="text"
+                value={typedConfirm}
+                onChange={(e) => setTypedConfirm(e.target.value)}
+                disabled={isLoading}
+                autoComplete="off"
+                spellCheck={false}
+                placeholder={`Type ${requireConfirmText}`}
+                className="w-full px-3 py-2 text-[13px] rounded-[4px] border border-neutral-300 bg-white text-neutral-900 outline-none focus:border-rose-500 focus:ring-2 focus:ring-rose-500/15 disabled:opacity-60"
+              />
+            </div>
+          )}
         </div>
 
         <div className="px-4 sm:px-5 py-3.5 border-t border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-end gap-2 shrink-0">
@@ -155,7 +184,11 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             type="button"
             variant={variant === "danger" ? "danger" : "primary"}
             size="sm"
-            onClick={onConfirm}
+            onClick={() => {
+              if (!isConfirmMatched) return;
+              onConfirm();
+            }}
+            disabled={!isConfirmMatched}
             isLoading={isLoading}
           >
             {variant !== "danger" && <CheckCircle2 className="w-3.5 h-3.5" />}

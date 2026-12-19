@@ -15,6 +15,7 @@ import type { BatchDraftPayload, VideoDraft } from "@/types/database";
 
 const saveDraftSchema = z.object({
   id: uuidSchema.optional().nullable(),
+  batch_id: uuidSchema.optional().nullable(),
   title: z.string().trim().min(1, "Draft title is required.").max(150),
   description: z.string().max(5000).optional().default(""),
   tags: z.array(z.string().max(60)).max(50).optional().default([]),
@@ -102,7 +103,7 @@ export async function saveVideoDraft(
     }
 
     const clean = parsed.data;
-    const payload = {
+    const payload: Record<string, unknown> = {
       user_id: user.id,
       draft_type: "single" as const,
       batch_payload: null,
@@ -118,6 +119,9 @@ export async function saveVideoDraft(
       file_size_bytes: clean.file_size_bytes,
       updated_at: new Date().toISOString(),
     };
+    if (clean.batch_id !== undefined) {
+      payload.batch_id = clean.batch_id;
+    }
 
     if (clean.id) {
       const { data, error } = await supabase
