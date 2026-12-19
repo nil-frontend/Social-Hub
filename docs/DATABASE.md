@@ -58,6 +58,7 @@ erDiagram
     VIDEO_DRAFTS {
         uuid id PK
         uuid user_id FK
+        uuid batch_id "nullable bulk-upload group"
         text draft_type "single | batch"
         jsonb batch_payload
         text title
@@ -220,6 +221,7 @@ Runs `BEFORE INSERT OR UPDATE` on `public.publish_tasks` via `enforce_publish_ta
 | [20261209000000_batch_drafts_support.sql](../supabase/migrations/20261209000000_batch_drafts_support.sql) | Adds `draft_type` (`single \| batch`), `batch_payload` (`JSONB`), and batch draft lookup index on `video_drafts` |
 | [20261213000000_security_audit_hardening.sql](../supabase/migrations/20261213000000_security_audit_hardening.sql) | Adds `dpdp_consent_at` & `dpdp_consent_version` on `profiles` + trigger sync, enforces publish-task lifecycle/retry/schedule guards inside Postgres, and adds multi-tenant round-robin fairness to Instagram task claiming |
 | [20261213010000_trigger_calendar_compat.sql](../supabase/migrations/20261213010000_trigger_calendar_compat.sql) | Allows cancelling legacy future-scheduled (`published` with `scheduled_publish_at > NOW()`) tasks in Calendar while blocking terminal reopening |
+| [20261219000000_video_drafts_batch_id.sql](../supabase/migrations/20261219000000_video_drafts_batch_id.sql) | Adds nullable `batch_id UUID` column + partial index `idx_video_drafts_user_batch_id` on `video_drafts` for deterministic Bulk Scheduled Uploads grouping |
 
 ---
 

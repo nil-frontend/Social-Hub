@@ -73,6 +73,9 @@ export default function PrivacyPolicyPage() {
                 <li>
                   <strong>Security &amp; Audit Logs:</strong> IP- and email-keyed authentication rate-limit counters (automatically purged after 24 hours or immediately on account deletion), approval/restriction timestamps, and admin audit events (anonymized on self-serve account deletion) used strictly to prevent abuse, brute-force logins, and unauthorized workspace access.
                 </li>
+                <li>
+                  <strong>Feedback, Bug Reports &amp; Feature Requests (Optional):</strong> When you submit a report via <code>/feedback</code>, we store your title, notes, selected platform/channel label, and sanitized error diagnostics (tokens, secrets, cookies, and <code>Bearer</code> headers are stripped before storage) solely to troubleshoot errors and improve the platform.
+                </li>
               </ul>
             </section>
 

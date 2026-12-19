@@ -93,6 +93,7 @@ CREATE TABLE IF NOT EXISTS public.social_accounts (
 CREATE TABLE IF NOT EXISTS public.video_drafts (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+    batch_id UUID,
     title TEXT NOT NULL,
     description TEXT DEFAULT ''::text,
     tags TEXT[] DEFAULT '{}'::text[],
@@ -262,6 +263,10 @@ CREATE INDEX IF NOT EXISTS idx_video_drafts_user_id
 
 CREATE INDEX IF NOT EXISTS idx_video_drafts_user_type_updated
     ON public.video_drafts USING btree (user_id, draft_type, updated_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_video_drafts_user_batch_id
+    ON public.video_drafts USING btree (user_id, batch_id)
+    WHERE (batch_id IS NOT NULL);
 
 CREATE INDEX IF NOT EXISTS idx_publish_tasks_user_status
     ON public.publish_tasks USING btree (user_id, status);

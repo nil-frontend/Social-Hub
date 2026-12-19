@@ -110,7 +110,9 @@ Located in [gemini-client.ts](../src/lib/ai/gemini-client.ts) and [user-api-key.
 | `/calendar` | Protected (Approved) | Monthly schedule grid with live reschedule/cancel sync |
 | `/channels` | Protected (Approved) | Connect/pause/disconnect (`ConfirmModal`) channels, self-healing avatars & IG tester queue |
 | `/analytics` | Protected (Approved) | Cross-platform engagement KPIs, timelines & paginated Content Leaderboard (`15/page`) |
-| `/history` | Protected (Approved) | Server-paginated task log (`20/page`, `?page=`) with status badges, structured error hints, **Report Error** shortcut & scheduled IG retry |
+| `/history` | Protected (Approved) | Server-paginated task log (`20/page`, `?page=`) with **All Activity \| Bulk Scheduled** switcher, status badges, structured error hints, **Report Error** shortcut & scheduled IG retry |
+| `/history/batches` | Protected (Approved) | Bulk Scheduled Uploads manager with status filters (`All`, `Active / Scheduled`, `Completed Live`, `Has Failed`), expandable previews & guarded **Delete Batch** (non-live scheduled only) |
+| `/history/batches/[batchId]` | Protected (Approved) | Full batch editor for unposted videos: title, description, tags, YouTube custom thumbnail (`/api/youtube/thumbnail/set`), auto-stagger rescheduler, live/failed/processing locks & error diagnostics |
 | `/feedback` | Protected (Approved) | Unified **Bug Report** (pre-filled & editable from failed drops) & **Feature Request** submission portal + status tracker |
 | `/settings` | Protected (Approved) | Display name, password change/reset email, BYOK Gemini key, Danger Zone account delete & PWA card |
 | `/admin` | Protected (Super Admin) | Paginated (`20/page`) user approval/date-window console, IG tester queue, **Errors & Reports** triage tab & audit logs |
@@ -149,6 +151,7 @@ Located in [gemini-client.ts](../src/lib/ai/gemini-client.ts) and [user-api-key.
 - [channels.ts](../src/app/actions/channels.ts): `getConnectedChannels`, `disconnectChannel`, `toggleChannelActive`.
 - [drafts.ts](../src/app/actions/drafts.ts): `saveVideoDraft`, `saveBatchDraft`, `getVideoDrafts` (filters out already-dispatched rows), `deleteVideoDraft`.
 - [batch.ts](../src/app/actions/batch.ts): `saveBatchVideoDrafts`, `cancelBatchDraftsAction` (max 15 items/request).
+- [batch-scheduled.ts](../src/app/actions/batch-scheduled.ts): `getScheduledBatchesAction`, `getScheduledBatchByKeyAction`, `updateScheduledVideoMetadataAction`, `rescheduleBatchItemsAction`, `cancelBatchItemAction`, `deleteBatchAction` (non-live scheduled-only + `"delete"` confirmation + worker-claim concurrency guard).
 - [tasks.ts](../src/app/actions/tasks.ts): `createPublishTasks`, `updatePublishTask`, `getPublishHistory` (limit default `50`), `getPublishHistoryPage` (server-side `.range()` + exact count), `getPublishStats`, `retryScheduledTaskAction`.
 - [calendar.ts](../src/app/actions/calendar.ts): `getScheduledDrops`, `rescheduleDropAction`, `cancelScheduledDropAction`, `clearUnqueuedTargetDraftsAction`.
 - [analytics.ts](../src/app/actions/analytics.ts): `getCrossPlatformAnalyticsAction` (resolves immediate + past-due native YouTube/Facebook schedules via `resolveEffectiveTaskStatus`, up to 100 recent live tasks with batched platform stats & real Insights lookup).
