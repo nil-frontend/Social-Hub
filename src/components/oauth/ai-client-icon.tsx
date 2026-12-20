@@ -69,7 +69,8 @@ export function resolveAiClientByOrigin(callbackOrigin: string): ResolvedAiClien
     hostname === "gemini.google.com" ||
     hostname === "vertexaisearch.cloud.google.com" ||
     hostname === "oauth-redirect.googleusercontent.com" ||
-    hostname === "oauth-redirect-sandbox.googleusercontent.com"
+    hostname === "oauth-redirect-sandbox.googleusercontent.com" ||
+    hostname === "oauth-redirect-test.googleusercontent.com"
   ) {
     return {
       id: "gemini",

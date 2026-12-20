@@ -116,12 +116,26 @@ export async function POST(request: NextRequest) {
   const resource = params.resource || "";
 
   if (grantType !== "authorization_code") {
+    console.warn("[MCP OAuth Token] Unsupported grant_type:", {
+      ipHash,
+      grantType: grantType.replace(/[^a-zA-Z0-9_:-]/g, "").slice(0, 40),
+    });
     return oauthError("unsupported_grant_type", "Only authorization_code is supported.");
   }
   if (!isValidAuthorizationCodeFormat(code) || !isValidOAuthClientId(clientId)) {
+    console.warn("[MCP OAuth Token] Invalid code/client_id format:", {
+      ipHash,
+      hasCode: Boolean(code),
+      hasClientId: Boolean(clientId),
+    });
     return oauthError("invalid_grant", "Invalid authorization code or client_id.");
   }
   if (!redirectUri || !codeVerifier) {
+    console.warn("[MCP OAuth Token] Missing redirect_uri or code_verifier:", {
+      ipHash,
+      hasRedirectUri: Boolean(redirectUri),
+      hasCodeVerifier: Boolean(codeVerifier),
+    });
     return oauthError("invalid_request", "redirect_uri and code_verifier are required.");
   }
 

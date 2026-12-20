@@ -258,7 +258,7 @@ test("Audit regressions: streaming body cap, bridge exit/redirect guards, and re
   assert.match(readText("src/lib/mcp/server.ts"), /websiteUrl:/);
   assert.match(
     readText("src/app/api/oauth/mcp/register/route.ts"),
-    /client_name: z\.string\(\)\.trim\(\)\.max\(100\)\.optional\(\)/
+    /client_name: z\.string\(\)\.trim\(\)\.max\(100\)\.nullish\(\)/
   );
   assert.match(
     readText("src/app/api/oauth/mcp/register/route.ts"),
@@ -267,5 +267,16 @@ test("Audit regressions: streaming body cap, bridge exit/redirect guards, and re
   assert.match(
     readText("supabase/migrations/20261221010000_mcp_oauth_redirect_uris_limit.sql"),
     /BETWEEN 1 AND 10/
+  );
+
+  // Never silently truncate opaque OAuth state/resource (Google Keymaster HMAC tokens > 512 chars)
+  const consentPageSrc = readText("src/app/oauth/mcp-consent/page.tsx");
+  assert.equal(/pick\("state"\)\.slice\(0, 512\)/.test(consentPageSrc), false);
+  assert.equal(/pick\("resource"\)\.slice\(0, 512\)/.test(consentPageSrc), false);
+  assert.match(consentPageSrc, /state\.length > 8192/);
+  assert.match(readText("src/app/actions/mcp-oauth.ts"), /state: z\.string\(\)\.max\(8192\)/);
+  assert.match(
+    readText("src/components/oauth/ai-client-icon.tsx"),
+    /oauth-redirect-test\.googleusercontent\.com/
   );
 });

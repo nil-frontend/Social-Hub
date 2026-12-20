@@ -18,12 +18,12 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const registerSchema = z.object({
-  // RFC 7591 makes client_name optional; some clients (e.g. Gemini) may omit it.
-  client_name: z.string().trim().max(100).optional(),
+  // RFC 7591 makes client_name optional; some clients omit it or send null.
+  client_name: z.string().trim().max(100).nullish(),
   redirect_uris: z.array(z.string().trim().min(1).max(1024)).min(1).max(10),
-  grant_types: z.array(z.string()).optional(),
-  response_types: z.array(z.string()).optional(),
-  token_endpoint_auth_method: z.string().optional(),
+  grant_types: z.array(z.string()).nullish(),
+  response_types: z.array(z.string()).nullish(),
+  token_endpoint_auth_method: z.string().nullish(),
 });
 
 function summarizeRejectedUri(raw: string): string {

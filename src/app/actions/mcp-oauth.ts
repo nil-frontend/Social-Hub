@@ -19,8 +19,9 @@ const approveConsentSchema = z.object({
   clientId: z.string().trim().min(1),
   redirectUri: z.string().trim().min(1).max(1024),
   codeChallenge: z.string().trim().min(43).max(128),
-  state: z.string().max(512).optional().default(""),
-  resource: z.string().max(512).optional().default(""),
+  // Never truncate opaque OAuth `state` (Google Keymaster HMAC tokens exceed 512 chars).
+  state: z.string().max(8192).optional().default(""),
+  resource: z.string().max(2048).optional().default(""),
   scopes: z
     .array(z.enum(["mcp:read", "mcp:ai", "mcp:write", "mcp:publish", "mcp:delete"]))
     .min(1, "Select at least one permission scope.")

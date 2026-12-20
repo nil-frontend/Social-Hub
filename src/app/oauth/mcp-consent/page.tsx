@@ -60,8 +60,16 @@ export default async function McpConsentPage(props: {
   const codeChallenge = pick("code_challenge");
   const codeChallengeMethod = pick("code_challenge_method");
   const rawScope = pick("scope");
-  const state = pick("state").slice(0, 512);
-  const resource = pick("resource").slice(0, 512);
+  // Never silently truncate opaque OAuth `state` (Google Keymaster HMAC tokens exceed 512 chars).
+  const state = typeof sp.state === "string" ? sp.state : "";
+  const resource = pick("resource");
+
+  if (state.length > 8192) {
+    return <ErrorView message="OAuth state parameter exceeds maximum supported length (8192 characters)." />;
+  }
+  if (resource.length > 2048) {
+    return <ErrorView message="OAuth resource parameter exceeds maximum supported length (2048 characters)." />;
+  }
 
   if (responseType !== "code") {
     return <ErrorView message="Only response_type=code is supported." />;
