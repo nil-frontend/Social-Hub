@@ -252,4 +252,20 @@ test("Audit regressions: streaming body cap, bridge exit/redirect guards, and re
   );
   assert.match(pubSrc, /if \(remoteDeleteFailed\)/);
   assert.match(pubSrc, /REMOTE_DELETE_BUFFER_MS/);
+
+  // MCP serverInfo exposes public icons + RFC 7591 DCR accepts optional client_name and up to 10 redirect_uris
+  assert.match(readText("src/lib/mcp/server.ts"), /icon-192x192\.png/);
+  assert.match(readText("src/lib/mcp/server.ts"), /websiteUrl:/);
+  assert.match(
+    readText("src/app/api/oauth/mcp/register/route.ts"),
+    /client_name: z\.string\(\)\.trim\(\)\.max\(100\)\.optional\(\)/
+  );
+  assert.match(
+    readText("src/app/api/oauth/mcp/register/route.ts"),
+    /\.min\(1\)\.max\(10\)/
+  );
+  assert.match(
+    readText("supabase/migrations/20261221010000_mcp_oauth_redirect_uris_limit.sql"),
+    /BETWEEN 1 AND 10/
+  );
 });

@@ -4,6 +4,7 @@ import {
   authenticateMcpRequest,
   MCP_SECURITY_HEADERS,
 } from "@/lib/mcp/auth";
+import { resolveTrustedRequestOrigin } from "@/lib/security/origin";
 import { MAX_MCP_BODY_BYTES } from "@/lib/mcp/constants";
 import { createSocialHubMcpServer } from "@/lib/mcp/server";
 
@@ -29,7 +30,11 @@ async function handleMcpRequest(request: Request): Promise<Response> {
     return auth.response;
   }
 
-  const server = createSocialHubMcpServer(auth.context);
+  const trustedOrigin = resolveTrustedRequestOrigin(
+    request.headers,
+    new URL(request.url).origin
+  );
+  const server = createSocialHubMcpServer(auth.context, trustedOrigin);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

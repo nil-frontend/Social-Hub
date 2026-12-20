@@ -1268,7 +1268,7 @@ GRANT EXECUTE ON FUNCTION public.verify_mcp_api_token(TEXT) TO service_role;
 CREATE TABLE IF NOT EXISTS public.mcp_oauth_clients (
     client_id TEXT PRIMARY KEY CHECK (client_id ~ '^sh_client_[A-Za-z0-9_-]{24,64}$'),
     client_name TEXT NOT NULL CHECK (char_length(trim(client_name)) BETWEEN 2 AND 100),
-    redirect_uris TEXT[] NOT NULL CHECK (cardinality(redirect_uris) BETWEEN 1 AND 5),
+    redirect_uris TEXT[] NOT NULL CHECK (cardinality(redirect_uris) BETWEEN 1 AND 10),
     token_endpoint_auth_method TEXT NOT NULL DEFAULT 'none' CHECK (token_endpoint_auth_method = 'none'),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '365 days')

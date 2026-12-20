@@ -17,10 +17,39 @@ import { registerSocialHubPrompts } from "@/lib/mcp/prompts";
  * Builds a stateless per-request Social-Hub MCP Server bound strictly to the
  * authenticated token's `userId` and granted `scopes`.
  */
-export function createSocialHubMcpServer(ctx: McpAuthContext): McpServer {
+export function createSocialHubMcpServer(
+  ctx: McpAuthContext,
+  origin?: string
+): McpServer {
+  const safeBaseUrl = origin ? origin.replace(/\/+$/, "") : undefined;
   const server = new McpServer({
     name: "social-hub",
-    version: "6.0.0-phase24",
+    title: "Social-Hub",
+    version: "6.0.0",
+    description:
+      "Multi-channel video distribution, scheduling, AI metadata, and real platform insights for YouTube, Facebook Pages, and Instagram.",
+    ...(safeBaseUrl
+      ? {
+          websiteUrl: safeBaseUrl,
+          icons: [
+            {
+              src: `${safeBaseUrl}/icons/icon-192x192.png`,
+              mimeType: "image/png",
+              sizes: ["192x192"],
+            },
+            {
+              src: `${safeBaseUrl}/icons/icon-512x512.png`,
+              mimeType: "image/png",
+              sizes: ["512x512"],
+            },
+            {
+              src: `${safeBaseUrl}/logo.svg`,
+              mimeType: "image/svg+xml",
+              sizes: ["any"],
+            },
+          ],
+        }
+      : {}),
   });
 
   // Phase 22 verification probe — returns safe non-PII connection metadata only.
@@ -69,12 +98,12 @@ export function createSocialHubMcpServer(ctx: McpAuthContext): McpServer {
     }
   );
 
-  // Phase 23: 11 read-only tools, 4 resources, 3 workflow prompts
+  // 13 read-only tools, 4 resources, 3 workflow prompts
   registerReadTools(server, ctx);
   registerSocialHubResources(server, ctx);
   registerSocialHubPrompts(server);
 
-  // Phase 24: 16 tools (1 URL validate + 2 AI + 5 write + 6 publish + 2 guarded delete)
+  // 16 tools (1 URL validate + 2 AI + 5 write + 6 publish + 2 guarded delete)
   registerAiAndValidationTools(server, ctx);
   registerWriteTools(server, ctx);
   registerPublishAndDeleteTools(server, ctx);

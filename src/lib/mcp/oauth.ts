@@ -21,7 +21,7 @@ export function isLoopbackHostname(hostname: string): boolean {
 export function validateOAuthRedirectUri(rawUri: string): string | null {
   if (typeof rawUri !== "string") return null;
   const trimmed = rawUri.trim();
-  if (!trimmed || trimmed.length > 512) return null;
+  if (!trimmed || trimmed.length > 1024) return null;
   if (trimmed.includes("*") || trimmed.includes("#") || /\s/.test(trimmed)) {
     return null;
   }

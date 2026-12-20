@@ -17,7 +17,7 @@ import {
 
 const approveConsentSchema = z.object({
   clientId: z.string().trim().min(1),
-  redirectUri: z.string().trim().min(1).max(512),
+  redirectUri: z.string().trim().min(1).max(1024),
   codeChallenge: z.string().trim().min(43).max(128),
   state: z.string().max(512).optional().default(""),
   resource: z.string().max(512).optional().default(""),

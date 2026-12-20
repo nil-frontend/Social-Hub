@@ -18,12 +18,23 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const registerSchema = z.object({
-  client_name: z.string().trim().min(2).max(100),
-  redirect_uris: z.array(z.string().trim().min(1).max(512)).min(1).max(5),
+  // RFC 7591 makes client_name optional; some clients (e.g. Gemini) may omit it.
+  client_name: z.string().trim().max(100).optional(),
+  redirect_uris: z.array(z.string().trim().min(1).max(1024)).min(1).max(10),
   grant_types: z.array(z.string()).optional(),
   response_types: z.array(z.string()).optional(),
   token_endpoint_auth_method: z.string().optional(),
 });
+
+function summarizeRejectedUri(raw: string): string {
+  const len = raw.length;
+  try {
+    const u = new URL(raw);
+    return `${u.protocol}//${u.hostname} (len=${len}, hash=${raw.includes("#")}, star=${raw.includes("*")})`;
+  } catch {
+    return `unparseable (len=${len})`;
+  }
+}
 
 export async function POST(request: NextRequest) {
   if (process.env.MCP_ENABLED === "false") {
@@ -71,19 +82,40 @@ export async function POST(request: NextRequest) {
 
   const parsed = registerSchema.safeParse(body);
   if (!parsed.success) {
+    const issueFields = parsed.error.issues.map((i) => i.path.join(".") || "body");
+    const rawUris =
+      body && typeof body === "object" && Array.isArray((body as Record<string, unknown>).redirect_uris)
+        ? ((body as Record<string, unknown>).redirect_uris as unknown[]).length
+        : 0;
+    console.warn("[MCP OAuth Register] Rejected client metadata:", {
+      ipHash,
+      fields: issueFields,
+      redirectUriCount: rawUris,
+      hasClientName: Boolean(
+        body && typeof body === "object" && (body as Record<string, unknown>).client_name
+      ),
+    });
     return NextResponse.json(
       {
         error: "invalid_client_metadata",
-        error_description: "client_name (2-100 chars) and 1-5 redirect_uris required.",
+        error_description: "1-10 valid redirect_uris required (client_name optional, max 100 chars).",
       },
       { status: 400, headers: MCP_SECURITY_HEADERS }
     );
   }
 
+  const rawClientName = (parsed.data.client_name || "").trim();
+  const clientName = rawClientName.length >= 2 ? rawClientName : "MCP Client";
+
   const validRedirectUris: string[] = [];
   for (const rawUri of parsed.data.redirect_uris) {
     const cleanUri = validateOAuthRedirectUri(rawUri);
     if (!cleanUri) {
+      console.warn("[MCP OAuth Register] Rejected redirect_uri:", {
+        ipHash,
+        clientName,
+        uri: summarizeRejectedUri(rawUri),
+      });
       return NextResponse.json(
         {
           error: "invalid_redirect_uri",
@@ -105,13 +137,18 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   const { error } = await admin.from("mcp_oauth_clients").insert({
     client_id: clientId,
-    client_name: parsed.data.client_name,
+    client_name: clientName,
     redirect_uris: validRedirectUris,
     token_endpoint_auth_method: "none",
     expires_at: expiresAtIso,
   });
 
   if (error) {
+    console.warn("[MCP OAuth Register] DB insert failed:", {
+      ipHash,
+      code: error.code,
+      redirectUriCount: validRedirectUris.length,
+    });
     return NextResponse.json(
       { error: "server_error", error_description: "Failed to register OAuth client." },
       { status: 500, headers: MCP_SECURITY_HEADERS }
@@ -122,7 +159,7 @@ export async function POST(request: NextRequest) {
     {
       client_id: clientId,
       client_id_issued_at: createdAt,
-      client_name: parsed.data.client_name,
+      client_name: clientName,
       redirect_uris: validRedirectUris,
       grant_types: ["authorization_code"],
       response_types: ["code"],

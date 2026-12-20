@@ -595,7 +595,7 @@ export const McpTokensCard: React.FC<McpTokensCardProps> = ({ initialTokens }) =
             <div className="p-3 rounded-[4px] border border-[#e5e7eb] bg-[#fafafa] space-y-1">
               <p className="text-[12px] font-semibold text-[#111827]">Gemini</p>
               <p className="text-[11px] text-[#6b7280] leading-snug">
-                For <strong>Gemini Team / Enterprise</strong>, add the URL as a custom Streamable HTTP connector (<code className="font-mono text-[#111827]">vertexaisearch.cloud.google.com</code>). For personal use, use the <strong>Gemini CLI</strong> tab above.
+                <strong>Customise &rarr; Connectors &rarr; + Custom</strong> on <code className="font-mono text-[#111827]">gemini.google.com</code> (or Gemini Enterprise). Paste the URL above and confirm callback domain <code className="font-mono text-[#111827]">vertexaisearch.cloud.google.com</code> (or use the <strong>Gemini CLI</strong> tab).
               </p>
             </div>
           </div>
