@@ -310,6 +310,10 @@ export async function scheduleFacebookFromUrlForUser(
     .select("id")
     .single();
 
+  if (taskErr) {
+    await admin.from("video_drafts").delete().eq("id", draft.id).eq("user_id", userId);
+  }
+
   return {
     taskId: task?.id ?? null,
     draftId: draft.id,
@@ -341,12 +345,10 @@ export async function updateScheduledMetadataForUser(
   }
 ) {
   const admin = createAdminClient();
-  const cleanDesc = (input.description || "").slice(0, 5000);
-  const sanitizedTags = sanitizeYouTubeTags(input.tags || [], 490, 50);
 
   const { data: draft, error: draftErr } = await admin
     .from("video_drafts")
-    .select("id, category_id, scheduled_publish_at")
+    .select("id, description, tags, category_id, scheduled_publish_at")
     .eq("id", input.draftId)
     .eq("user_id", userId)
     .maybeSingle();
@@ -354,6 +356,16 @@ export async function updateScheduledMetadataForUser(
   if (draftErr || !draft) {
     throw new Error("Scheduled video not found or access denied.");
   }
+
+  const cleanDesc = (
+    input.description !== undefined ? input.description : draft.description || ""
+  ).slice(0, 5000);
+  const existingTags = Array.isArray(draft.tags) ? (draft.tags as string[]) : [];
+  const sanitizedTags = sanitizeYouTubeTags(
+    input.tags !== undefined ? input.tags : existingTags,
+    490,
+    50
+  );
 
   const { data: tasks, error: tasksErr } = await admin
     .from("publish_tasks")
@@ -631,7 +643,7 @@ export async function rescheduleDropForUser(
 
   const { data: ownedDraft, error: draftErr } = await admin
     .from("video_drafts")
-    .select("id")
+    .select("id, scheduled_publish_at")
     .eq("id", input.draftId)
     .eq("user_id", userId)
     .maybeSingle();
@@ -653,7 +665,7 @@ export async function rescheduleDropForUser(
       platform_video_id,
       social_account_id,
       scheduled_publish_at,
-      social_accounts ( platform, account_name )
+      social_accounts ( platform, account_name, is_active )
     `
     )
     .eq("draft_id", input.draftId)
@@ -675,7 +687,7 @@ export async function rescheduleDropForUser(
   const warnings: string[] = [];
 
   for (const task of targetTasks) {
-    const acc = unwrapSingle<{ platform: string; account_name: string }>(
+    const acc = unwrapSingle<{ platform: string; account_name: string; is_active?: boolean }>(
       task.social_accounts
     );
     const platform = (acc?.platform as Platform) || "youtube";
@@ -688,12 +700,14 @@ export async function rescheduleDropForUser(
       continue;
     }
 
-    const taskReleaseMs = task.scheduled_publish_at
-      ? new Date(task.scheduled_publish_at).getTime()
-      : 0;
-    const isAlreadyLive =
-      task.status === "published" && (!taskReleaseMs || taskReleaseMs <= Date.now());
-    if (isAlreadyLive) {
+    const effectiveScheduledAt =
+      task.scheduled_publish_at || ownedDraft.scheduled_publish_at || null;
+    const effectiveStatus = resolveEffectiveTaskStatus({
+      status: task.status,
+      platform,
+      scheduledPublishAt: effectiveScheduledAt,
+    });
+    if (effectiveStatus === "published") {
       const msg = `${accountName}: Video is already published and live.`;
       if (isSingleTask) throw new Error(msg);
       warnings.push(msg);
@@ -828,6 +842,12 @@ export async function rescheduleDropForUser(
       (task.status === "scheduled" || task.status === "failed")
     ) {
       if (task.status === "failed") {
+        if (acc?.is_active === false) {
+          const msg = `Instagram (${accountName}): Channel is inactive. Reconnect it in Channels before retrying.`;
+          if (isSingleTask) throw new Error(msg);
+          warnings.push(msg);
+          continue;
+        }
         const currentRetries = Number(task.retry_count ?? 0);
         if (currentRetries >= 10) {
           const msg = `Instagram (${accountName}): Maximum retry limit reached.`;
@@ -1318,7 +1338,8 @@ export async function cancelScheduledDropForUser(
       storage_path,
       social_account_id,
       scheduled_publish_at,
-      social_accounts ( platform, account_name )
+      social_accounts ( platform, account_name ),
+      video_drafts ( scheduled_publish_at )
     `
     )
     .eq("draft_id", input.draftId)
@@ -1340,35 +1361,43 @@ export async function cancelScheduledDropForUser(
   }
 
   const nowMs = Date.now();
+  const REMOTE_DELETE_BUFFER_MS = 60_000;
   const preview = targetTasks.map((t) => {
     const acc = unwrapSingle<{ platform: string; account_name: string }>(
       t.social_accounts
     );
+    const draftMeta = unwrapSingle<{ scheduled_publish_at: string | null }>(
+      t.video_drafts
+    );
     const platform = (acc?.platform as Platform) || "youtube";
-    const schedMs = t.scheduled_publish_at
-      ? new Date(t.scheduled_publish_at).getTime()
+    const effectiveScheduledAt =
+      t.scheduled_publish_at || draftMeta?.scheduled_publish_at || null;
+    const schedMs = effectiveScheduledAt
+      ? new Date(effectiveScheduledAt).getTime()
       : NaN;
-    const isFuture = !Number.isNaN(schedMs) && schedMs > nowMs;
-    const isAlreadyLive =
-      (t.status === "published" && !isFuture) ||
-      (t.status === "scheduled" &&
-        (platform === "youtube" || platform === "facebook") &&
-        !Number.isNaN(schedMs) &&
-        schedMs <= nowMs);
+    const isSafelyFuture =
+      !Number.isNaN(schedMs) && schedMs > nowMs + REMOTE_DELETE_BUFFER_MS;
+    const effectiveStatus = resolveEffectiveTaskStatus({
+      status: t.status,
+      platform,
+      scheduledPublishAt: effectiveScheduledAt,
+      nowMs,
+    });
+    const isAlreadyLive = effectiveStatus === "published";
     const canCancel =
       !isAlreadyLive &&
       (t.status === "scheduled" ||
         t.status === "pending" ||
         ((platform === "youtube" || platform === "facebook") &&
           t.status === "published" &&
-          isFuture));
+          isSafelyFuture));
 
     return {
       taskId: t.id,
       platform,
       channelName: acc?.account_name || "Channel",
       status: t.status,
-      scheduledPublishAt: t.scheduled_publish_at,
+      scheduledPublishAt: effectiveScheduledAt,
       willDeleteRemote: Boolean(
         canCancel &&
           (platform === "youtube" || platform === "facebook") &&
@@ -1378,7 +1407,7 @@ export async function cancelScheduledDropForUser(
       skipReason: isAlreadyLive
         ? "Already published live; will not delete external video."
         : !canCancel
-        ? `Status '${t.status}' cannot be safely cancelled.`
+        ? `Status '${t.status}' cannot be safely cancelled (or release is <60s away).`
         : undefined,
     };
   });
@@ -1403,6 +1432,7 @@ export async function cancelScheduledDropForUser(
       continue;
     }
 
+    let remoteDeleteFailed = false;
     if (info.platform === "youtube" && task.platform_video_id) {
       try {
         const ytToken = await getValidAccessToken(task.social_account_id, userId);
@@ -1417,15 +1447,17 @@ export async function cancelScheduledDropForUser(
           }
         );
         if (!delRes.ok && delRes.status !== 404) {
+          remoteDeleteFailed = true;
           warnings.push(
-            `YouTube (${info.channelName}): Could not delete scheduled video remotely.`
+            `YouTube (${info.channelName}): Could not delete scheduled video remotely (kept in Calendar so it is not hidden).`
           );
         }
       } catch (err) {
+        remoteDeleteFailed = true;
         warnings.push(
           `YouTube (${info.channelName}): ${
             err instanceof Error ? redactSecretText(err.message, 120) : "Delete failed"
-          }`
+          } (kept in Calendar).`
         );
       }
     } else if (info.platform === "facebook" && task.platform_video_id) {
@@ -1446,17 +1478,22 @@ export async function cancelScheduledDropForUser(
           }
         );
         if (!delRes.ok && delRes.status !== 404) {
+          remoteDeleteFailed = true;
           warnings.push(
-            `Facebook (${info.channelName}): Could not delete scheduled video remotely.`
+            `Facebook (${info.channelName}): Could not delete scheduled video remotely (kept in Calendar so it is not hidden).`
           );
         }
       } catch (err) {
+        remoteDeleteFailed = true;
         warnings.push(
           `Facebook (${info.channelName}): ${
             err instanceof Error ? redactSecretText(err.message, 120) : "Delete failed"
-          }`
+          } (kept in Calendar).`
         );
       }
+    }
+    if (remoteDeleteFailed) {
+      continue;
     }
 
     const { data: cancelledRows, error: cancelErr } = await admin
@@ -1583,7 +1620,7 @@ export async function deleteScheduledBatchForUser(
     const { data: dbTasks } = await admin
       .from("publish_tasks")
       .select(
-        "id, status, platform_video_id, storage_path, social_account_id, scheduled_publish_at, social_accounts ( platform, account_name )"
+        "id, status, platform_video_id, storage_path, social_account_id, scheduled_publish_at, social_accounts ( platform, account_name ), video_drafts ( scheduled_publish_at )"
       )
       .eq("draft_id", item.draftId)
       .eq("user_id", userId)
@@ -1595,29 +1632,38 @@ export async function deleteScheduledBatchForUser(
       const acc = unwrapSingle<{ platform: string; account_name: string }>(
         dbTask.social_accounts
       );
+      const draftMeta = unwrapSingle<{ scheduled_publish_at: string | null }>(
+        dbTask.video_drafts
+      );
       const platform = (acc?.platform as Platform) || "youtube";
       const accountName = acc?.account_name || "Channel";
-      const scheduledMs = dbTask.scheduled_publish_at
-        ? new Date(dbTask.scheduled_publish_at).getTime()
+      const effectiveScheduledAt =
+        dbTask.scheduled_publish_at ||
+        draftMeta?.scheduled_publish_at ||
+        item.scheduledPublishAt ||
+        null;
+      const scheduledMs = effectiveScheduledAt
+        ? new Date(effectiveScheduledAt).getTime()
         : NaN;
-      const isFutureScheduled = !Number.isNaN(scheduledMs) && scheduledMs > Date.now();
-      const isAlreadyLive =
-        (dbTask.status === "published" && !isFutureScheduled) ||
-        (dbTask.status === "scheduled" &&
-          (platform === "youtube" || platform === "facebook") &&
-          !Number.isNaN(scheduledMs) &&
-          scheduledMs <= Date.now());
+      const isSafelyFutureScheduled =
+        !Number.isNaN(scheduledMs) && scheduledMs > Date.now() + 60_000;
+      const effectiveStatus = resolveEffectiveTaskStatus({
+        status: dbTask.status,
+        platform,
+        scheduledPublishAt: effectiveScheduledAt,
+      });
 
-      if (isAlreadyLive) continue;
+      if (effectiveStatus === "published") continue;
 
       const isUnpostedCancelable =
         dbTask.status === "scheduled" ||
         dbTask.status === "pending" ||
         ((platform === "youtube" || platform === "facebook") &&
           dbTask.status === "published" &&
-          isFutureScheduled);
+          isSafelyFutureScheduled);
 
       if (isUnpostedCancelable) {
+        let remoteDeleteFailed = false;
         if (platform === "youtube" && dbTask.platform_video_id) {
           try {
             const ytToken = await getValidAccessToken(dbTask.social_account_id, userId);
@@ -1632,11 +1678,13 @@ export async function deleteScheduledBatchForUser(
               }
             );
             if (!delRes.ok && delRes.status !== 404) {
+              remoteDeleteFailed = true;
               warnings.push(
-                `YouTube (${accountName}): Could not delete scheduled video "${item.title}".`
+                `YouTube (${accountName}): Could not delete scheduled video "${item.title}" remotely.`
               );
             }
           } catch (err) {
+            remoteDeleteFailed = true;
             warnings.push(
               `YouTube (${accountName}): ${
                 err instanceof Error ? redactSecretText(err.message, 120) : "Delete failed"
@@ -1661,17 +1709,23 @@ export async function deleteScheduledBatchForUser(
               }
             );
             if (!delRes.ok && delRes.status !== 404) {
+              remoteDeleteFailed = true;
               warnings.push(
-                `Facebook (${accountName}): Could not delete scheduled video "${item.title}".`
+                `Facebook (${accountName}): Could not delete scheduled video "${item.title}" remotely.`
               );
             }
           } catch (err) {
+            remoteDeleteFailed = true;
             warnings.push(
               `Facebook (${accountName}): ${
                 err instanceof Error ? redactSecretText(err.message, 120) : "Delete failed"
               }`
             );
           }
+        }
+        if (remoteDeleteFailed) {
+          hadConcurrentClaim = true;
+          continue;
         }
 
         const { data: cancelledRows, error: cancelErr } = await admin
@@ -1694,10 +1748,10 @@ export async function deleteScheduledBatchForUser(
           continue;
         }
         cancelledCount += 1;
-      }
 
-      if (dbTask.storage_path) {
-        await cleanupStorageIfUnused(admin, dbTask.storage_path, dbTask.id);
+        if (dbTask.storage_path) {
+          await cleanupStorageIfUnused(admin, dbTask.storage_path, dbTask.id);
+        }
       }
     }
 

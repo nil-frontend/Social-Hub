@@ -74,7 +74,7 @@ export default function TermsPage() {
                 2. Permitted Creator Use &amp; Workspace Approval
               </h2>
               <p className="text-apple-ink-muted">
-                {LEGAL_ENTITY.appName} provides multi-channel video preparation, metadata generation, playlist assignment, and scheduled distribution tools exclusively for channels and accounts you own or are legally authorized to manage. Workspace access requires verified email and administrator approval, and may be subject to configured time windows. You are solely responsible for safeguarding your login credentials and optional personal Gemini API keys.
+                {LEGAL_ENTITY.appName} provides multi-channel video preparation, metadata generation, playlist assignment, read-only channel insights, and scheduled distribution tools exclusively for channels and accounts you own or are legally authorized to manage. Workspace access requires verified email and administrator approval, and may be subject to configured time windows. You are solely responsible for safeguarding your login credentials, optional personal Gemini API keys, and any optional third-party AI / MCP connections (Personal Access Tokens or OAuth 2.1 clients) you choose to authorize.
               </p>
             </section>
 

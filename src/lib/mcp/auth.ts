@@ -174,8 +174,11 @@ export async function authenticateMcpRequest(
   const trustedOrigin = resolveTrustedRequestOrigin(request.headers, reqUrl.origin);
   const resourceMetadataUrl = `${trustedOrigin}/.well-known/oauth-protected-resource`;
 
+  const lowerQueryKeys = new Set(
+    Array.from(reqUrl.searchParams.keys()).map((k) => k.toLowerCase())
+  );
   for (const param of MCP_QUERY_SECRET_PARAMS) {
-    if (reqUrl.searchParams.has(param)) {
+    if (lowerQueryKeys.has(param.toLowerCase())) {
       return {
         ok: false,
         response: mcpErrorResponse(
@@ -298,10 +301,7 @@ export async function authorizeMcpToolCall(
       ? RATE_LIMITS.MCP_AI
       : RATE_LIMITS.MCP_READ;
 
-  const rl = await checkRateLimit(
-    policy,
-    `token:${ctx.tokenId}:user:${ctx.userId}`
-  );
+  const rl = await checkRateLimit(policy, `user:${ctx.userId}`);
   if (!rl.allowed) {
     return {
       ok: false,

@@ -1,9 +1,17 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getValidAccessToken } from "@/lib/youtube/token-manager";
-import { fetchYouTubeVideoStats } from "@/lib/analytics/youtube-stats";
 import {
+  fetchYouTubeChannelInsights,
+  fetchYouTubeRecentChannelVideos,
+  fetchYouTubeVideoRetentionCurve,
+  fetchYouTubeVideoStats,
+} from "@/lib/analytics/youtube-stats";
+import {
+  fetchFacebookPageInsights,
   fetchFacebookVideoStats,
+  fetchInstagramAccountInsights,
   fetchInstagramReelStats,
+  fetchMetaRecentChannelMedia,
 } from "@/lib/analytics/meta-stats";
 import {
   buildDailyTimeline,
@@ -143,7 +151,10 @@ export async function getYouTubePlaylistsForUser(
       throw new Error(`YouTube API returned HTTP ${res.status} while listing playlists.`);
     }
 
-    const json = await res.json();
+    const json = await res.json().catch(() => null);
+    if (!json || typeof json !== "object") {
+      throw new Error("YouTube API returned an invalid JSON payload while listing playlists.");
+    }
     const items = Array.isArray(json?.items) ? json.items : [];
     for (const item of items) {
       if (!item?.id || typeof item.id !== "string") continue;
@@ -538,10 +549,11 @@ interface RawBatchDraft {
  */
 export async function listScheduledBatchesForUser(
   userId: string,
-  filter?: "all" | "scheduled" | "live" | "failed"
+  filter?: "all" | "scheduled" | "live" | "failed",
+  onlyBatchId?: string
 ) {
   const admin = createAdminClient();
-  const { data, error } = await admin
+  let query = admin
     .from("video_drafts")
     .select(`
       id,
@@ -569,7 +581,13 @@ export async function listScheduledBatchesForUser(
       )
     `)
     .eq("user_id", userId)
-    .not("scheduled_publish_at", "is", null)
+    .not("scheduled_publish_at", "is", null);
+
+  if (onlyBatchId) {
+    query = query.eq("batch_id", onlyBatchId);
+  }
+
+  const { data, error } = await query
     .order("created_at", { ascending: false })
     .limit(250);
 
@@ -792,7 +810,11 @@ export async function getScheduledBatchByKeyForUser(
   batchKey: string
 ) {
   if (!batchKey || !isValidBatchKey(batchKey)) return null;
-  const groups = await listScheduledBatchesForUser(userId, "all");
+  const groups = await listScheduledBatchesForUser(
+    userId,
+    "all",
+    batchKey.startsWith("legacy-") ? undefined : batchKey
+  );
   return groups.find((g) => g.batchKey === batchKey) || null;
 }
 
@@ -802,9 +824,11 @@ export async function getScheduledBatchByKeyForUser(
 export async function getAnalyticsSummaryForUser(
   userId: string,
   timeRange: TimeRangeOption = "30d",
-  requestedTimeZone?: string
+  requestedTimeZone?: string,
+  opts?: { includeChannelInsights?: boolean }
 ) {
   const timeZone = sanitizeTimeZone(requestedTimeZone);
+  const includeChannelInsights = opts?.includeChannelInsights !== false;
 
   const rl = await checkRateLimit(RATE_LIMITS.ANALYTICS_READ, `user:${userId}:analytics`);
   if (!rl.allowed) {
@@ -814,27 +838,83 @@ export async function getAnalyticsSummaryForUser(
   }
 
   const admin = createAdminClient();
-  const { data: rawTasks, error } = await admin
-    .from("publish_tasks")
-    .select(`
-      id,
-      social_account_id,
-      status,
-      platform_video_id,
-      platform_video_url,
-      scheduled_publish_at,
-      completed_at,
-      created_at,
-      social_accounts ( id, account_name, account_avatar_url, platform ),
-      video_drafts ( title, thumbnail_url, scheduled_publish_at )
-    `)
-    .eq("user_id", userId)
-    .in("status", ["published", "scheduled"])
-    .not("platform_video_id", "is", null)
-    .order("created_at", { ascending: false })
-    .limit(200);
+  const periodDays =
+    timeRange === "7d" ? 7 : timeRange === "30d" ? 30 : timeRange === "90d" ? 90 : 90;
+
+  const [{ data: rawTasks, error }, channelsResp] = await Promise.all([
+    admin
+      .from("publish_tasks")
+      .select(`
+        id,
+        social_account_id,
+        status,
+        platform_video_id,
+        platform_video_url,
+        scheduled_publish_at,
+        completed_at,
+        created_at,
+        social_accounts ( id, account_name, account_avatar_url, platform ),
+        video_drafts ( title, thumbnail_url, scheduled_publish_at )
+      `)
+      .eq("user_id", userId)
+      .in("status", ["published", "scheduled"])
+      .not("platform_video_id", "is", null)
+      .order("created_at", { ascending: false })
+      .limit(200),
+    includeChannelInsights
+      ? admin
+          .from("social_accounts")
+          .select("id, platform, platform_account_id, account_name, account_avatar_url")
+          .eq("user_id", userId)
+          .eq("is_active", true)
+          .limit(30)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
 
   if (error) throw new Error("Failed to load analytics tasks.");
+
+  const channelWarnings: string[] = [];
+  if (channelsResp.error) {
+    channelWarnings.push("Could not load active channels for channel-level insights.");
+  }
+
+  const channelList = (channelsResp.data || []) as Array<{
+    id: string;
+    platform: Platform;
+    platform_account_id: string;
+    account_name: string;
+    account_avatar_url: string | null;
+  }>;
+
+  const [ytChRes, fbChRes, igChRes] = includeChannelInsights
+    ? await Promise.all([
+        fetchYouTubeChannelInsights(
+          channelList.filter((c) => c.platform === "youtube"),
+          periodDays,
+          userId
+        ),
+        fetchFacebookPageInsights(
+          channelList.filter((c) => c.platform === "facebook"),
+          periodDays,
+          userId
+        ),
+        fetchInstagramAccountInsights(
+          channelList.filter((c) => c.platform === "instagram"),
+          periodDays,
+          userId
+        ),
+      ])
+    : [
+        { insights: [], warnings: [] },
+        { insights: [], warnings: [] },
+        { insights: [], warnings: [] },
+      ];
+
+  const channelInsights = [
+    ...ytChRes.insights,
+    ...fbChRes.insights,
+    ...igChRes.insights,
+  ];
 
   const nowMs = Date.now();
   const daysLimit =
@@ -913,6 +993,8 @@ export async function getAnalyticsSummaryForUser(
       totalLikes: 0,
       totalComments: 0,
       totalShares: 0,
+      totalReach: null as number | null,
+      totalSaved: null as number | null,
       averageEngagementRate: 0,
       topPlatform: null as Platform | null,
       platformShares: [
@@ -920,11 +1002,14 @@ export async function getAnalyticsSummaryForUser(
         { platform: "facebook", views: 0, percentage: 0 },
         { platform: "instagram", views: 0, percentage: 0 },
       ] as PlatformShare[],
+      channelInsights,
       dailyTimeline: buildDailyTimeline([], timeRange, timeZone),
       bestReleaseSlots: STARTER_RELEASE_SLOTS,
       slotsDerivedFromData: false,
       topVideos: [] as VideoAnalyticsItem[],
-      syncWarnings: [] as string[],
+      syncWarnings: Array.from(
+        new Set([...ytChRes.warnings, ...fbChRes.warnings, ...igChRes.warnings])
+      ),
     };
   }
 
@@ -948,6 +1033,10 @@ export async function getAnalyticsSummaryForUser(
   let totalLikes = 0;
   let totalComments = 0;
   let totalShares = 0;
+  let reachSum = 0;
+  let hasReach = false;
+  let savedSum = 0;
+  let hasSaved = false;
   const viewsByPlatform: Record<Platform, number> = {
     youtube: 0,
     facebook: 0,
@@ -965,11 +1054,31 @@ export async function getAnalyticsSummaryForUser(
     const likes = s?.likes ?? 0;
     const comments = s?.comments ?? 0;
     const shares = s && "shares" in s ? s.shares : 0;
+    const reach = s && "reach" in s ? s.reach : null;
+    const saved = s && "saved" in s ? s.saved : null;
+    const totalInteractions =
+      s && "totalInteractions" in s ? s.totalInteractions : null;
+    const avgWatchTimeSeconds =
+      s && "avgWatchTimeSeconds" in s ? s.avgWatchTimeSeconds : null;
+    const durationSeconds =
+      s && "durationSeconds" in s ? s.durationSeconds : null;
+    const retentionPercent =
+      s && "retentionPercent" in s ? s.retentionPercent : null;
+    const watchTimeMinutes =
+      s && "watchTimeMinutes" in s ? s.watchTimeMinutes : null;
 
     totalViews += views;
     totalLikes += likes;
     totalComments += comments;
     totalShares += shares;
+    if (typeof reach === "number") {
+      reachSum += reach;
+      hasReach = true;
+    }
+    if (typeof saved === "number") {
+      savedSum += saved;
+      hasSaved = true;
+    }
     viewsByPlatform[t.platform] += views;
 
     return {
@@ -985,7 +1094,13 @@ export async function getAnalyticsSummaryForUser(
       likes,
       comments,
       shares,
-      watchTimeMinutes: Math.round(views * 1.8),
+      reach,
+      saved,
+      totalInteractions,
+      avgWatchTimeSeconds,
+      durationSeconds,
+      retentionPercent,
+      watchTimeMinutes,
       platformUrl: sanitizeSafeHttpUrl(t.watchUrl || null),
     };
   });
@@ -1020,17 +1135,201 @@ export async function getAnalyticsSummaryForUser(
     totalLikes,
     totalComments,
     totalShares,
+    totalReach: hasReach ? reachSum : null,
+    totalSaved: hasSaved ? savedSum : null,
     averageEngagementRate,
     topPlatform: totalViews > 0 ? topPlatform : null,
     platformShares,
+    channelInsights,
     dailyTimeline: buildDailyTimeline(videos, timeRange, timeZone),
     bestReleaseSlots: slots,
     slotsDerivedFromData: derivedFromData,
     topVideos,
     syncWarnings: Array.from(
-      new Set([...ytRes.warnings, ...fbRes.warnings, ...igRes.warnings])
+      new Set([
+        ...ytRes.warnings,
+        ...fbRes.warnings,
+        ...igRes.warnings,
+        ...ytChRes.warnings,
+        ...fbChRes.warnings,
+        ...igChRes.warnings,
+        ...channelWarnings,
+        ...(igRes.missingInsightsPermission
+          ? [
+              "Instagram Likes & Comments are live, while Reel Views & Shares require instagram_manage_insights (reconnect Instagram in Channels).",
+            ]
+          : []),
+        ...(fbRes.missingInsightsPermission
+          ? [
+              "Facebook Likes & Comments are live, while deep Page video insights require read_insights (reconnect Facebook in Channels).",
+            ]
+          : []),
+      ])
     ),
   };
+}
+
+/**
+ * 9b. Live Channel-Level Insights + optional recent channel videos (including
+ * videos uploaded directly on YouTube/Instagram/Facebook outside Social-Hub).
+ */
+export async function getChannelInsightsForUser(
+  userId: string,
+  opts?: {
+    socialAccountId?: string;
+    timeRange?: TimeRangeOption;
+    includeRecentVideos?: boolean;
+    recentLimit?: number;
+  }
+) {
+  const rl = await checkRateLimit(RATE_LIMITS.ANALYTICS_READ, `user:${userId}:analytics`);
+  if (!rl.allowed) {
+    throw new Error(
+      `Analytics refresh rate limit reached. Retry in ${rl.retryAfterSeconds}s.`
+    );
+  }
+
+  const periodDays =
+    opts?.timeRange === "7d"
+      ? 7
+      : opts?.timeRange === "90d"
+      ? 90
+      : 30;
+
+  const admin = createAdminClient();
+  let query = admin
+    .from("social_accounts")
+    .select("id, platform, platform_account_id, account_name, account_avatar_url")
+    .eq("user_id", userId)
+    .eq("is_active", true)
+    .limit(30);
+
+  if (opts?.socialAccountId) {
+    query = query.eq("id", opts.socialAccountId);
+  }
+
+  const { data, error } = await query;
+  if (error) throw new Error("Failed to load connected channels.");
+
+  const channels = (data || []) as Array<{
+    id: string;
+    platform: Platform;
+    platform_account_id: string;
+    account_name: string;
+    account_avatar_url: string | null;
+  }>;
+
+  if (opts?.socialAccountId && channels.length === 0) {
+    throw new Error("Connected channel not found or inactive.");
+  }
+
+  const [ytRes, fbRes, igRes] = await Promise.all([
+    fetchYouTubeChannelInsights(
+      channels.filter((c) => c.platform === "youtube"),
+      periodDays,
+      userId
+    ),
+    fetchFacebookPageInsights(
+      channels.filter((c) => c.platform === "facebook"),
+      periodDays,
+      userId
+    ),
+    fetchInstagramAccountInsights(
+      channels.filter((c) => c.platform === "instagram"),
+      periodDays,
+      userId
+    ),
+  ]);
+
+  const insights = [...ytRes.insights, ...fbRes.insights, ...igRes.insights];
+  const warnings = Array.from(
+    new Set([...ytRes.warnings, ...fbRes.warnings, ...igRes.warnings])
+  );
+
+  let recentMediaByChannel: Record<string, unknown[]> | undefined;
+  if (opts?.includeRecentVideos) {
+    const safeLimit = opts.socialAccountId
+      ? Math.min(25, Math.max(1, Math.floor(opts?.recentLimit ?? 15)))
+      : Math.min(10, Math.max(1, Math.floor(opts?.recentLimit ?? 10)));
+    recentMediaByChannel = {};
+    const targetChannels = opts.socialAccountId ? channels : channels.slice(0, 3);
+    if (!opts.socialAccountId && channels.length > targetChannels.length) {
+      warnings.push(
+        `Showing recent media for the first ${targetChannels.length} of ${channels.length} channels. Pass socialAccountId to inspect a specific channel (up to 25 videos).`
+      );
+    }
+    await Promise.allSettled(
+      targetChannels.map(async (ch) => {
+        try {
+          if (ch.platform === "youtube") {
+            recentMediaByChannel![ch.id] = await fetchYouTubeRecentChannelVideos(
+              ch.id,
+              ch.platform_account_id,
+              safeLimit,
+              userId
+            );
+          } else {
+            recentMediaByChannel![ch.id] = await fetchMetaRecentChannelMedia(
+              ch.id,
+              ch.platform,
+              ch.platform_account_id,
+              safeLimit,
+              userId
+            );
+          }
+        } catch (err) {
+          warnings.push(
+            `${ch.account_name} recent media: ${
+              err instanceof Error ? err.message.slice(0, 140) : "Unavailable"
+            }`
+          );
+        }
+      })
+    );
+  }
+
+  return {
+    periodDays,
+    count: insights.length,
+    channels: insights,
+    ...(recentMediaByChannel ? { recentMediaByChannel } : {}),
+    warnings,
+  };
+}
+
+/**
+ * 9c. Real YouTube Video Audience Retention Curve (`elapsedVideoTimeRatio` ->
+ * `audienceWatchRatio` + `relativeRetentionPerformance`).
+ */
+export async function getYouTubeVideoRetentionForUser(
+  userId: string,
+  socialAccountId: string,
+  videoId: string,
+  days = 90
+) {
+  const rl = await checkRateLimit(RATE_LIMITS.ANALYTICS_READ, `user:${userId}:analytics`);
+  if (!rl.allowed) {
+    throw new Error(
+      `Analytics refresh rate limit reached. Retry in ${rl.retryAfterSeconds}s.`
+    );
+  }
+
+  const admin = createAdminClient();
+  const { data: acc, error } = await admin
+    .from("social_accounts")
+    .select("id, platform, is_active")
+    .eq("id", socialAccountId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  if (error || !acc || acc.platform !== "youtube") {
+    throw new Error("YouTube channel not found or access denied.");
+  }
+  if (!acc.is_active) {
+    throw new Error("YouTube channel is inactive. Reconnect it in Channels.");
+  }
+
+  return fetchYouTubeVideoRetentionCurve(socialAccountId, videoId, days, userId);
 }
 
 /**

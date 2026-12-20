@@ -25,11 +25,11 @@ export function wrapMcpToolResult<T extends Record<string, unknown>>(
   const structuredContent: Record<string, unknown> =
     options?.includesUntrustedData === false
       ? { ...payload }
-      : { _securityNote: UNTRUSTED_DATA_NOTICE, ...payload };
+      : { ...payload, _securityNote: UNTRUSTED_DATA_NOTICE };
 
   return {
     structuredContent,
-    content: [{ type: "text", text: JSON.stringify(structuredContent, null, 2) }],
+    content: [{ type: "text", text: JSON.stringify(structuredContent) }],
   };
 }
 

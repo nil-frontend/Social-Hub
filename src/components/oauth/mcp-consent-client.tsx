@@ -32,11 +32,10 @@ export const McpConsentClient: React.FC<McpConsentClientProps> = ({
   requestedScopes,
   userEmail,
 }) => {
-  // Never pre-check `mcp:delete` even if requested by the client
-  const [selectedScopes, setSelectedScopes] = useState<McpScope[]>(() => {
-    const safeDefaults = requestedScopes.filter((s) => s !== "mcp:delete");
-    return safeDefaults.length > 0 ? safeDefaults : ["mcp:read"];
-  });
+  // Never pre-check `mcp:delete` even if requested by the client, and never inject unrequested scopes
+  const [selectedScopes, setSelectedScopes] = useState<McpScope[]>(() =>
+    requestedScopes.filter((s) => s !== "mcp:delete")
+  );
   const [expiryDays, setExpiryDays] = useState<7 | 30 | 90>(30);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -52,21 +51,26 @@ export const McpConsentClient: React.FC<McpConsentClientProps> = ({
       return;
     }
     setIsSubmitting(true);
-    const res = await approveMcpOAuthConsentAction({
-      clientId,
-      redirectUri,
-      codeChallenge,
-      state,
-      resource,
-      scopes: selectedScopes,
-      tokenExpiryDays: expiryDays,
-    });
-    if (!res.ok) {
-      toast.error(res.error);
+    try {
+      const res = await approveMcpOAuthConsentAction({
+        clientId,
+        redirectUri,
+        codeChallenge,
+        state,
+        resource,
+        scopes: selectedScopes,
+        tokenExpiryDays: expiryDays,
+      });
+      if (!res.ok) {
+        toast.error(res.error);
+        setIsSubmitting(false);
+        return;
+      }
+      window.location.assign(res.redirectTo);
+    } catch {
+      toast.error("Network error while approving connection. Please try again.");
       setIsSubmitting(false);
-      return;
     }
-    window.location.assign(res.redirectTo);
   };
 
   const handleDeny = () => {

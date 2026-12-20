@@ -80,5 +80,5 @@ npm run dev
    - Confirm your Instagram account is linked.
 2. In Social-Hub, navigate to **"Connected Channels"** (`/channels`).
 3. Click **"Add Meta (FB & IG)"**.
-4. Log into Meta, select the Facebook Pages you want to manage, and approve the requested permissions.
+4. Log into Meta, select the Facebook Pages you want to manage, and approve the requested permissions (including `read_insights` for Facebook Page Insights and `instagram_manage_insights` for Instagram Reel/account Insights).
 5. You will be redirected back to Social-Hub with your Facebook Pages and Instagram accounts active!

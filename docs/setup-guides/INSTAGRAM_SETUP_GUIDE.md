@@ -9,7 +9,7 @@ This guide walks you through setting up dedicated **Instagram OAuth** verified d
 For automated Reels publishing via the Instagram Graph API:
 1. **Your Instagram Account must be Professional**: Personal accounts do not support API publishing. Switching to a free **Creator** or **Business** account takes 30 seconds inside the Instagram mobile app.
 2. **Direct Instagram Verification**: In Development mode, you register your Instagram account as an **Instagram Tester**. Instagram sends an invite directly to your Instagram profile settings, where you tap **Accept**. This verifies your account directly with Instagram!
-3. **Dedicated OAuth Flow**: Clicking **+ Add Instagram** in Social-Hub initiates a dedicated authorization flow with Instagram scopes (`instagram_basic,instagram_content_publish`), and saves exclusively your Instagram account into your dashboard.
+3. **Dedicated OAuth Flow**: Clicking **+ Add Instagram** in Social-Hub initiates a dedicated authorization flow with Instagram scopes (`instagram_basic,instagram_content_publish,instagram_manage_insights,pages_show_list`), and saves exclusively your Instagram account into your dashboard.
 
 ---
 

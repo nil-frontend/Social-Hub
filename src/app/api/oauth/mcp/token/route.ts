@@ -22,6 +22,7 @@ import {
   hashOAuthCode,
   isValidAuthorizationCodeFormat,
   isValidOAuthClientId,
+  validateOAuthRedirectUri,
   verifyPkceS256,
 } from "@/lib/mcp/oauth";
 import type { McpScope } from "@/types/database";
@@ -69,10 +70,17 @@ async function parseTokenRequestParams(
     }
   }
 
-  // Standard RFC 6749 application/x-www-form-urlencoded
+  // Standard RFC 6749 application/x-www-form-urlencoded (reject duplicate keys)
   const params = new URLSearchParams(bodyRes.text);
   const out: Record<string, string> = {};
   for (const [k, v] of params.entries()) {
+    if (Object.prototype.hasOwnProperty.call(out, k)) {
+      return {
+        ok: false,
+        status: 400,
+        error: `Duplicate parameter '${k}' is not allowed in token requests.`,
+      };
+    }
     out[k] = v;
   }
   return { ok: true, params: out };
@@ -142,7 +150,8 @@ export async function POST(request: NextRequest) {
     return oauthError("invalid_grant", "Authorization code is invalid, expired, or already used.");
   }
 
-  if (consumedCode.redirect_uri !== redirectUri) {
+  const normalizedRedirectUri = validateOAuthRedirectUri(redirectUri);
+  if (!normalizedRedirectUri || consumedCode.redirect_uri !== normalizedRedirectUri) {
     return oauthError("invalid_grant", "redirect_uri mismatch.");
   }
   const normResource = (r: string) => r.trim().replace(/\/+$/, "");
@@ -168,14 +177,17 @@ export async function POST(request: NextRequest) {
     return oauthError("access_denied", "Account is not currently approved for API access.", 403);
   }
 
-  // Verify active token cap
-  const { count: activeCount } = await admin
+  // Verify active token cap (fail closed on DB errors)
+  const { count: activeCount, error: countErr } = await admin
     .from("mcp_api_tokens")
     .select("id", { count: "exact", head: true })
     .eq("user_id", consumedCode.user_id)
     .is("revoked_at", null)
     .gt("expires_at", new Date().toISOString());
 
+  if (countErr) {
+    return oauthError("server_error", "Could not verify active MCP connection quota.", 503);
+  }
   if ((activeCount ?? 0) >= MAX_ACTIVE_MCP_TOKENS_PER_USER) {
     return oauthError(
       "invalid_request",
@@ -184,11 +196,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { data: clientRow } = await admin
+  const { data: clientRow, error: clientErr } = await admin
     .from("mcp_oauth_clients")
-    .select("client_name")
+    .select("client_name, expires_at")
     .eq("client_id", clientId)
+    .gt("expires_at", new Date().toISOString())
     .maybeSingle();
+
+  if (clientErr || !clientRow) {
+    return oauthError("invalid_client", "OAuth client is unknown or expired.", 401);
+  }
 
   const allowedSet = new Set<string>(MCP_SCOPES);
   const scopes = ((consumedCode.scopes as string[]) || []).filter((s): s is McpScope =>

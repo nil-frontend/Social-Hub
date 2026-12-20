@@ -39,8 +39,9 @@ export async function listMyMcpTokensAction(): Promise<McpApiToken[]> {
       .from("mcp_api_tokens")
       .select(SAFE_MCP_TOKEN_COLUMNS)
       .eq("user_id", auth.user.id)
+      .order("revoked_at", { ascending: true, nullsFirst: true })
       .order("created_at", { ascending: false })
-      .limit(50);
+      .limit(100);
 
     if (error) {
       console.error("[MCP Tokens] Failed to list tokens:", error.message);
@@ -74,6 +75,10 @@ export async function createMcpTokenAction(input: {
       return { success: false, error: auth.error };
     }
     const { user } = auth;
+
+    if (process.env.MCP_ENABLED === "false") {
+      return { success: false, error: "MCP server is temporarily disabled." };
+    }
 
     const rl = await checkRateLimit(
       RATE_LIMITS.MCP_TOKEN_MUTATION,

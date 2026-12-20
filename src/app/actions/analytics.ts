@@ -2,8 +2,16 @@
 
 import { createClient } from "@/lib/supabase/server";
 import { requireApprovedUser } from "@/lib/security/access-control";
-import { fetchYouTubeVideoStats } from "@/lib/analytics/youtube-stats";
-import { fetchFacebookVideoStats, fetchInstagramReelStats } from "@/lib/analytics/meta-stats";
+import {
+  fetchYouTubeChannelInsights,
+  fetchYouTubeVideoStats,
+} from "@/lib/analytics/youtube-stats";
+import {
+  fetchFacebookPageInsights,
+  fetchFacebookVideoStats,
+  fetchInstagramAccountInsights,
+  fetchInstagramReelStats,
+} from "@/lib/analytics/meta-stats";
 import { checkRateLimit, RATE_LIMITS } from "@/lib/rate-limit";
 import { resolveEffectiveTaskStatus } from "@/lib/utils/task-status";
 import { sanitizeSafeHttpUrl, sanitizeSafeHttpsUrl } from "@/lib/storage/hosted-url";
@@ -85,6 +93,29 @@ export async function getCrossPlatformAnalyticsAction(
     }
 
     const supabase = await createClient();
+
+    const periodDays =
+      timeRange === "7d" ? 7 : timeRange === "30d" ? 30 : timeRange === "90d" ? 90 : 90;
+
+    // Fetch active channels (safe non-secret columns only) for channel-level Insights
+    const { data: activeChannels, error: channelsErr } = await supabase
+      .from("social_accounts")
+      .select("id, platform, platform_account_id, account_name, account_avatar_url")
+      .eq("user_id", user.id)
+      .eq("is_active", true)
+      .limit(30);
+
+    if (channelsErr) {
+      console.warn("Could not load active channels for channel insights:", channelsErr.message);
+    }
+
+    const channelList = (activeChannels || []) as Array<{
+      id: string;
+      platform: Platform;
+      platform_account_id: string;
+      account_name: string;
+      account_avatar_url: string | null;
+    }>;
 
     // 1. Fetch published & scheduled tasks with an external platform_video_id.
     //    YouTube and Facebook natively publish scheduled drops without updating `status`
@@ -216,12 +247,33 @@ export async function getCrossPlatformAnalyticsAction(
       }
     }
 
-    // 4. Batch fetch live statistics across all 3 platforms in parallel
-    const [ytResult, fbResult, igResult] = await Promise.all([
+    // 4. Batch fetch live video statistics AND channel-level insights in parallel
+    const [ytResult, fbResult, igResult, ytChRes, fbChRes, igChRes] = await Promise.all([
       fetchYouTubeVideoStats(ytItems, user.id),
       fetchFacebookVideoStats(fbItems, user.id),
       fetchInstagramReelStats(igItems, user.id),
+      fetchYouTubeChannelInsights(
+        channelList.filter((c) => c.platform === "youtube"),
+        periodDays,
+        user.id
+      ),
+      fetchFacebookPageInsights(
+        channelList.filter((c) => c.platform === "facebook"),
+        periodDays,
+        user.id
+      ),
+      fetchInstagramAccountInsights(
+        channelList.filter((c) => c.platform === "instagram"),
+        periodDays,
+        user.id
+      ),
     ]);
+
+    const channelInsights = [
+      ...ytChRes.insights,
+      ...fbChRes.insights,
+      ...igChRes.insights,
+    ];
 
     const ytStats = ytResult.stats;
     const fbStats = fbResult.stats;
@@ -232,29 +284,49 @@ export async function getCrossPlatformAnalyticsAction(
       let likes = 0;
       let comments = 0;
       let shares = 0;
+      let reach: number | null = null;
+      let saved: number | null = null;
+      let totalInteractions: number | null = null;
+      let avgWatchTimeSeconds: number | null = null;
+      let watchTimeMinutes: number | null = null;
+      let durationSeconds: number | null = null;
+      let retentionPercent: number | null = null;
       let remoteThumb: string | null = null;
       let remoteUrl: string | null = null;
 
       if (t.platform === "youtube" && ytStats[t.videoId]) {
-        views = ytStats[t.videoId].views;
-        likes = ytStats[t.videoId].likes;
-        comments = ytStats[t.videoId].comments;
-        remoteThumb = ytStats[t.videoId].thumbnailUrl;
+        const s = ytStats[t.videoId];
+        views = s.views;
+        likes = s.likes;
+        comments = s.comments;
+        durationSeconds = s.durationSeconds;
+        remoteThumb = s.thumbnailUrl;
         remoteUrl = `https://youtu.be/${encodeURIComponent(t.videoId)}`;
       } else if (t.platform === "facebook" && fbStats[t.videoId]) {
-        views = fbStats[t.videoId].views;
-        likes = fbStats[t.videoId].likes;
-        comments = fbStats[t.videoId].comments;
-        shares = fbStats[t.videoId].shares;
-        remoteThumb = fbStats[t.videoId].thumbnailUrl;
-        remoteUrl = fbStats[t.videoId].permalink;
+        const s = fbStats[t.videoId];
+        views = s.views;
+        likes = s.likes;
+        comments = s.comments;
+        shares = s.shares;
+        avgWatchTimeSeconds = s.avgWatchTimeSeconds;
+        watchTimeMinutes = s.watchTimeMinutes;
+        durationSeconds = s.durationSeconds;
+        retentionPercent = s.retentionPercent;
+        remoteThumb = s.thumbnailUrl;
+        remoteUrl = s.permalink;
       } else if (t.platform === "instagram" && igStats[t.videoId]) {
-        views = igStats[t.videoId].views;
-        likes = igStats[t.videoId].likes;
-        comments = igStats[t.videoId].comments;
-        shares = igStats[t.videoId].shares;
-        remoteThumb = igStats[t.videoId].thumbnailUrl;
-        remoteUrl = igStats[t.videoId].permalink;
+        const s = igStats[t.videoId];
+        views = s.views;
+        likes = s.likes;
+        comments = s.comments;
+        shares = s.shares;
+        reach = s.reach;
+        saved = s.saved;
+        totalInteractions = s.totalInteractions;
+        avgWatchTimeSeconds = s.avgWatchTimeSeconds;
+        watchTimeMinutes = s.watchTimeMinutes;
+        remoteThumb = s.thumbnailUrl;
+        remoteUrl = s.permalink;
       }
 
       const safeDraftThumb = sanitizeSafeHttpsUrl(t.draftThumbnailUrl);
@@ -278,7 +350,13 @@ export async function getCrossPlatformAnalyticsAction(
         likes,
         comments,
         shares,
-        watchTimeMinutes: Math.round(views * 1.8),
+        reach,
+        saved,
+        totalInteractions,
+        avgWatchTimeSeconds,
+        durationSeconds,
+        retentionPercent,
+        watchTimeMinutes,
         platformUrl: safePlatformUrl,
       };
     };
@@ -291,6 +369,10 @@ export async function getCrossPlatformAnalyticsAction(
     let totalLikes = 0;
     let totalComments = 0;
     let totalShares = 0;
+    let reachSum = 0;
+    let hasReach = false;
+    let savedSum = 0;
+    let hasSaved = false;
 
     const viewsByPlatform: Record<Platform, number> = {
       youtube: 0,
@@ -310,6 +392,14 @@ export async function getCrossPlatformAnalyticsAction(
       totalLikes += v.likes;
       totalComments += v.comments;
       totalShares += v.shares;
+      if (typeof v.reach === "number") {
+        reachSum += v.reach;
+        hasReach = true;
+      }
+      if (typeof v.saved === "number") {
+        savedSum += v.saved;
+        hasSaved = true;
+      }
 
       const engagement = v.likes + v.comments + v.shares;
       viewsByPlatform[v.platform] += v.views;
@@ -415,6 +505,9 @@ export async function getCrossPlatformAnalyticsAction(
       ...ytResult.warnings,
       ...fbResult.warnings,
       ...igResult.warnings,
+      ...ytChRes.warnings,
+      ...fbChRes.warnings,
+      ...igChRes.warnings,
     ]);
     const insightsLimitedPlatforms: Platform[] = [];
 
@@ -437,6 +530,8 @@ export async function getCrossPlatformAnalyticsAction(
       totalLikes,
       totalComments,
       totalShares,
+      totalReach: hasReach ? reachSum : null,
+      totalSaved: hasSaved ? savedSum : null,
       averageEngagementRate,
       topPlatform,
       topChannel,
@@ -445,6 +540,7 @@ export async function getCrossPlatformAnalyticsAction(
       engagementRateTrendPercentage,
       dailyTimeline: timeline,
       platformShares,
+      channelInsights,
       topVideos,
       bestReleaseSlots: slots,
       slotsDerivedFromData: derivedFromData,

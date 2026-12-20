@@ -62,7 +62,7 @@ export default function PrivacyPolicyPage() {
                   <strong>Account Identity Data (Email, Display Name, Profile Avatar):</strong> Collected via Email/Password sign-up or Google Sign-In solely for authentication, email verification, workspace access approval, and security alerts.
                 </li>
                 <li>
-                  <strong>Authorized Social Channel Data &amp; OAuth Tokens:</strong> When you explicitly authorize YouTube, Facebook Pages, or Instagram Professional accounts via OAuth 2.0, we store Channel/Page/IG identifiers, account names, avatar URLs, and OAuth access/refresh tokens strictly to inspect playlists, schedule/publish videos, sync calendar statuses, and display analytics you request.
+                  <strong>Authorized Social Channel Data &amp; OAuth Tokens:</strong> When you explicitly authorize YouTube, Facebook Pages, or Instagram Professional accounts via OAuth 2.0, we store Channel/Page/IG identifiers, account names, avatar URLs, and OAuth access/refresh tokens strictly to inspect playlists, schedule/publish videos, sync calendar statuses, and display read-only analytics/insights you request (including YouTube Analytics watch time &amp; audience retention via <code>yt-analytics.readonly</code>, Facebook Page insights via <code>read_insights</code>, Instagram Reel/account insights via <code>instagram_manage_insights</code>, and up to 25 recent platform-native uploads when queried via Analytics/MCP).
                 </li>
                 <li>
                   <strong>Creator-Provided Gemini API Key (Optional BYOK):</strong> If you save a personal Google Gemini API key in Settings, it is used exclusively to generate or optimize video titles, descriptions, hooks, and tags when triggered by you.

@@ -87,6 +87,6 @@ NEXT_PUBLIC_APP_URL=https://social-hub.nilstudio.dpdns.org
 1. Open Social-Hub and navigate to `/channels`.
 2. Click **+ Add Facebook Page** (Blue button).
 3. Facebook will prompt you to select which Pages you want Social-Hub to manage.
-4. Confirm permissions (`pages_show_list`, `pages_manage_posts`, `pages_read_engagement`).
+4. Confirm permissions (`pages_show_list`, `pages_manage_posts`, `pages_read_engagement`, `read_insights`).
 5. You will be redirected back to `/channels?status=facebook_connected`.
 6. Your Facebook Page is now authenticated and ready for video/post distribution!

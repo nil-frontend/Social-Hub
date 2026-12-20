@@ -293,6 +293,7 @@ async function handleLocalVideoUpload(msg) {
 
 async function forwardToRemoteMcp(msg) {
   let res;
+  let rawText;
   try {
     res = await fetch(mcpUrl.toString(), {
       method: "POST",
@@ -304,6 +305,12 @@ async function forwardToRemoteMcp(msg) {
       body: JSON.stringify(msg),
       signal: AbortSignal.timeout(30_000),
     });
+
+    if (msg.id === undefined && (res.status === 202 || res.status === 204)) {
+      return null;
+    }
+
+    rawText = await res.text();
   } catch (err) {
     logErr(`Remote MCP request failed: ${err instanceof Error ? err.message : "unknown"}`);
     if (msg.id !== undefined) {
@@ -311,12 +318,6 @@ async function forwardToRemoteMcp(msg) {
     }
     return null;
   }
-
-  if (msg.id === undefined && (res.status === 202 || res.status === 204)) {
-    return null;
-  }
-
-  const rawText = await res.text();
   if (!rawText.trim()) {
     return msg.id !== undefined
       ? makeRpcError(msg.id, -32000, `Empty response from MCP server (HTTP ${res.status}).`)
@@ -367,6 +368,7 @@ rl.on("line", async (line) => {
   if (!line.trim()) return;
   if (Buffer.byteLength(line, "utf8") > MAX_LINE_BYTES) {
     logErr("Dropped oversized stdin JSON-RPC frame (> 256 KiB).");
+    writeJsonRpc(makeRpcError(null, -32600, "Request payload exceeds 256 KiB limit."));
     return;
   }
 
@@ -392,6 +394,11 @@ rl.on("line", async (line) => {
 
     if (response) {
       writeJsonRpc(response);
+    }
+  } catch (err) {
+    logErr(`Bridge handler error: ${err instanceof Error ? err.message : "unknown"}`);
+    if (msg && typeof msg === "object" && msg.id !== undefined) {
+      writeJsonRpc(makeRpcError(msg.id, -32603, "Internal bridge error."));
     }
   } finally {
     inFlight -= 1;

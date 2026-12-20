@@ -31,6 +31,7 @@ Follow these step-by-step instructions to get your Google OAuth Client ID and Se
    - Search for and select:
      - `.../auth/youtube.upload` (Upload YouTube videos)
      - `.../auth/youtube.readonly` (View YouTube account details)
+     - `.../auth/yt-analytics.readonly` (View YouTube Analytics watch time, subscribers & audience retention reports — enable **YouTube Analytics API** in Library)
      - `.../auth/userinfo.profile` (View profile info)
      - `.../auth/userinfo.email` (View email)
    - Click **Update** and then **Save and Continue**.

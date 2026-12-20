@@ -13,7 +13,9 @@ import {
   MessageSquare,
   ExternalLink,
   Trophy,
-  Flame,
+  Bookmark,
+  Radio,
+  Clock,
 } from "lucide-react";
 
 interface ContentLeaderboardProps {
@@ -177,6 +179,33 @@ export const ContentLeaderboard: React.FC<ContentLeaderboardProps> = ({ videos }
                     <h4 className="text-[13px] font-semibold text-apple-ink truncate">
                       {item.title}
                     </h4>
+                    {(item.reach != null ||
+                      item.saved != null ||
+                      item.avgWatchTimeSeconds != null ||
+                      item.retentionPercent != null) && (
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[10px] font-mono text-neutral-600 tabular-nums">
+                        {item.reach != null && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-neutral-100 border border-neutral-200">
+                            <Radio className="w-2.5 h-2.5" /> {item.reach.toLocaleString()} reach
+                          </span>
+                        )}
+                        {item.saved != null && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-neutral-100 border border-neutral-200">
+                            <Bookmark className="w-2.5 h-2.5" /> {item.saved.toLocaleString()} saved
+                          </span>
+                        )}
+                        {item.avgWatchTimeSeconds != null && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-neutral-100 border border-neutral-200">
+                            <Clock className="w-2.5 h-2.5" /> {item.avgWatchTimeSeconds}s avg
+                          </span>
+                        )}
+                        {item.retentionPercent != null && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            {item.retentionPercent}% ret.
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
 

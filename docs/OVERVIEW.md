@@ -31,7 +31,7 @@ Creators and social media managers managing multiple YouTube channels, Facebook 
 | **Scheduled Release** | Native (`privacyStatus: "private"` + `publishAt`) | Native (`published: false` + `scheduled_publish_time`, **10 min to 30 days** ahead) | Background queue via private Supabase Storage (`<= 50 MB` Free cap) **or** validated HTTPS `hosted_video_url` (`> 50 MB` up to `1 GB`) + `pg_cron` (`* * * * *`) |
 | **Calendar Reschedule Sync** | Updates live video `publishAt` via YouTube Data API v3 | Updates `scheduled_publish_time` via Meta Graph API | Updates `scheduled_publish_at` in `public.publish_tasks` |
 | **Calendar Cancel Sync** | Deletes unreleased future video on YouTube + marks `cancelled` | Deletes unreleased future video on Facebook + marks `cancelled` | Marks `cancelled` + cleans up temp Storage object |
-| **Analytics Metrics** | Real Views, Likes, Comments + snippet thumbnails (batched 50 IDs/call via `videos.list`) | Likes, Comments + real Views via `video_insights` (`total_video_views`) / node `views` | Real Likes, Comments + real Reels Insights (`views`/`plays`/`shares` when `instagram_manage_insights` is granted) |
+| **Analytics Metrics** | Real Views, Likes, Comments, durations, channel stats + YouTube Analytics v2 watch time, retention curve & net subs (`yt-analytics.readonly`) + recent uploads | Real Likes, Comments, Views, avg/total watch time & retention (`video_insights`), plus Page `page_media_view`, `page_post_engagements` & de-duplicated `page_total_media_view_unique` (`read_insights`) | Real Likes, Comments, Views, Reach, Saved, Shares, `total_interactions`, avg/total watch time & 30d account insights (`instagram_manage_insights`; no retention curve in Graph API) |
 
 ---
 

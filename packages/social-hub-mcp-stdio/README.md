@@ -7,7 +7,7 @@ Optional, **zero-dependency** Node.js 20+ companion bridge that connects local `
 Social-Hub supports **three** video upload paths with MCP:
 1. **Hosted HTTPS URL (Remote, 100% headless):** Works directly via `/api/mcp` with zero local setup — validate a Drive/Dropbox/CDN MP4 URL and schedule Instagram Reels or Facebook Page videos.
 2. **`/upload?draft=<id>` Deep-Link Handoff (All platforms incl. YouTube):** AI creates a single or batch draft via MCP and returns a clickable link. Open it to drop local MP4s with auto-matching titles, tags, playlists, and schedules.
-3. **Local `stdio` Bridge (this package):** Proxies all 28 remote MCP tools/resources/prompts and streams local `.mp4`/`.mov`/`.webm` files directly from disk to verified Supabase signed upload URLs (`POST /api/mcp/upload-sign`) **without ever passing video bytes through the LLM**.
+3. **Local `stdio` Bridge (this package):** Proxies all 30 remote MCP tools/resources/prompts and streams local `.mp4`/`.mov`/`.webm` files directly from disk to verified Supabase signed upload URLs (`POST /api/mcp/upload-sign`) **without ever passing video bytes through the LLM**.
 
 > **Security:** Never hardcode or commit your `sh_mcp_...` token into git or shared config files. Pass it strictly via environment variables (`SOCIAL_HUB_MCP_TOKEN`).
 

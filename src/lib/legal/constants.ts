@@ -28,6 +28,6 @@ export const LEGAL_ENTITY = {
   grievanceOfficerTitle: "Grievance Officer & Data Fiduciary Contact (India)",
   contactEmail: resolveGrievanceContactEmail(),
   jurisdictionCountry: "Republic of India",
-  lastUpdatedDisplay: "December 13, 2026",
+  lastUpdatedDisplay: "December 20, 2026",
   dpdpConsentVersion: "2026-12-13",
 } as const;

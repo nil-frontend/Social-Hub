@@ -9,6 +9,7 @@ import { createSocialHubMcpServer } from "@/lib/mcp/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 function withSecurityHeaders(response: Response): Response {
   const headers = new Headers(response.headers);
@@ -68,8 +69,17 @@ export async function POST(request: Request): Promise<Response> {
   return handleMcpRequest(request);
 }
 
-export async function GET(request: Request): Promise<Response> {
-  return handleMcpRequest(request);
+export async function GET(): Promise<Response> {
+  return NextResponse.json(
+    { error: "Method Not Allowed on stateless MCP endpoint. Use POST." },
+    {
+      status: 405,
+      headers: {
+        ...MCP_SECURITY_HEADERS,
+        Allow: "POST",
+      },
+    }
+  );
 }
 
 export async function DELETE(): Promise<Response> {
@@ -79,7 +89,7 @@ export async function DELETE(): Promise<Response> {
       status: 405,
       headers: {
         ...MCP_SECURITY_HEADERS,
-        Allow: "POST, GET",
+        Allow: "POST",
       },
     }
   );

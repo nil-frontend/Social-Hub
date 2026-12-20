@@ -6,6 +6,7 @@ import { MetricSummaryCard } from "@/components/analytics/metric-summary-card";
 import { PerformanceChart } from "@/components/analytics/performance-chart";
 import { PlatformDistributionChart } from "@/components/analytics/platform-distribution-chart";
 import { ContentLeaderboard } from "@/components/analytics/content-leaderboard";
+import { ChannelInsightsPanel } from "@/components/analytics/channel-insights-panel";
 import { ReleaseSlotInsights } from "@/components/analytics/release-slot-insights";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { AppleButton } from "@/components/ui/apple/button";
@@ -68,7 +69,12 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ initialSummary }) 
 
   const engagementSubtitle = `${summary.totalLikes.toLocaleString()} likes • ${summary.totalComments.toLocaleString()} comments${
     summary.totalShares > 0 ? ` • ${summary.totalShares.toLocaleString()} shares` : ""
-  }`;
+  }${summary.totalSaved ? ` • ${summary.totalSaved.toLocaleString()} saves` : ""}`;
+
+  const viewsSubtitle =
+    typeof summary.totalReach === "number"
+      ? `Tracked video reach: ${summary.totalReach.toLocaleString()}`
+      : "Across YouTube, Facebook & Instagram";
 
   const topPlatformLabel = summary.topPlatform
     ? `Primary Network: ${summary.topPlatform.toUpperCase()}`
@@ -102,7 +108,7 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ initialSummary }) 
         <MetricSummaryCard
           title="Total Cross-Platform Views"
           value={summary.totalViews}
-          subtitle="Across YouTube, Facebook & Instagram"
+          subtitle={viewsSubtitle}
           trend={summary.viewsTrendPercentage}
           icon={<Eye className="w-4 h-4 text-apple-blue" />}
         />
@@ -153,6 +159,11 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ initialSummary }) 
           derivedFromData={localizedSlots.derivedFromData}
         />
       </div>
+
+      {/* Channel-Level Insights (Real API Counters + Honest Limitations) */}
+      {summary.channelInsights && summary.channelInsights.length > 0 && (
+        <ChannelInsightsPanel channels={summary.channelInsights} />
+      )}
 
       {/* Viral Content Performance Leaderboard */}
       <ContentLeaderboard videos={summary.topVideos} />

@@ -10,7 +10,7 @@ Social-Hub exposes a hardened **Model Context Protocol (MCP)** server over **Str
 
 | Endpoint | Auth | Purpose |
 | :--- | :--- | :--- |
-| `POST /api/mcp` | `Authorization: Bearer sh_mcp_...` | Streamable HTTP MCP endpoint (28 tools, 4 resources, 3 prompts) |
+| `POST /api/mcp` | `Authorization: Bearer sh_mcp_...` | Streamable HTTP MCP endpoint (30 tools, 4 resources, 3 prompts) |
 | `POST /api/mcp/upload-sign` | Bearer (`mcp:publish`) | Signed temporary upload URL for the optional local `stdio` bridge |
 | `GET /.well-known/oauth-protected-resource` | Public | RFC 9728 Protected Resource Metadata (also aliased at `.../api/mcp`) |
 | `GET /.well-known/oauth-authorization-server` | Public | RFC 8414 OAuth 2.1 Authorization Server Metadata |
@@ -70,15 +70,15 @@ Because LLMs cannot pass 50–1,000 MB `.mp4` files inside JSON-RPC arguments, S
 
 1. **Hosted HTTPS URL (100% headless):** Pass a public Google Drive, Dropbox (`?raw=1`), or CDN MP4 URL → `validate_hosted_video_url` runs a DNS-pinned SSRF check → `schedule_instagram_from_url` or `schedule_facebook_from_url`.
 2. **`/upload?draft=<id>` Deep-Link Handoff (all platforms incl. YouTube):** AI calls `create_video_draft` or `create_batch_draft` → returns a clickable `/upload?draft=<id>` URL → creator drops local MP4 files (auto-matched by filename in Batch Queue) and clicks **Schedule**.
-3. **Optional Local `stdio` Bridge (`packages/social-hub-mcp-stdio/`):** Proxies all 28 remote tools and adds local-only `upload_local_video`, streaming `.mp4`/`.mov`/`.webm` files directly from disk to verified `*.supabase.co` / `*.supabase.in` HTTPS signed URLs without passing bytes through the model. See [packages/social-hub-mcp-stdio/README.md](../packages/social-hub-mcp-stdio/README.md).
+3. **Optional Local `stdio` Bridge (`packages/social-hub-mcp-stdio/`):** Proxies all 30 remote tools and adds local-only `upload_local_video`, streaming `.mp4`/`.mov`/`.webm` files directly from disk to verified `*.supabase.co` / `*.supabase.in` HTTPS signed URLs without passing bytes through the model. See [packages/social-hub-mcp-stdio/README.md](../packages/social-hub-mcp-stdio/README.md).
 
 ---
 
-## 4. Complete Tool Catalog (28 Tools)
+## 4. Complete Tool Catalog (30 Tools)
 
 | Scope | Tools |
 | :--- | :--- |
-| **`mcp:read`** (13) | `whoami_connection`, `list_channels`, `get_youtube_playlists`, `list_drafts`, `list_calendar_drops`, `list_publish_history`, `list_scheduled_batches`, `get_batch_details`, `get_analytics_summary`, `get_top_videos`, `list_feedback_reports`, `get_platform_schedule_rules`, `validate_hosted_video_url` |
+| **`mcp:read`** (15) | `whoami_connection`, `list_channels`, `get_youtube_playlists`, `list_drafts`, `list_calendar_drops`, `list_publish_history`, `list_scheduled_batches`, `get_batch_details`, `get_analytics_summary`, `get_top_videos`, `get_channel_insights`, `get_youtube_video_retention`, `list_feedback_reports`, `get_platform_schedule_rules`, `validate_hosted_video_url` |
 | **`mcp:ai`** (2) | `generate_video_metadata`, `generate_batch_metadata` |
 | **`mcp:write`** (5) | `create_video_draft`, `update_video_draft`, `delete_video_draft`, `create_batch_draft`, `submit_feedback_report` |
 | **`mcp:publish`** (6) | `schedule_instagram_from_url`, `schedule_facebook_from_url`, `update_scheduled_metadata`, `reschedule_drop`, `reschedule_batch_timeline` *(defaults `dryRun: true`)*, `retry_failed_instagram_task` |

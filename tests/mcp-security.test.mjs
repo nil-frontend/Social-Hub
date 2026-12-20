@@ -99,14 +99,26 @@ test("Zero select('*') and zero secret column exposure across all MCP/OAuth file
   }
 });
 
-test("All 28 MCP tools are registered and destructive tools default dryRun to true", () => {
+test("All 30 MCP tools are registered and destructive tools default dryRun to true", () => {
   const toolFiles = listTsFiles("src/lib/mcp/tools").concat("src/lib/mcp/server.ts");
   let count = 0;
   for (const rel of toolFiles) {
     const matches = readText(rel).match(/server\.registerTool\(/g) || [];
     count += matches.length;
   }
-  assert.equal(count, 28, `Expected 28 registered MCP tools, found ${count}`);
+  assert.equal(count, 30, `Expected 30 registered MCP tools, found ${count}`);
+
+  // Ensure no fake watchTimeMinutes estimate (`views * 1.8`) remains anywhere in analytics/MCP
+  assert.equal(
+    /views\s*\*\s*1\.8/.test(readText("src/app/actions/analytics.ts")),
+    false,
+    "Remove fake watchTimeMinutes estimate from analytics.ts"
+  );
+  assert.equal(
+    /views\s*\*\s*1\.8/.test(readText("src/lib/mcp/services/read-services.ts")),
+    false,
+    "Remove fake watchTimeMinutes estimate from read-services.ts"
+  );
 
   const publishToolsSrc = readText("src/lib/mcp/tools/publish-tools.ts");
   const dryRunMatches =
@@ -222,4 +234,22 @@ test("Audit regressions: streaming body cap, bridge exit/redirect guards, and re
   // No stale Phase 26 copy in Settings card
   const cardSrc = readText("src/components/settings/mcp-tokens-card.tsx");
   assert.equal(/arrive in Phase 26/.test(cardSrc), false);
+
+  // Follow-up security & analytics regressions
+  assert.match(readText("src/app/api/mcp/route.ts"), /export async function GET\(\): Promise<Response>/);
+  assert.match(readText("src/app/api/mcp/route.ts"), /export const maxDuration = 60/);
+  assert.match(authSrc, /checkRateLimit\(policy, `user:\$\{ctx\.userId\}`\)/);
+  assert.match(readText("src/lib/analytics/youtube-stats.ts"), /YOUTUBE_VIDEO_ID_RE\.test\(cleanVideoId\)/);
+  assert.match(readText("src/lib/analytics/meta-stats.ts"), /const uniquePeriod = safeDays <= 7 \? "week" : "days_28"/);
+  assert.match(readText("src/app/api/oauth/mcp/token/route.ts"), /Duplicate parameter/);
+  assert.match(readText("src/app/api/oauth/mcp/token/route.ts"), /if \(countErr\)/);
+  assert.equal(
+    /safeDefaults\.length > 0 \? safeDefaults : \["mcp:read"\]/.test(
+      readText("src/components/oauth/mcp-consent-client.tsx")
+    ),
+    false,
+    "OAuth consent must never inject unrequested mcp:read scope"
+  );
+  assert.match(pubSrc, /if \(remoteDeleteFailed\)/);
+  assert.match(pubSrc, /REMOTE_DELETE_BUFFER_MS/);
 });

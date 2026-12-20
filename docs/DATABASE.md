@@ -230,6 +230,8 @@ Runs `BEFORE INSERT OR UPDATE` on `public.publish_tasks` via `enforce_publish_ta
 | [20261220000000_mcp_tokens_and_audit.sql](../supabase/migrations/20261220000000_mcp_tokens_and_audit.sql) | Adds `mcp_api_tokens` (SHA-256 hash revoked from client reads, mandatory expiry `<= 365d`), `mcp_audit_logs` (`service_role` only), and `verify_mcp_api_token()` RPC |
 | [20261221000000_mcp_oauth.sql](../supabase/migrations/20261221000000_mcp_oauth.sql) | Adds `service_role`-only `mcp_oauth_clients` and `mcp_oauth_codes` (mandatory PKCE `S256`, 5m single-use hashed codes) for RFC 9728 / OAuth 2.1 discovery |
 
+> **Note (Phase 19 replica parity):** `public.error_reports`, `admin_audit_logs.target_report_id`, `publish_tasks.error_{code,stage,details}`, and the `next_retry_at` claim/dispatch filters live in [full_production_schema.sql](./database/full_production_schema.sql) and live production, but were applied directly without a standalone file in `supabase/migrations/`. Always bootstrap fresh databases from `docs/database/full_production_schema.sql`.
+
 ---
 
 ## 6. Recreating Production from Scratch

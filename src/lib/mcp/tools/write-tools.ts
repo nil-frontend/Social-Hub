@@ -56,7 +56,7 @@ export function registerWriteTools(
         scheduledPublishAt: z.string().datetime({ offset: true }).nullable().optional(),
         thumbnailUrl: z.string().max(1000).nullable().optional(),
         originalFilename: z.string().max(255).nullable().optional(),
-        fileSizeBytes: z.number().nonnegative().nullable().optional(),
+        fileSizeBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
       }),
     },
     async (input) => {
@@ -113,7 +113,7 @@ export function registerWriteTools(
         scheduledPublishAt: z.string().datetime({ offset: true }).nullable().optional(),
         thumbnailUrl: z.string().max(1000).nullable().optional(),
         originalFilename: z.string().max(255).nullable().optional(),
-        fileSizeBytes: z.number().nonnegative().nullable().optional(),
+        fileSizeBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER).nullable().optional(),
       }),
     },
     async (input) => {
@@ -225,7 +225,7 @@ export function registerWriteTools(
             z.object({
               title: z.string().trim().min(1).max(150),
               filename: z.string().trim().min(1).max(255),
-              fileSizeBytes: z.number().nonnegative(),
+              fileSizeBytes: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
               hook: z.string().max(300).optional(),
               customDescription: z.string().max(5000).optional(),
               customTags: z.array(z.string().max(60)).max(50).optional(),

@@ -41,20 +41,22 @@ const META_AUTH_ENDPOINT = `https://www.facebook.com/${META_GRAPH_VERSION}/dialo
 const META_GRAPH_BASE_URL = `https://graph.facebook.com/${META_GRAPH_VERSION}`;
 
 /**
- * Facebook-specific permissions: only what is needed to manage and publish to Facebook Pages.
+ * Facebook-specific permissions: manage Pages, publish videos, and read Page insights.
  */
 export const FACEBOOK_SCOPES = [
   "pages_show_list",
   "pages_read_engagement",
   "pages_manage_posts",
+  "read_insights",
 ].join(",");
 
 /**
- * Instagram-specific permissions: only what is needed to publish Reels and manage Instagram accounts.
+ * Instagram-specific permissions: publish Reels, manage accounts, and read Reel/account insights.
  */
 export const INSTAGRAM_SCOPES = [
   "instagram_basic",
   "instagram_content_publish",
+  "instagram_manage_insights",
   "pages_show_list",
 ].join(",");
 
@@ -65,8 +67,10 @@ export const REQUIRED_SCOPES = [
   "pages_show_list",
   "pages_read_engagement",
   "pages_manage_posts",
+  "read_insights",
   "instagram_basic",
   "instagram_content_publish",
+  "instagram_manage_insights",
 ].join(",");
 
 /**

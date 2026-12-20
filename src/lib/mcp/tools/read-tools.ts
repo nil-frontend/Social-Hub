@@ -11,7 +11,9 @@ import {
 } from "@/lib/mcp/output";
 import {
   getAnalyticsSummaryForUser,
+  getChannelInsightsForUser,
   getPlatformScheduleRulesPayload,
+  getYouTubeVideoRetentionForUser,
   getScheduledBatchByKeyForUser,
   getYouTubePlaylistsForUser,
   listCalendarDropsForUser,
@@ -21,7 +23,7 @@ import {
   listPublishHistoryForUser,
   listScheduledBatchesForUser,
 } from "@/lib/mcp/services/read-services";
-import { uuidSchema } from "@/lib/validation/schemas";
+import { uuidSchema, youtubeVideoIdSchema } from "@/lib/validation/schemas";
 
 const platformEnum = z.enum(["youtube", "facebook", "instagram"]);
 const timeRangeEnum = z.enum(["7d", "30d", "90d", "all"]);
@@ -76,7 +78,7 @@ async function runReadTool<T extends Record<string, unknown>>(
 }
 
 /**
- * Registers all 11 scoped read-only MCP tools (`mcp:read`).
+ * Registers all 13 scoped read-only MCP tools (`mcp:read`).
  */
 export function registerReadTools(server: McpServer, ctx: McpAuthContext): void {
   // 1. list_channels
@@ -313,7 +315,9 @@ export function registerReadTools(server: McpServer, ctx: McpAuthContext): void 
       runReadTool(ctx, "get_top_videos", async () => {
         const summary = await getAnalyticsSummaryForUser(
           ctx.userId,
-          timeRange || "30d"
+          timeRange || "30d",
+          undefined,
+          { includeChannelInsights: false }
         );
         const filtered = platform
           ? summary.topVideos.filter((v) => v.platform === platform)
@@ -371,6 +375,65 @@ export function registerReadTools(server: McpServer, ctx: McpAuthContext): void 
         "get_platform_schedule_rules",
         async () => getPlatformScheduleRulesPayload(),
         { includesUntrustedData: false }
+      )
+  );
+
+  // 12. get_channel_insights
+  server.registerTool(
+    "get_channel_insights",
+    {
+      title: "Get Channel-Level Insights & Recent Media",
+      description:
+        "Returns real channel-level API insights (followers/subs, reach, views, interactions, avg watch/retention where scoped, plus exact API limitations). Set includeRecentVideos=true to also inspect up to 25 recent videos uploaded directly on the platform (even outside Social-Hub).",
+      annotations: { ...READ_ONLY_ANNOTATIONS, openWorldHint: true },
+      inputSchema: z.object({
+        socialAccountId: uuidSchema.optional(),
+        timeRange: z.enum(["7d", "30d", "90d"]).optional(),
+        includeRecentVideos: z.boolean().optional(),
+        recentLimit: z.number().int().min(1).max(25).optional(),
+      }),
+    },
+    async ({ socialAccountId, timeRange, includeRecentVideos, recentLimit }) =>
+      runReadTool(
+        ctx,
+        "get_channel_insights",
+        async () =>
+          getChannelInsightsForUser(ctx.userId, {
+            socialAccountId,
+            timeRange: timeRange || "30d",
+            includeRecentVideos,
+            recentLimit,
+          }),
+        { targetId: socialAccountId ?? null }
+      )
+  );
+
+  // 13. get_youtube_video_retention
+  server.registerTool(
+    "get_youtube_video_retention",
+    {
+      title: "Get YouTube Audience Retention Curve",
+      description:
+        "Returns the real YouTube Analytics v2 audience retention curve (elapsedVideoTimeRatio -> audienceWatchRatio & relativeRetentionPerformance) plus watch time and avg view duration. Requires yt-analytics.readonly (reconnect YouTube in Channels).",
+      annotations: { ...READ_ONLY_ANNOTATIONS, openWorldHint: true },
+      inputSchema: z.object({
+        socialAccountId: uuidSchema,
+        videoId: youtubeVideoIdSchema,
+        days: z.number().int().min(7).max(365).optional(),
+      }),
+    },
+    async ({ socialAccountId, videoId, days }) =>
+      runReadTool(
+        ctx,
+        "get_youtube_video_retention",
+        async () =>
+          getYouTubeVideoRetentionForUser(
+            ctx.userId,
+            socialAccountId,
+            videoId,
+            days ?? 90
+          ),
+        { targetId: videoId }
       )
   );
 }
