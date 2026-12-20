@@ -83,7 +83,7 @@ export function createSocialHubMcpServer(
         tokenPrefix: ctx.tokenPrefix,
         scopes: ctx.scopes,
         expiresAt: ctx.expiresAt,
-        apiVersion: "v6.0-phase24",
+        apiVersion: "v6.0",
       };
 
       await writeMcpAuditLog({
