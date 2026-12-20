@@ -95,16 +95,19 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
         .map((c) => c.platform as SocialPlatform)
     )
   );
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [nowMs, setNowMs] = useState<number>(0);
   useEffect(() => {
+    setNowMs(Date.now());
     const timer = setInterval(() => setNowMs(Date.now()), 15_000);
     return () => clearInterval(timer);
   }, []);
 
-  const bounds = getScheduleBounds(selectedPlatforms, nowMs);
-  const { minAttr, maxAttr, hasFacebookLimit } = bounds;
+  const bounds = getScheduleBounds(selectedPlatforms, nowMs || 0);
+  const minAttr = nowMs > 0 ? bounds.minAttr : undefined;
+  const maxAttr = nowMs > 0 ? bounds.maxAttr : undefined;
+  const { hasFacebookLimit } = bounds;
 
-  // Staggering State
+  // Staggering State (deterministic on SSR when deep-linked directly to a batch draft)
   const getDefaultStartDate = () => {
     const d = new Date();
     d.setDate(d.getDate() + 1);
@@ -115,7 +118,14 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
     )}:${pad(d.getMinutes())}`;
   };
 
-  const [startDateTime, setStartDateTime] = useState(getDefaultStartDate());
+  const [startDateTime, setStartDateTime] = useState<string>(
+    () => draftToLoad?.draft?.batch_payload?.startDateTime || ""
+  );
+  useEffect(() => {
+    if (!startDateTime) {
+      setStartDateTime(getDefaultStartDate());
+    }
+  }, [startDateTime]);
   const [intervalPreset, setIntervalPreset] = useState<StaggerIntervalPreset>("24h");
   const [batchDefaults, setBatchDefaults] = useState<BatchDefaultsConfig>(DEFAULT_BATCH_CONFIG);
   const [youtubePlaylistByChannel, setYoutubePlaylistByChannel] = useState<Record<string, string>>({});
@@ -944,12 +954,14 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
                     }}
                     onBlur={() => snapStartDateToValid(false)}
                     className={`w-full bg-white text-neutral-900 text-[13px] border rounded-[4px] px-3 py-2 outline-none font-medium tabular-nums ${
+                      nowMs > 0 &&
                       !validateScheduleTimestamp(startDateTime, selectedPlatforms, nowMs).valid
                         ? "border-rose-400 focus:border-rose-500"
                         : "border-neutral-200 focus:border-neutral-900"
                     }`}
                   />
                   {(() => {
+                    if (nowMs <= 0) return null;
                     const startCheck = validateScheduleTimestamp(
                       startDateTime,
                       selectedPlatforms,
@@ -1059,7 +1071,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
                     item={item}
                     index={idx}
                     defaults={batchDefaults}
-                    minAttr={minAttr}
+                    minAttr={minAttr || ""}
                     maxAttr={maxAttr}
                     selectedPlatforms={selectedPlatforms}
                     hasInstagramSelected={hasInstagramSelected}

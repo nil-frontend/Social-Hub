@@ -39,6 +39,25 @@ export const RATE_LIMITS = {
   AVATAR_REFRESH: { scope: "channels:avatar_refresh", maxRequests: 30, windowSeconds: 60 },
   ERROR_REPORT_SUBMIT: { scope: "feedback:submit", maxRequests: 10, windowSeconds: 600, failClosed: true },
   ACCOUNT_DELETE: { scope: "account:delete", maxRequests: 3, windowSeconds: 300, failClosed: true },
+  MCP_AUTH_FAIL: { scope: "mcp:auth_fail", maxRequests: 15, windowSeconds: 300, failClosed: true },
+  MCP_TOKEN_MUTATION: { scope: "mcp:token_mutate", maxRequests: 10, windowSeconds: 300, failClosed: true },
+  MCP_READ: { scope: "mcp:read", maxRequests: 60, windowSeconds: 60, failClosed: true },
+  MCP_AI: { scope: "mcp:ai", maxRequests: 10, windowSeconds: 60, failClosed: true },
+  MCP_WRITE: { scope: "mcp:write", maxRequests: 20, windowSeconds: 60, failClosed: true },
+  MCP_PUBLISH: { scope: "mcp:publish", maxRequests: 10, windowSeconds: 60, failClosed: true },
+  MCP_DELETE: { scope: "mcp:delete", maxRequests: 5, windowSeconds: 300, failClosed: true },
+  MCP_OAUTH_REGISTER: {
+    scope: "mcp:oauth_register",
+    maxRequests: 10,
+    windowSeconds: 3600,
+    failClosed: true,
+  },
+  MCP_OAUTH_TOKEN: {
+    scope: "mcp:oauth_token",
+    maxRequests: 20,
+    windowSeconds: 300,
+    failClosed: true,
+  },
 } as const satisfies Record<string, RateLimitPolicy>;
 
 export interface RateLimitResult {

@@ -167,3 +167,45 @@ export interface ErrorReport {
   created_at: string;
   updated_at: string;
 }
+
+export type McpScope =
+  | "mcp:read"
+  | "mcp:ai"
+  | "mcp:write"
+  | "mcp:publish"
+  | "mcp:delete";
+
+export interface McpApiToken {
+  id: string;
+  user_id: string;
+  name: string;
+  token_prefix: string;
+  scopes: McpScope[];
+  expires_at: string;
+  last_used_at: string | null;
+  revoked_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type McpAuditEventType =
+  | "token_created"
+  | "token_revoked"
+  | "auth_denied"
+  | "scope_denied"
+  | "tool_call"
+  | "tool_error";
+
+export type McpAuditOutcome = "ok" | "denied" | "error";
+
+export interface McpAuditLog {
+  id: string;
+  user_id: string | null;
+  token_id: string | null;
+  event_type: McpAuditEventType;
+  tool_name: string | null;
+  target_id: string | null;
+  outcome: McpAuditOutcome;
+  details: Record<string, unknown>;
+  created_at: string;
+}

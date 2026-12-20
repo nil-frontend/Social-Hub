@@ -6,18 +6,17 @@
 - **Milestone 3 (v3.0)**: Shipped & Archived (`2026-12-01`)
 - **Milestone 4 (v4.0)**: Shipped & Archived (`2026-12-14`)
 - **Milestone 5 (v5.0)**: Shipped & Archived (`2026-12-14`)
-- **Active Milestone**: None (Ready for `/gsd-new-milestone` — V6)
-
----
-
-## Shipped V5 Highlights
-1. **IG Worker Auto-Retry (`V5-A1`)**: Transient errors in `/api/workers/instagram/initiate` automatically re-queue up to **4 times** (`+1m`, `+2m`, `+4m`, `+8m`) while preserving `status = 'scheduled'` and media sources.
-2. **Structured Error Telemetry + Reporting (`V5-A2`)**: `error_code`, `error_stage`, `error_details` JSONB on `publish_tasks`, plus `public.error_reports` (`'bug' | 'feature'`, RLS + Admin triage + recursive secret redaction).
-3. **Full Error Visibility, `/feedback` & Scheduling Guardrails (`V5-A3`)**: Error telemetry + **Report Error** links in Calendar, `/history`, and Upload/Batch modals, unified `/feedback` Bug Report & Feature Request portal, `/admin` Errors & Reports tab, and future-schedule bounds + hover rules popover across Single/Batch/Calendar.
+- **Post-v5 Shipped Fixes (`2026-12-19`, local `main`)**:
+  - `d3ef3f7` — Fixed `error_reports` insert (`permission denied` from `status` grant mismatch)
+  - `3dd64f4` — Added Bulk Scheduled Uploads (`/history/batches`, `/history/batches/[batchId]`), `video_drafts.batch_id`, batch editor/rescheduler & guarded non-live `delete` batch deletion
+  - `1ea40a6` — Synced `full_production_schema.sql`, README, docs & `/privacy`
+- **Milestone 6 (v6.0)**: **Shipped & Archived (`2026-12-20`)** — Remote MCP Server (Phases 22–26, `MCP-01`..`MCP-20`). See [.planning/milestones/v6.0-ROADMAP.md](milestones/v6.0-ROADMAP.md) & [.planning/milestones/v6.0-REQUIREMENTS.md](milestones/v6.0-REQUIREMENTS.md).
+- **Active Milestone**: None (all `v6.0` code/docs/migrations are complete and verified in working tree, **uncommitted** on local `main`)
+- **Next Action**: Commit/push Milestone 6 changes when ready (optionally tag `v6.0`), or run `/gsd-new-milestone`
 
 ---
 
 ## Production Context
 - **Live App**: `https://social-hub.nilstudio.dpdns.org`
-- **Database**: Supabase PostgreSQL 17 (`cpoufdzgjpqvxuanbpxj`) with active RLS
-- **Git Branch**: `main`
+- **Database**: Supabase PostgreSQL 17 (`cpoufdzgjpqvxuanbpxj`) — RLS active on all tables, including `mcp_api_tokens`, `mcp_audit_logs`, `mcp_oauth_clients`, `mcp_oauth_codes`
+- **Git Branch**: `main` (uncommitted `v6.0` changes in working tree; prior local commits `d3ef3f7`, `3dd64f4`, `1ea40a6`)

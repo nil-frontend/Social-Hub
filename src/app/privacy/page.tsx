@@ -76,6 +76,9 @@ export default function PrivacyPolicyPage() {
                 <li>
                   <strong>Feedback, Bug Reports &amp; Feature Requests (Optional):</strong> When you submit a report via <code>/feedback</code>, we store your title, notes, selected platform/channel label, and sanitized error diagnostics (tokens, secrets, cookies, and <code>Bearer</code> headers are stripped before storage) solely to troubleshoot errors and improve the platform.
                 </li>
+                <li>
+                  <strong>Optional Third-Party AI / MCP Connections:</strong> If you explicitly create a scoped Personal Access Token in <strong>Settings &rarr; AI &amp; MCP Connections</strong> or authorize an external AI client via OAuth 2.1 PKCE (<code>/oauth/mcp-consent</code>), we store only a one-way SHA-256 hash of your token, display prefix, granted scopes, expiry timestamp, and redacted MCP audit events (never raw tokens, encrypted social OAuth credentials, or personal Gemini API keys).
+                </li>
               </ul>
             </section>
 
@@ -125,7 +128,10 @@ export default function PrivacyPolicyPage() {
                   <strong>Temporary Scheduled Videos:</strong> Media stored in our private bucket for scheduled Instagram Reels is automatically deleted shortly after publishing completes, upon cancellation, within 2 hours for unlinked orphan uploads, or within 7 days for historical cleanup.
                 </li>
                 <li>
-                  <strong>OAuth Tokens &amp; Account Records:</strong> Retained only while connected/active. Disconnecting a channel immediately purges its tokens; deleting your account permanently removes your profile, keys, drafts, channels, tasks, stored videos, and email-keyed rate-limit records while anonymizing administrative audit metadata.
+                  <strong>OAuth Tokens &amp; Account Records:</strong> Retained only while connected/active. Disconnecting a channel immediately purges its tokens; deleting your account permanently removes your profile, keys, drafts, channels, tasks, stored videos, MCP tokens, and email-keyed rate-limit records while anonymizing administrative and MCP audit metadata (redacted MCP audit logs are retained up to 90 days for security monitoring).
+                </li>
+                <li>
+                  <strong>Third-Party AI Clients (Opt-In):</strong> Data retrieved by an AI client you personally authorize via MCP is governed by that client&apos;s own privacy policy once transmitted. You may revoke any AI client instantly in <Link href="/settings" className="text-apple-blue underline">Settings &rarr; AI &amp; MCP Connections</Link>.
                 </li>
               </ul>
             </section>

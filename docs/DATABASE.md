@@ -169,6 +169,10 @@ Every table in `public` and `storage` has **Row Level Security enabled**. In add
 | `public.error_reports` | None | `SELECT` own rows; `INSERT` own rows (`status = 'open'`) when `current_user_access_allowed()` | Full access (admin triage status & replies) |
 | `public.admin_audit_logs` | None | None (`REVOKE ALL` + RLS enabled with no client policies) | Full access (`admin.ts` audit trail) |
 | `public.rate_limit_buckets` | None | None (`REVOKE ALL` + RLS enabled with no client policies) | Full access via `check_rate_limit()` |
+| `public.mcp_api_tokens` | None | `SELECT` (safe cols only — `token_hash` revoked) | Full access; verified via `verify_mcp_api_token()` |
+| `public.mcp_audit_logs` | None | None (`REVOKE ALL` + RLS enabled) | Full access (90d redacted MCP audit trail; anonymized on delete) |
+| `public.mcp_oauth_clients` | None | None (`REVOKE ALL` + RLS enabled) | Full access (OAuth 2.1 dynamic public clients) |
+| `public.mcp_oauth_codes` | None | None (`REVOKE ALL` + RLS enabled) | Full access (single-use 5m hashed PKCE `S256` codes) |
 
 ### Integrity Trigger (`trg_publish_tasks_tenant_integrity`)
 Runs `BEFORE INSERT OR UPDATE` on `public.publish_tasks` via `enforce_publish_task_tenant_integrity()`:
@@ -190,6 +194,7 @@ Runs `BEFORE INSERT OR UPDATE` on `public.publish_tasks` via `enforce_publish_ta
 | `is_user_access_allowed(uuid)` | `service_role` only (`SECURITY DEFINER`) | Claim RPCs & background jobs | Verifies confirmed email, `'approved'` status, and `[access_starts_at, access_expires_at]` UTC bounds |
 | `current_user_access_allowed()` | `authenticated`, `service_role` (`SECURITY INVOKER`) | RLS policies | Gates PostgREST/client DB & Storage access to approved, active-window users |
 | `check_rate_limit(text, int, int)` | `service_role` only | `src/lib/rate-limit.ts` | Atomic fixed-window counter in `rate_limit_buckets` |
+| `verify_mcp_api_token(text)` | `service_role` only (`SECURITY DEFINER`) | `src/lib/mcp/auth.ts` | Atomic SHA-256 token lookup enforcing non-revoked, non-expired, and live `is_user_access_allowed(user_id)` |
 | `claim_due_instagram_initiate_tasks(int)` | `service_role` only | `/api/workers/instagram/initiate` | `FOR UPDATE SKIP LOCKED` round-robin (`ROW_NUMBER()` per tenant) claim of due Instagram tasks for active allowed users |
 | `claim_due_instagram_publish_tasks(int)` | `service_role` only | `/api/workers/instagram/publish` | `FOR UPDATE SKIP LOCKED` claim of `processing` containers for active allowed users |
 | `dispatch_due_instagram_jobs()` | `service_role` only | `pg_cron` every minute (`* * * * *`) | Reads Vault `cron_secret` & `app_base_url`, calls worker webhooks via `net.http_post` for allowed users |
@@ -222,6 +227,8 @@ Runs `BEFORE INSERT OR UPDATE` on `public.publish_tasks` via `enforce_publish_ta
 | [20261213000000_security_audit_hardening.sql](../supabase/migrations/20261213000000_security_audit_hardening.sql) | Adds `dpdp_consent_at` & `dpdp_consent_version` on `profiles` + trigger sync, enforces publish-task lifecycle/retry/schedule guards inside Postgres, and adds multi-tenant round-robin fairness to Instagram task claiming |
 | [20261213010000_trigger_calendar_compat.sql](../supabase/migrations/20261213010000_trigger_calendar_compat.sql) | Allows cancelling legacy future-scheduled (`published` with `scheduled_publish_at > NOW()`) tasks in Calendar while blocking terminal reopening |
 | [20261219000000_video_drafts_batch_id.sql](../supabase/migrations/20261219000000_video_drafts_batch_id.sql) | Adds nullable `batch_id UUID` column + partial index `idx_video_drafts_user_batch_id` on `video_drafts` for deterministic Bulk Scheduled Uploads grouping |
+| [20261220000000_mcp_tokens_and_audit.sql](../supabase/migrations/20261220000000_mcp_tokens_and_audit.sql) | Adds `mcp_api_tokens` (SHA-256 hash revoked from client reads, mandatory expiry `<= 365d`), `mcp_audit_logs` (`service_role` only), and `verify_mcp_api_token()` RPC |
+| [20261221000000_mcp_oauth.sql](../supabase/migrations/20261221000000_mcp_oauth.sql) | Adds `service_role`-only `mcp_oauth_clients` and `mcp_oauth_codes` (mandatory PKCE `S256`, 5m single-use hashed codes) for RFC 9728 / OAuth 2.1 discovery |
 
 ---
 

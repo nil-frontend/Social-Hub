@@ -10,7 +10,13 @@
   - `v3.0.0` (Milestone 3) — Crash Protection (`zod`), Private Storage Instagram Background Scheduler (`pg_cron` + `pg_net`), Hybrid Calendar Sync & Minimalist `antislop` UI/UX.
   - `v4.0.0` (Milestone 4) — Admin Panel (`/admin`), User Approval & Date-Range Access Control, Instagram Tester Onboarding Queue & Meta Unified Login Hardening.
   - `v5.0.0` (Milestone 5) — IG Worker Exponential Backoff Retries (`+1m/+2m/+4m/+8m`), Structured Error Telemetry, Pre-Filled `/feedback` Portal (Bug Reports & Feature Requests), `/admin` Errors & Reports Triage & Scheduling Guardrails.
-- **Status**: All V5 milestones shipped (`2026-12-14`). Run `/gsd-new-milestone` when starting Milestone 6 (V6).
+  - `v6.0.0` (Milestone 6) — Social-Hub Remote MCP Server (Streamable HTTP `/api/mcp`, 28 tools, 4 resources, 3 prompts, Scoped SHA-256 PATs, OAuth 2.1 + PKCE `S256` discovery & consent, `/upload?draft=<id>` handoff, optional zero-dependency `social-hub-mcp-stdio` bridge, `node --test` security suite & docs/DPDP sync). Shipped & archived `2026-12-20`.
+- **Active Milestone**: None — ready to commit/tag `v6.0` or start next milestone (`/gsd-new-milestone`).
+
+### Version 6 (V6) Core Pillars (Planned)
+1. **Remote Streamable HTTP MCP Endpoint (`POST / GET /api/mcp`)**: Standards-compliant MCP server hosted natively inside Next.js 15 / Vercel — zero extra infrastructure.
+2. **Defense-in-Depth Dual Auth**: Phase 22 ships scoped SHA-256-hashed Personal Access Tokens (`sh_mcp_...` in `/settings`, live `is_user_access_allowed()` gate, instant revoke); Phase 26 adds OAuth 2.1 PKCE + RFC 9728 discovery for one-click Claude/ChatGPT connectors.
+3. **Full Workspace Coverage (Read → AI → Drafts → Schedule/Edit → Guarded Delete)**: Reusable service layer (`src/lib/mcp/services/`) exposing read tools, MCP resources, workflow prompts, Gemini metadata generation, SSRF-safe hosted URL validation & headless IG/FB scheduling, `/upload?draft=<id>` handoff links for local MP4s, batch editing/rescheduling, and `mcp:delete`-scoped `dryRun`-first cancellations/deletions.
 
 ### Version 5 (V5) Core Pillars & Confirmed Decisions
 1. **Resilient IG Worker Auto-Retry (`V5-A1`)**: Transient failures in `POST /api/workers/instagram/initiate` (including Meta `"An unexpected error has occurred. Please retry your request later."`, HTTP 5xx, timeouts, or transient CDN fetch errors) automatically re-queue up to **4 retries** with exponential backoff (`+1m`, `+2m`, `+4m`, `+8m`) while keeping `status = 'scheduled'` until exhausted.

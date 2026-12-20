@@ -69,6 +69,22 @@ Client IP extraction prioritizes platform-verified headers (`x-vercel-forwarded-
 | `AVATAR_REFRESH` | `channels:avatar_refresh` | 30 | 60s | Channel avatar self-healing proxy |
 | `ERROR_REPORT_SUBMIT` | `feedback:submit` | 10 | 600s | Fail-closed (`user`) Bug Report & Feature Request submissions |
 | `ACCOUNT_DELETE` | `account:delete` | 3 | 300s | Fail-closed (`user`) Danger Zone deletion |
+| `MCP_AUTH_FAIL` | `mcp:auth_fail` | 15 | 300s | Fail-closed (`ip_hash`) MCP brute-force lockout |
+| `MCP_TOKEN_MUTATION` | `mcp:token_mutate` | 10 | 300s | Fail-closed (`user`) PAT creation & OAuth consent |
+| `MCP_READ` | `mcp:read` | 60 | 60s | Fail-closed (`token:user`) MCP read tools & resources |
+| `MCP_AI` | `mcp:ai` | 10 | 60s | Fail-closed (`token:user`) MCP Gemini generation |
+| `MCP_WRITE` | `mcp:write` | 20 | 60s | Fail-closed (`token:user`) drafts & feedback tools |
+| `MCP_PUBLISH` | `mcp:publish` | 10 | 60s | Fail-closed (`token:user`) URL schedule/edit/upload-sign |
+| `MCP_DELETE` | `mcp:delete` | 5 | 300s | Fail-closed (`token:user`) cancel/delete (`dryRun: true` default) |
+| `MCP_OAUTH_REGISTER` | `mcp:oauth_register` | 10 | 3600s | Fail-closed (`ip_hash`) dynamic OAuth client registration |
+| `MCP_OAUTH_TOKEN` | `mcp:oauth_token` | 20 | 300s | Fail-closed (`ip_hash`) OAuth 2.1 PKCE token exchange |
+
+---
+
+## 5.5 Remote MCP Server & OAuth 2.1 Hardening
+- **Hashed Tokens & Live Access Gate:** Personal tokens (`sh_mcp_<43 base64url>`) and OAuth authorization codes (`sh_code_<43 base64url>`) are stored strictly as **SHA-256** hex digests. `verify_mcp_api_token()` is `service_role`-only and verifies non-revoked, non-expired (`<= 365d`), and live `is_user_access_allowed(user_id)`.
+- **OAuth 2.1 + Mandatory PKCE (`S256`):** `mcp_oauth_clients` and `mcp_oauth_codes` have RLS enabled and zero client grants. Rejects `plain` challenges, wildcards, fragments, credentials, and non-loopback `http://` redirect URIs. `POST /api/oauth/mcp/token` consumes codes atomically (`used_at IS NULL`) and verifies `code_verifier` with `crypto.timingSafeEqual`.
+- **Transport, Origin & Destructive Guardrails:** Rejects query-string tokens (`?token=`), enforces strict `Origin` checks against `resolveTrustedRequestOrigin`, caps bodies at `256 KiB`, exposes `MCP_ENABLED=false` kill-switch, frames user/external strings with `_securityNote`, keeps `mcp:delete` off by default, defaults `reschedule_batch_timeline` / `cancel_scheduled_drop` / `delete_scheduled_batch` to `dryRun: true`, and requires non-live scheduled-only + `confirmText: "delete"` on batch deletion. See [MCP_INTEGRATION.md](./MCP_INTEGRATION.md).
 
 ---
 

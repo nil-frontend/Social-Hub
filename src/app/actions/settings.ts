@@ -452,6 +452,11 @@ export async function deleteOwnAccountAction(confirmationEmail: string): Promise
       .update({ details: { erased_by_user: true } })
       .eq("target_user_id", user.id)
       .then((r) => r.error),
+    admin
+      .from("mcp_audit_logs")
+      .update({ details: { erased_by_user: true } })
+      .eq("user_id", user.id)
+      .then((r) => r.error),
   ]);
 
   if (cleanupErrors.some(Boolean)) {

@@ -1,6 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { resolveTrustedRequestOrigin } from "@/lib/security/origin";
+import {
+  resolveTrustedRequestOrigin,
+  sanitizeInternalRedirectPath,
+} from "@/lib/security/origin";
 import {
   hasSupabaseAuthCookie,
   isStaleAuthSessionError,
@@ -77,6 +80,7 @@ export async function middleware(request: NextRequest) {
     "/feedback",
     "/settings",
     "/admin",
+    "/oauth/mcp-consent",
   ];
   const pathname = request.nextUrl.pathname;
   const isProtectedPath = protectedPrefixes.some(
@@ -110,7 +114,11 @@ export async function middleware(request: NextRequest) {
     );
     if (isProtectedPath || isStatusPath) {
       const loginUrl = new URL("/login", trustedOrigin);
-      loginUrl.searchParams.set("redirectTo", pathname);
+      const returnTarget = sanitizeInternalRedirectPath(
+        `${pathname}${request.nextUrl.search}`,
+        "/dashboard"
+      );
+      loginUrl.searchParams.set("redirectTo", returnTarget);
       return NextResponse.redirect(loginUrl);
     }
     return response;
@@ -162,7 +170,11 @@ export async function middleware(request: NextRequest) {
     // Redirect unauthenticated requests away from protected/status routes to /login
     if ((isProtectedPath || isStatusPath) && !user) {
       const loginUrl = new URL("/login", trustedOrigin);
-      loginUrl.searchParams.set("redirectTo", pathname);
+      const returnTarget = sanitizeInternalRedirectPath(
+        `${pathname}${request.nextUrl.search}`,
+        "/dashboard"
+      );
+      loginUrl.searchParams.set("redirectTo", returnTarget);
       return redirectWithCookies(loginUrl, response);
     }
 

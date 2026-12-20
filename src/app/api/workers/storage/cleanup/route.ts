@@ -144,7 +144,22 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ success: true, cleanedCount, orphanCount });
+    let mcpPruned = false;
+    try {
+      const nowIso = new Date().toISOString();
+      const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+      await Promise.all([
+        admin.from("mcp_oauth_codes").delete().lt("expires_at", oneHourAgo),
+        admin.from("mcp_oauth_clients").delete().lt("expires_at", nowIso),
+        admin.from("mcp_audit_logs").delete().lt("created_at", ninetyDaysAgo),
+      ]);
+      mcpPruned = true;
+    } catch (mcpErr) {
+      console.warn("[Worker Storage Cleanup] MCP retention prune warning:", mcpErr);
+    }
+
+    return NextResponse.json({ success: true, cleanedCount, orphanCount, mcpPruned });
   } catch (err: any) {
     console.error("[Worker Storage Cleanup] Error:", err);
     return NextResponse.json({ error: "Cleanup failed" }, { status: 500 });

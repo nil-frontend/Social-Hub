@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { UploadWizard } from "@/components/upload/upload-wizard";
 import { BatchUploadWizard } from "@/components/upload/batch-upload-wizard";
@@ -12,23 +12,69 @@ import { UploadCloud, Layers, Bookmark } from "lucide-react";
 interface UploadTabsContainerProps {
   channels: SocialAccount[];
   initialDrafts?: VideoDraft[];
+  initialDraftId?: string | null;
+  initialDraftMissing?: boolean;
 }
 
 export const UploadTabsContainer: React.FC<UploadTabsContainerProps> = ({
   channels,
   initialDrafts = [],
+  initialDraftId = null,
+  initialDraftMissing = false,
 }) => {
-  const [activeTab, setActiveTab] = useState<"single" | "batch" | "drafts">("single");
-  const [hasMountedBatch, setHasMountedBatch] = useState(false);
+  const initialMatchedDraft = initialDraftId
+    ? initialDrafts.find((d) => d.id === initialDraftId) ?? null
+    : null;
+  const initialIsBatch = initialMatchedDraft?.draft_type === "batch";
+
+  const nextLoadKeyRef = useRef(2);
+  const handledDeepLinkRef = useRef(false);
+
+  const [activeTab, setActiveTab] = useState<"single" | "batch" | "drafts">(
+    initialIsBatch ? "batch" : "single"
+  );
+  const [hasMountedBatch, setHasMountedBatch] = useState(Boolean(initialIsBatch));
   const [drafts, setDrafts] = useState<VideoDraft[]>(initialDrafts);
   const [draftToLoad, setDraftToLoad] = useState<{
     draft: VideoDraft;
     key: number;
-  } | null>(null);
+  } | null>(
+    initialMatchedDraft && !initialIsBatch
+      ? { draft: initialMatchedDraft, key: 1 }
+      : null
+  );
   const [batchDraftToLoad, setBatchDraftToLoad] = useState<{
     draft: VideoDraft;
     key: number;
-  } | null>(null);
+  } | null>(
+    initialMatchedDraft && initialIsBatch
+      ? { draft: initialMatchedDraft, key: 1 }
+      : null
+  );
+
+  useEffect(() => {
+    if (handledDeepLinkRef.current) return;
+    if (!initialMatchedDraft && !initialDraftMissing) return;
+    handledDeepLinkRef.current = true;
+
+    if (initialMatchedDraft) {
+      if (initialMatchedDraft.draft_type === "batch") {
+        toast.success(`Restored batch draft "${initialMatchedDraft.title}".`);
+      } else {
+        toast.success(
+          `Loaded draft "${initialMatchedDraft.title}" into Single Distribution.`
+        );
+      }
+    } else if (initialDraftMissing) {
+      toast.error(
+        "Draft link could not be loaded — it may have been deleted, already scheduled, or belong to another account."
+      );
+    }
+
+    if (typeof window !== "undefined" && window.location.search.includes("draft=")) {
+      window.history.replaceState(null, "", "/upload");
+    }
+  }, [initialMatchedDraft, initialDraftMissing]);
 
   useEffect(() => {
     if (activeTab === "single" || activeTab === "batch") {
@@ -49,14 +95,16 @@ export const UploadTabsContainer: React.FC<UploadTabsContainerProps> = ({
   };
 
   const handleLoadDraft = (draft: VideoDraft) => {
-    setDraftToLoad({ draft, key: Date.now() });
+    const key = nextLoadKeyRef.current++;
+    setDraftToLoad({ draft, key });
     setActiveTab("single");
     toast.success(`Loaded draft "${draft.title}" into Single Distribution.`);
   };
 
   const handleLoadBatchDraft = (draft: VideoDraft) => {
+    const key = nextLoadKeyRef.current++;
     setHasMountedBatch(true);
-    setBatchDraftToLoad({ draft, key: Date.now() });
+    setBatchDraftToLoad({ draft, key });
     setActiveTab("batch");
     toast.success(`Restored batch draft "${draft.title}".`);
   };

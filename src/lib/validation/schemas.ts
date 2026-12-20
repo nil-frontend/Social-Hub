@@ -301,6 +301,21 @@ export const deleteAccountSchema = z.object({
     .email("Please enter your valid account email address to confirm."),
 });
 
+export const createMcpTokenSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .min(2, "Token name must be at least 2 characters.")
+    .max(60, "Token name must be under 60 characters."),
+  scopes: z
+    .array(z.enum(["mcp:read", "mcp:ai", "mcp:write", "mcp:publish", "mcp:delete"]))
+    .min(1, "Select at least one permission scope.")
+    .transform((arr) => Array.from(new Set(arr))),
+  expiresInDays: z
+    .union([z.literal(7), z.literal(30), z.literal(90), z.literal(180), z.literal(365)])
+    .default(30),
+});
+
 export function matchesConfirmationEmail(
   inputEmail: string,
   accountEmail: string

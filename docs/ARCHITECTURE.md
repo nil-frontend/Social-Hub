@@ -142,6 +142,12 @@ Located in [gemini-client.ts](../src/lib/ai/gemini-client.ts) and [user-api-key.
 | `/api/workers/instagram/initiate` | `POST` | Timing-safe `CRON_SECRET` | Job A: claims due tasks & initiates Instagram `video_url` containers |
 | `/api/workers/instagram/publish` | `POST` | Timing-safe `CRON_SECRET` | Job B: polls encoding & runs `media_publish` + cleans storage |
 | `/api/workers/storage/cleanup` | `POST` | Timing-safe `CRON_SECRET` | Fail-closed purge of expired task files & >2h orphaned objects |
+| `/api/mcp` | `POST` | Bearer `sh_mcp_...` | Streamable HTTP MCP server (**28 tools**, **4 resources**, **3 prompts**) |
+| `/api/mcp/upload-sign` | `POST` | Bearer (`mcp:publish`) | Signed upload URL for optional local `stdio` bridge (`<= 25` files/user) |
+| `/.well-known/oauth-protected-resource` | `GET` | Public | RFC 9728 Protected Resource Metadata (aliased at `.../api/mcp`) |
+| `/.well-known/oauth-authorization-server` | `GET` | Public | RFC 8414 OAuth 2.1 Authorization Server Metadata |
+| `/api/oauth/mcp/register` | `POST` | Public (IP rate-limited) | RFC 7591 dynamic public client registration (`PKCE S256`) |
+| `/api/oauth/mcp/token` | `POST` | Auth code + PKCE `S256` | Single-use code exchange issuing hashed `sh_mcp_...` tokens |
 
 ### Server Actions (`src/app/actions/*.ts`)
 - [auth.ts](../src/app/actions/auth.ts): `getCurrentUser` (`React.cache`), `signIn`, `signUp`, `requestPasswordReset`, `completePasswordReset`, `signInWithGoogle`, `signOut`.

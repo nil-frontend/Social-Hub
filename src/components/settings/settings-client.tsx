@@ -21,6 +21,8 @@ import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { InstallAppButton } from "@/components/providers/pwa-provider";
 import { GeminiGuideModal } from "@/components/settings/gemini-guide-modal";
 import { DangerZoneCard } from "@/components/settings/danger-zone-card";
+import { McpTokensCard } from "@/components/settings/mcp-tokens-card";
+import type { McpApiToken } from "@/types/database";
 import {
   updateDisplayNameAction,
   updatePasswordAction,
@@ -32,9 +34,13 @@ import {
 
 interface SettingsClientProps {
   initialData: UserSettingsData;
+  initialMcpTokens?: McpApiToken[];
 }
 
-export const SettingsClient: React.FC<SettingsClientProps> = ({ initialData }) => {
+export const SettingsClient: React.FC<SettingsClientProps> = ({
+  initialData,
+  initialMcpTokens = [],
+}) => {
   const router = useRouter();
 
   // Profile State
@@ -503,7 +509,10 @@ export const SettingsClient: React.FC<SettingsClientProps> = ({ initialData }) =
         </div>
       </section>
 
-      {/* 4. Danger Zone — Permanent Account Deletion (under Keys section) */}
+      {/* 4. AI & MCP Connections */}
+      <McpTokensCard initialTokens={initialMcpTokens} />
+
+      {/* 5. Danger Zone — Permanent Account Deletion (under Keys section) */}
       <DangerZoneCard email={initialData.email} />
 
       <section className="rounded-[6px] bg-white border border-[#e5e7eb] overflow-hidden">

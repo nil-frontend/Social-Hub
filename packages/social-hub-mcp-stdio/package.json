@@ -1,0 +1,13 @@
+{
+  "name": "social-hub-mcp-stdio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Optional zero-dependency local stdio MCP bridge for Social-Hub with direct disk-to-signed-URL MP4 upload.",
+  "type": "module",
+  "bin": {
+    "social-hub-mcp-stdio": "./index.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
