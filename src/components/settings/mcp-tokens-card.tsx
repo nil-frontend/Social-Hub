@@ -28,7 +28,7 @@ import {
 } from "@/lib/mcp/constants";
 import type { McpApiToken, McpScope } from "@/types/database";
 
-type ClientTab = "antigravity" | "cursor" | "claude_code" | "gemini_cli";
+type ClientTab = "antigravity" | "codex" | "cursor" | "claude_code" | "gemini_cli";
 
 interface McpTokensCardProps {
   initialTokens: McpApiToken[];
@@ -36,6 +36,12 @@ interface McpTokensCardProps {
 
 function getClientSnippet(tab: ClientTab, endpointUrl: string): string {
   const placeholder = "<YOUR_SOCIAL_HUB_MCP_TOKEN>";
+  if (tab === "codex") {
+    return `# Add to ~/.codex/config.toml (export SOCIAL_HUB_MCP_TOKEN in your shell)
+[mcp_servers.social-hub]
+url = "${endpointUrl}"
+bearer_token_env_var = "SOCIAL_HUB_MCP_TOKEN"`;
+  }
   if (tab === "claude_code") {
     return `claude mcp add --transport http social-hub "${endpointUrl}" --header "Authorization: Bearer ${placeholder}"`;
   }
@@ -86,6 +92,7 @@ export const McpTokensCard: React.FC<McpTokensCardProps> = ({ initialTokens }) =
 
   const [activeClient, setActiveClient] = useState<ClientTab>("antigravity");
   const [copiedSnippet, setCopiedSnippet] = useState(false);
+  const [copiedServerUrl, setCopiedServerUrl] = useState(false);
   const [endpointUrl, setEndpointUrl] = useState("https://social-hub.nilstudio.dpdns.org/api/mcp");
   const [nowMs, setNowMs] = useState<number>(0);
 
@@ -166,6 +173,17 @@ export const McpTokensCard: React.FC<McpTokensCardProps> = ({ initialTokens }) =
       setTimeout(() => setCopiedSnippet(false), 2000);
     } catch {
       toast.error("Could not copy snippet.");
+    }
+  };
+
+  const handleCopyServerUrl = async () => {
+    try {
+      await navigator.clipboard.writeText(endpointUrl);
+      setCopiedServerUrl(true);
+      toast.success("MCP server URL copied.");
+      setTimeout(() => setCopiedServerUrl(false), 2000);
+    } catch {
+      toast.error("Could not copy URL.");
     }
   };
 
@@ -475,7 +493,7 @@ export const McpTokensCard: React.FC<McpTokensCardProps> = ({ initialTokens }) =
                 Quick Client Configuration
               </h3>
               <p className="text-[11px] text-[#6b7280]">
-                Replace <code className="font-mono">&lt;YOUR_SOCIAL_HUB_MCP_TOKEN&gt;</code> with your token. Browser OAuth 2.1 + PKCE discovery is live for Claude.ai / ChatGPT via <code className="font-mono">/.well-known/oauth-protected-resource</code>.
+                Replace <code className="font-mono">&lt;YOUR_SOCIAL_HUB_MCP_TOKEN&gt;</code> with your token (for Codex, export <code className="font-mono">SOCIAL_HUB_MCP_TOKEN</code> in your shell).
               </p>
             </div>
             <button
@@ -501,6 +519,7 @@ export const McpTokensCard: React.FC<McpTokensCardProps> = ({ initialTokens }) =
             {(
               [
                 { id: "antigravity", label: "Antigravity" },
+                { id: "codex", label: "Codex" },
                 { id: "cursor", label: "Cursor" },
                 { id: "claude_code", label: "Claude Code" },
                 { id: "gemini_cli", label: "Gemini CLI" },
@@ -524,6 +543,66 @@ export const McpTokensCard: React.FC<McpTokensCardProps> = ({ initialTokens }) =
           <pre className="p-3 rounded-[4px] bg-[#0f172a] text-[#e2e8f0] text-[11.5px] font-mono overflow-x-auto leading-relaxed">
             {snippet}
           </pre>
+        </div>
+
+        {/* Custom Connector Apps (OAuth 2.1 + PKCE) */}
+        <div className="pt-4 border-t border-[#e5e7eb] space-y-3">
+          <div className="space-y-1">
+            <h3 className="text-[12.5px] font-semibold text-[#111827]">
+              Custom Connectors (Claude.ai, ChatGPT &amp; Gemini)
+            </h3>
+            <p className="text-[11px] text-[#6b7280]">
+              No manual token needed for OAuth 2.1 connectors — paste the Server URL below, choose <strong>OAuth</strong>, and approve scopes on Social-Hub&apos;s consent screen.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <code className="flex-1 px-3 py-2 rounded-[4px] bg-[#fafafa] border border-[#e5e7eb] font-mono text-[11.5px] text-[#111827] break-all">
+              {endpointUrl}
+            </code>
+            <button
+              type="button"
+              onClick={() => void handleCopyServerUrl()}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-[4px] border border-[#e5e7eb] bg-white text-[11.5px] font-medium text-[#111827] hover:bg-[#fafafa] cursor-pointer shrink-0"
+            >
+              {copiedServerUrl ? (
+                <>
+                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Copied URL</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>Copy URL</span>
+                </>
+              )}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+            <div className="p-3 rounded-[4px] border border-[#e5e7eb] bg-[#fafafa] space-y-1">
+              <p className="text-[12px] font-semibold text-[#111827]">Claude.ai / Mobile</p>
+              <p className="text-[11px] text-[#6b7280] leading-snug">
+                <strong>Customize &rarr; Connectors &rarr; + Add &rarr; Add custom connector</strong>. Paste the URL above, choose <strong>OAuth</strong> (Automatic registration / DCR), and confirm callback domain is <code className="font-mono text-[#111827]">claude.ai</code>.
+              </p>
+            </div>
+            <div className="p-3 rounded-[4px] border border-[#e5e7eb] bg-[#fafafa] space-y-1">
+              <p className="text-[12px] font-semibold text-[#111827]">ChatGPT</p>
+              <p className="text-[11px] text-[#6b7280] leading-snug">
+                <strong>chatgpt.com &rarr; Plugins / Workspace settings &rarr; Add custom MCP server</strong>. Paste the URL above, choose <strong>OAuth</strong>, and confirm callback domain is <code className="font-mono text-[#111827]">chatgpt.com</code>.
+              </p>
+            </div>
+            <div className="p-3 rounded-[4px] border border-[#e5e7eb] bg-[#fafafa] space-y-1">
+              <p className="text-[12px] font-semibold text-[#111827]">Gemini</p>
+              <p className="text-[11px] text-[#6b7280] leading-snug">
+                For <strong>Gemini Team / Enterprise</strong>, add the URL as a custom Streamable HTTP connector (<code className="font-mono text-[#111827]">vertexaisearch.cloud.google.com</code>). For personal use, use the <strong>Gemini CLI</strong> tab above.
+              </p>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200/80 rounded-[4px] px-3 py-2 leading-snug">
+            <strong>Verify before authorizing:</strong> Always check the callback domain shown on the consent screen (not just the client name). Leave <code className="font-mono">mcp:delete</code> unchecked unless you explicitly need it.
+          </p>
         </div>
       </div>
 

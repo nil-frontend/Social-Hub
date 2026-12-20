@@ -26,7 +26,7 @@ Social-Hub exposes a hardened **Model Context Protocol (MCP)** server over **Str
 
 ## 2. Authentication Modes
 
-### Mode A: Scoped Bearer Token (PAT) — Antigravity, Cursor, Gemini CLI, Claude Code
+### Mode A: Scoped Bearer Token (PAT) — Antigravity, Codex, Cursor, Gemini CLI, Claude Code
 1. Open **Social-Hub → Settings → AI & MCP Connections**.
 2. Choose a name, mandatory expiry (`7`, `30`, `90`, `180`, or `365` days), and least-privilege scopes (`mcp:delete` is **off by default**).
 3. Copy the plaintext `sh_mcp_...` token (**shown once**; stored strictly as a SHA-256 hash).
@@ -44,8 +44,23 @@ Social-Hub exposes a hardened **Model Context Protocol (MCP)** server over **Str
 }
 ```
 
-### Mode B: OAuth 2.1 + PKCE (`S256`) — Claude.ai Web, ChatGPT Connectors
-Point the remote connector at `https://social-hub.nilstudio.dpdns.org/api/mcp`. On `401`, the `WWW-Authenticate` header advertises `resource_metadata`, guiding the client through dynamic registration and `/oauth/mcp-consent`. OAuth-granted connections appear alongside PATs in **Settings → AI & MCP Connections** and can be revoked instantly.
+**OpenAI Codex (`~/.codex/config.toml`):**
+```toml
+[mcp_servers.social-hub]
+url = "https://social-hub.nilstudio.dpdns.org/api/mcp"
+bearer_token_env_var = "SOCIAL_HUB_MCP_TOKEN"
+```
+
+### Mode B: Custom Connectors (OAuth 2.1 + PKCE `S256`) — Claude.ai, ChatGPT & Gemini
+Point the remote connector at `https://social-hub.nilstudio.dpdns.org/api/mcp` and select **OAuth**. On `401`, the `WWW-Authenticate` header advertises `resource_metadata`, guiding the client through dynamic registration and `/oauth/mcp-consent`.
+
+| App | Where to Add | Expected Callback Domain |
+| :--- | :--- | :--- |
+| **Claude.ai / Mobile** | Customize → Connectors → + Add → Add custom connector | `claude.ai` (`/api/mcp/auth_callback`) |
+| **ChatGPT** | `chatgpt.com` → Plugins / Workspace settings → Add custom MCP server | `chatgpt.com` |
+| **Gemini Team / Enterprise** | Team console → Custom MCP server (personal: use Gemini CLI) | `vertexaisearch.cloud.google.com` |
+
+OAuth-granted connections appear alongside PATs in **Settings → AI & MCP Connections** and can be revoked instantly. Always verify the callback domain on the consent screen before clicking **Authorize**.
 
 ---
 
