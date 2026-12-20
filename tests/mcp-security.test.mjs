@@ -253,9 +253,13 @@ test("Audit regressions: streaming body cap, bridge exit/redirect guards, and re
   assert.match(pubSrc, /if \(remoteDeleteFailed\)/);
   assert.match(pubSrc, /REMOTE_DELETE_BUFFER_MS/);
 
-  // MCP serverInfo exposes public icons + RFC 7591 DCR accepts optional client_name and up to 10 redirect_uris
-  assert.match(readText("src/lib/mcp/server.ts"), /icon-192x192\.png/);
-  assert.match(readText("src/lib/mcp/server.ts"), /websiteUrl:/);
+  // MCP serverInfo exposes public PNG icons only + public/favicon.ico exists (no 404 fallback)
+  const serverSrc = readText("src/lib/mcp/server.ts");
+  assert.match(serverSrc, /icon-192x192\.png/);
+  assert.match(serverSrc, /icon-512x512\.png/);
+  assert.equal(/logo\.svg/.test(serverSrc), false);
+  assert.match(serverSrc, /websiteUrl:/);
+  assert.equal(fs.existsSync(path.join(ROOT, "public/favicon.ico")), true);
   assert.match(
     readText("src/app/api/oauth/mcp/register/route.ts"),
     /client_name: z\.string\(\)\.trim\(\)\.max\(100\)\.nullish\(\)/

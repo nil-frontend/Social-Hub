@@ -42,11 +42,6 @@ export function createSocialHubMcpServer(
               mimeType: "image/png",
               sizes: ["512x512"],
             },
-            {
-              src: `${safeBaseUrl}/logo.svg`,
-              mimeType: "image/svg+xml",
-              sizes: ["any"],
-            },
           ],
         }
       : {}),
