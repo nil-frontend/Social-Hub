@@ -105,17 +105,17 @@ Located in [gemini-client.ts](../src/lib/ai/gemini-client.ts) and [user-api-key.
 | `/reset-password` | Authenticated (Recovery Proof) | Password reset completion form guarded by one-time `sh_pw_recovery` HMAC proof cookie ([reset-password/page.tsx](../src/app/reset-password/page.tsx)) |
 | `/account-status` | Authenticated (Pending/Restricted) | Shows verification/approval/window restriction state & Sign Out |
 | `/privacy`, `/terms`, `/grievance`, `/data-deletion`, `/cookies` | Public | Indian DPDP Act 2023, IT Rules 2021, Meta/Google API & storage compliance pages |
-| `/dashboard` | Protected (Approved) | Workspace metrics, IG tester notice, connected channel summary & recent tasks |
+| `/dashboard` | Protected (Approved) | Workspace metrics, IG/FB tester notices, connected channel summary & recent tasks |
 | `/upload` | Protected (Approved) | Single Studio, 15-video Batch Queue, paginated Saved Drafts (`12/page`), YouTube playlists with tab-switch error retry |
 | `/calendar` | Protected (Approved) | Monthly schedule grid with live reschedule/cancel sync |
-| `/channels` | Protected (Approved) | Connect/pause/disconnect (`ConfirmModal`) channels, self-healing avatars & IG tester queue |
+| `/channels` | Protected (Approved) | Connect/pause/disconnect (`ConfirmModal`) channels, self-healing avatars & IG/FB tester queues |
 | `/analytics` | Protected (Approved) | Cross-platform engagement KPIs, timelines & paginated Content Leaderboard (`15/page`) |
 | `/history` | Protected (Approved) | Server-paginated task log (`20/page`, `?page=`) with **All Activity \| Bulk Scheduled** switcher, status badges, structured error hints, **Report Error** shortcut & scheduled IG retry |
 | `/history/batches` | Protected (Approved) | Bulk Scheduled Uploads manager with status filters (`All`, `Active / Scheduled`, `Completed Live`, `Has Failed`), expandable previews & guarded **Delete Batch** (non-live scheduled only) |
 | `/history/batches/[batchId]` | Protected (Approved) | Full batch editor for unposted videos: title, description, tags, YouTube custom thumbnail (`/api/youtube/thumbnail/set`), auto-stagger rescheduler, live/failed/processing locks & error diagnostics |
 | `/feedback` | Protected (Approved) | Unified **Bug Report** (pre-filled & editable from failed drops) & **Feature Request** submission portal + status tracker |
 | `/settings` | Protected (Approved) | Display name, password change/reset email, BYOK Gemini key, Danger Zone account delete & PWA card |
-| `/admin` | Protected (Super Admin) | Paginated (`20/page`) user approval/date-window console, IG tester queue, **Errors & Reports** triage tab & audit logs |
+| `/admin` | Protected (Super Admin) | Paginated (`20/page`) user approval/date-window console, IG & FB tester queues, **Errors & Reports** triage tab & audit logs |
 
 ### API Routes (`src/app/api/**/route.ts`)
 | Route | Method | Auth / Rate Limit | Purpose |
@@ -151,9 +151,10 @@ Located in [gemini-client.ts](../src/lib/ai/gemini-client.ts) and [user-api-key.
 
 ### Server Actions (`src/app/actions/*.ts`)
 - [auth.ts](../src/app/actions/auth.ts): `getCurrentUser` (`React.cache`), `signIn`, `signUp`, `requestPasswordReset`, `completePasswordReset`, `signInWithGoogle`, `signOut`.
-- [admin.ts](../src/app/actions/admin.ts): `getAdminDashboardDataAction`, `updateUserApprovalAction`, `updateUserAccessWindowAction`, `updateInstagramTesterRequestAction`, `updateUserRoleAction`, `updateErrorReportStatusAction`.
+- [admin.ts](../src/app/actions/admin.ts): `getAdminDashboardDataAction`, `updateUserApprovalAction`, `updateUserAccessWindowAction`, `updateInstagramTesterRequestAction`, `updateFacebookTesterRequestAction`, `updateUserRoleAction`, `updateErrorReportStatusAction`.
 - [error-reports.ts](../src/app/actions/error-reports.ts): `submitErrorReportAction`, `getMyErrorReportsAction`, `getTaskPrefillForReportAction`.
 - [instagram-requests.ts](../src/app/actions/instagram-requests.ts): `getMyInstagramTesterRequestsAction`, `submitInstagramTesterRequestAction`, `cancelInstagramTesterRequestAction`.
+- [facebook-requests.ts](../src/app/actions/facebook-requests.ts): `getMyFacebookTesterRequestsAction`, `submitFacebookTesterRequestAction`, `cancelFacebookTesterRequestAction`.
 - [channels.ts](../src/app/actions/channels.ts): `getConnectedChannels`, `disconnectChannel`, `toggleChannelActive`.
 - [drafts.ts](../src/app/actions/drafts.ts): `saveVideoDraft`, `saveBatchDraft`, `getVideoDrafts` (filters out already-dispatched rows), `deleteVideoDraft`.
 - [batch.ts](../src/app/actions/batch.ts): `saveBatchVideoDrafts`, `cancelBatchDraftsAction` (max 15 items/request).
@@ -165,5 +166,5 @@ Located in [gemini-client.ts](../src/lib/ai/gemini-client.ts) and [user-api-key.
 - [settings.ts](../src/app/actions/settings.ts): `getUserSettingsData`, `updateDisplayNameAction`, `updatePasswordAction`, `sendPasswordResetEmailAction`, `saveAndVerifyGeminiKeyAction`, `removeGeminiKeyAction`, `deleteOwnAccountAction`.
 
 ### PWA & Offline Architecture
-- [manifest.ts](../src/app/manifest.ts) & [public/sw.js](../public/sw.js) (`social-hub-shell-v2`): installable desktop/mobile PWA with `/offline.html` fallback for offline navigation; skips `/_next/static/*` cache on `localhost`/`127.0.0.1` dev servers and never caches `/api/`, `/auth/`, `_rsc`, or authenticated HTML pages.
+- [manifest.ts](../src/app/manifest.ts) & [public/sw.js](../public/sw.js) (`social-hub-shell-v3`): installable desktop/mobile PWA with `/offline.html` fallback for offline navigation; skips `/_next/static/*` cache on `localhost`/`127.0.0.1` dev servers and never caches `/api/`, `/auth/`, `_rsc`, or authenticated HTML pages.
 - [pwa-provider.tsx](../src/components/providers/pwa-provider.tsx): Tracks live `navigator.onLine` / `offline` events for real-time offline banners, purges legacy `v1` caches, and surfaces `InstallAppButton`.

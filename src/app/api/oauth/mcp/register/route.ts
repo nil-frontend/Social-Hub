@@ -111,9 +111,10 @@ export async function POST(request: NextRequest) {
   for (const rawUri of parsed.data.redirect_uris) {
     const cleanUri = validateOAuthRedirectUri(rawUri);
     if (!cleanUri) {
+      const safeClientName = clientName.replace(/[^\x20-\x7E]/g, "").slice(0, 60);
       console.warn("[MCP OAuth Register] Rejected redirect_uri:", {
         ipHash,
-        clientName,
+        clientName: safeClientName,
         uri: summarizeRejectedUri(rawUri),
       });
       return NextResponse.json(

@@ -120,6 +120,20 @@ erDiagram
         timestamptz updated_at
     }
 
+    FACEBOOK_TESTER_REQUESTS {
+        uuid id PK
+        uuid user_id FK
+        text facebook_profile_id
+        text submitted_input
+        text status "pending_admin | invite_sent | connected | rejected"
+        text admin_note
+        timestamptz invited_at
+        timestamptz connected_at
+        uuid reviewed_by FK
+        timestamptz created_at
+        timestamptz updated_at
+    }
+
     ADMIN_AUDIT_LOGS {
         uuid id PK
         uuid admin_id FK
@@ -166,6 +180,7 @@ Every table in `public` and `storage` has **Row Level Security enabled**. In add
 | `public.video_drafts` | None | `ALL` (`SELECT`, `INSERT`, `UPDATE`, `DELETE`) scoped strictly to `auth.uid() = user_id` and `current_user_access_allowed()` | Full access |
 | `public.publish_tasks` | None | `ALL` scoped to `auth.uid() = user_id` and `current_user_access_allowed()`, protected by `trg_publish_tasks_tenant_integrity` trigger | Full access (background workers & RPC claims) |
 | `public.instagram_tester_requests` | None | `SELECT` own rows; `INSERT` restricted (`user_id, instagram_username, submitted_input`, `status = 'pending_admin'`); `DELETE` own `'pending_admin'` rows only when `current_user_access_allowed()` | Full access (admin invite/reject & OAuth sync) |
+| `public.facebook_tester_requests` | None | `SELECT` own rows (excl. `reviewed_by`); `INSERT` restricted (`user_id, facebook_profile_id, submitted_input`, `status = 'pending_admin'`); `DELETE` own `'pending_admin'` rows only when `current_user_access_allowed()` | Full access (admin invite/connect/reject & OAuth `/me` sync) |
 | `public.error_reports` | None | `SELECT` own rows; `INSERT` own rows (`status = 'open'`) when `current_user_access_allowed()` | Full access (admin triage status & replies) |
 | `public.admin_audit_logs` | None | None (`REVOKE ALL` + RLS enabled with no client policies) | Full access (`admin.ts` audit trail) |
 | `public.rate_limit_buckets` | None | None (`REVOKE ALL` + RLS enabled with no client policies) | Full access via `check_rate_limit()` |
@@ -230,6 +245,7 @@ Runs `BEFORE INSERT OR UPDATE` on `public.publish_tasks` via `enforce_publish_ta
 | [20261220000000_mcp_tokens_and_audit.sql](../supabase/migrations/20261220000000_mcp_tokens_and_audit.sql) | Adds `mcp_api_tokens` (SHA-256 hash revoked from client reads, mandatory expiry `<= 365d`), `mcp_audit_logs` (`service_role` only), and `verify_mcp_api_token()` RPC |
 | [20261221000000_mcp_oauth.sql](../supabase/migrations/20261221000000_mcp_oauth.sql) | Adds `service_role`-only `mcp_oauth_clients` and `mcp_oauth_codes` (mandatory PKCE `S256`, 5m single-use hashed codes) for RFC 9728 / OAuth 2.1 discovery |
 | [20261221010000_mcp_oauth_redirect_uris_limit.sql](../supabase/migrations/20261221010000_mcp_oauth_redirect_uris_limit.sql) | Relaxes `mcp_oauth_clients.redirect_uris` cap from `1..5` to `1..10` for RFC 7591 DCR interoperability (e.g., Gemini callbacks) |
+| [20261226000000_facebook_tester_requests.sql](../supabase/migrations/20261226000000_facebook_tester_requests.sql) | Adds `public.facebook_tester_requests` with strict RLS, column-level least-privilege grants, partial unique active index, and admin approval statuses |
 
 > **Note (Phase 19 replica parity):** `public.error_reports`, `admin_audit_logs.target_report_id`, `publish_tasks.error_{code,stage,details}`, and the `next_retry_at` claim/dispatch filters live in [full_production_schema.sql](./database/full_production_schema.sql) and live production, but were applied directly without a standalone file in `supabase/migrations/`. Always bootstrap fresh databases from `docs/database/full_production_schema.sql`.
 

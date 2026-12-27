@@ -84,8 +84,10 @@ NEXT_PUBLIC_APP_URL=https://social-hub.nilstudio.dpdns.org
 
 ## Step 6: Connect Facebook Page in Social-Hub
 
+> **Development Mode Tester Onboarding:** While the Meta app is in Development Mode, invited creators first submit their personal **Facebook Profile ID**, username, or profile URL in `/channels` (**Facebook Tester Verification Queue**). Once an admin adds the profile under Meta **App Roles → Testers** and marks the request **Invite Sent**, the creator accepts the invite at `https://developers.facebook.com/requests/` before clicking **Add Facebook**.
+
 1. Open Social-Hub and navigate to `/channels`.
-2. Click **+ Add Facebook Page** (Blue button).
+2. Click **Add Facebook** (opens the pre-connect checklist modal).
 3. Facebook will prompt you to select which Pages you want Social-Hub to manage.
 4. Confirm permissions (`pages_show_list`, `pages_manage_posts`, `pages_read_engagement`, `read_insights`).
 5. You will be redirected back to `/channels?status=facebook_connected`.

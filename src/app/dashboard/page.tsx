@@ -5,10 +5,12 @@ import { AppleButton } from "@/components/ui/apple/button";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { InstagramTesterBanner } from "@/components/dashboard/instagram-tester-banner";
+import { FacebookTesterBanner } from "@/components/dashboard/facebook-tester-banner";
 import { LocalTime } from "@/components/ui/local-time";
 import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { getConnectedChannels } from "@/app/actions/channels";
 import { getMyInstagramTesterRequestsAction } from "@/app/actions/instagram-requests";
+import { getMyFacebookTesterRequestsAction } from "@/app/actions/facebook-requests";
 import { getPublishStats, getPublishHistory } from "@/app/actions/tasks";
 import { sanitizeSafeHttpUrl } from "@/lib/storage/hosted-url";
 import { resolveEffectiveTaskStatus } from "@/lib/utils/task-status";
@@ -29,11 +31,12 @@ import {
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  const [channels, stats, history, igRequests] = await Promise.all([
+  const [channels, stats, history, igRequests, fbRequests] = await Promise.all([
     getConnectedChannels(),
     getPublishStats(),
     getPublishHistory(5),
     getMyInstagramTesterRequestsAction(),
+    getMyFacebookTesterRequestsAction(),
   ]);
 
   const connectedIgHandles = new Set(
@@ -58,6 +61,10 @@ export default async function DashboardPage() {
       !connectedIgHandles.has(req.instagram_username.toLowerCase())
   );
 
+  const activeFbRequests = fbRequests.filter(
+    (req) => req.status === "pending_admin" || req.status === "invite_sent"
+  );
+
   const activeChannels = channels.filter((c) => c.is_active);
   const inactiveChannels = channels.filter((c) => !c.is_active);
   const recentTasks = history.slice(0, 5);
@@ -77,6 +84,7 @@ export default async function DashboardPage() {
     >
       <div className="space-y-6">
         <InstagramTesterBanner requests={activeIgRequests} />
+        <FacebookTesterBanner requests={activeFbRequests} />
 
         {inactiveChannels.length > 0 && (
           <AlertBanner

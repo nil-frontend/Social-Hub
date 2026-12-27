@@ -283,4 +283,24 @@ test("Audit regressions: streaming body cap, bridge exit/redirect guards, and re
     readText("src/components/oauth/ai-client-icon.tsx"),
     /oauth-redirect-test\.googleusercontent\.com/
   );
+
+  // V6.2 audit regressions: relay trust boundary, 503 RPC handling, cancel guard, cleanup & stdio
+  const aiIconSrc = readText("src/components/oauth/ai-client-icon.tsx");
+  const relayBlock = aiIconSrc.slice(aiIconSrc.indexOf("oauth-redirect.googleusercontent.com"));
+  assert.match(relayBlock.slice(0, 350), /isVerifiedBrand:\s*false/);
+  assert.match(relayBlock.slice(0, 350), /isSharedRelay:\s*true/);
+  assert.match(readText("src/app/api/oauth/mcp/register/route.ts"), /replace\(\/\[\^\\x20-\\x7E\]\/g/);
+  assert.match(readText("src/lib/mcp/oauth.ts"), /canonical\.length > 1024/);
+  assert.match(readText("src/lib/mcp/auth.ts"), /mcpErrorResponse\(503,/);
+  assert.match(
+    readText("src/lib/mcp/services/publish-services.ts"),
+    /if \(cancelledCount > 0 && !hadSkippedOrFailed/
+  );
+  assert.match(readText("src/app/oauth/mcp-consent/page.tsx"), /Array\.isArray\(sp\[k\]\)/);
+  assert.match(readText("src/app/api/oauth/mcp/token/route.ts"), /const burnCode = async/);
+  assert.match(readText("src/app/api/workers/storage/cleanup/route.ts"), /const pruneMcpRetention = async/);
+  const stdioSrc = readText("packages/social-hub-mcp-stdio/index.mjs");
+  assert.match(stdioSrc, /process\.stdout\.on\("error"/);
+  assert.match(stdioSrc, /AbortSignal\.timeout\(65_000\)/);
+  assert.match(stdioSrc, /EPIPE/);
 });

@@ -17,6 +17,8 @@ export type InstagramTesterRequestStatus =
   | "connected"
   | "rejected";
 
+export type FacebookTesterRequestStatus = InstagramTesterRequestStatus;
+
 export interface Profile {
   id: string;
   email: string;
@@ -42,6 +44,20 @@ export interface InstagramTesterRequest {
   instagram_username: string;
   submitted_input: string;
   status: InstagramTesterRequestStatus;
+  admin_note: string | null;
+  invited_at: string | null;
+  connected_at: string | null;
+  reviewed_by?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface FacebookTesterRequest {
+  id: string;
+  user_id: string;
+  facebook_profile_id: string;
+  submitted_input: string;
+  status: FacebookTesterRequestStatus;
   admin_note: string | null;
   invited_at: string | null;
   connected_at: string | null;

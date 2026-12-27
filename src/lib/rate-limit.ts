@@ -34,6 +34,12 @@ export const RATE_LIMITS = {
   UPLOAD_INIT: { scope: "upload:init", maxRequests: 25, windowSeconds: 300 },
   UPLOAD_PROXY: { scope: "upload:proxy", maxRequests: 120, windowSeconds: 60 },
   DRAFT_MUTATION: { scope: "drafts:mutate", maxRequests: 40, windowSeconds: 60 },
+  TESTER_REQUEST_SUBMIT: {
+    scope: "tester:submit",
+    maxRequests: 10,
+    windowSeconds: 600,
+    failClosed: true,
+  },
   ANALYTICS_READ: { scope: "analytics:read", maxRequests: 20, windowSeconds: 60 },
   YOUTUBE_PLAYLISTS_READ: { scope: "yt:playlists", maxRequests: 60, windowSeconds: 60 },
   AVATAR_REFRESH: { scope: "channels:avatar_refresh", maxRequests: 30, windowSeconds: 60 },

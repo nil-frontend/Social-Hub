@@ -37,12 +37,17 @@ const EXTRA_STORAGE_HOST = (process.env.SOCIAL_HUB_STORAGE_HOST || "")
   .toLowerCase();
 
 function logErr(msg) {
-  const safe = String(msg || "").replace(
-    /sh_mcp_[A-Za-z0-9_-]+/g,
-    "sh_mcp_[REDACTED]"
-  );
+  const safe = String(msg || "")
+    .replace(/sh_mcp_[A-Za-z0-9_-]+/g, "sh_mcp_[REDACTED]")
+    .replace(/([?&]token=)[^&\s]+/gi, "$1[REDACTED]");
   process.stderr.write(`[social-hub-mcp-stdio] ${safe}\n`);
 }
+
+process.stdout.on("error", (err) => {
+  if (err && err.code === "EPIPE") {
+    process.exit(0);
+  }
+});
 
 function isLoopbackHost(hostname) {
   const lower = hostname.toLowerCase();
@@ -218,6 +223,7 @@ async function handleLocalVideoUpload(msg) {
         Accept: "application/json",
       },
       body: JSON.stringify(signPayload),
+      redirect: "error",
       signal: AbortSignal.timeout(30_000),
     });
     signJson = await signRes.json().catch(() => ({}));
@@ -248,6 +254,10 @@ async function handleLocalVideoUpload(msg) {
     stream.on("error", (err) => {
       logErr(`Read stream error: ${err instanceof Error ? err.message : "unknown"}`);
     });
+    const uploadTimeoutMs = Math.max(
+      120_000,
+      Math.min(600_000, Math.ceil(stat.size / (128 * 1024)) * 1000)
+    );
     const putRes = await fetch(signJson.signedUrl, {
       method: "PUT",
       headers: {
@@ -257,10 +267,11 @@ async function handleLocalVideoUpload(msg) {
       body: stream,
       duplex: "half",
       redirect: "error",
-      signal: AbortSignal.timeout(120_000),
+      signal: AbortSignal.timeout(uploadTimeoutMs),
     });
 
     if (!putRes.ok) {
+      await putRes.body?.cancel?.().catch(() => {});
       return makeToolError(
         msg.id,
         `Storage upload failed with HTTP ${putRes.status}. Note: Supabase free tier caps single files at 50 MB.`
@@ -303,7 +314,8 @@ async function forwardToRemoteMcp(msg) {
         Accept: "application/json, text/event-stream",
       },
       body: JSON.stringify(msg),
-      signal: AbortSignal.timeout(30_000),
+      redirect: "error",
+      signal: AbortSignal.timeout(65_000),
     });
 
     if (msg.id === undefined && (res.status === 202 || res.status === 204)) {
@@ -329,7 +341,11 @@ async function forwardToRemoteMcp(msg) {
     parsed = JSON.parse(rawText);
   } catch {
     return msg.id !== undefined
-      ? makeRpcError(msg.id, -32700, `Non-JSON response from MCP server (HTTP ${res.status}).`)
+      ? makeRpcError(
+          msg.id,
+          -32000,
+          `Non-JSON response from MCP server (HTTP ${res.status}).`
+        )
       : null;
   }
 

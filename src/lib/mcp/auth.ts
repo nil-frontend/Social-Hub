@@ -224,7 +224,15 @@ export async function authenticateMcpRequest(
       p_token_hash: tokenHash,
     });
 
-    if (error || !Array.isArray(data) || data.length === 0) {
+    if (error) {
+      console.error("[MCP Auth] Token verification RPC error:", error.message);
+      return {
+        ok: false,
+        response: mcpErrorResponse(503, "MCP authentication service unavailable."),
+      };
+    }
+
+    if (!Array.isArray(data) || data.length === 0) {
       return { ok: false, response: await recordFailure("invalid_or_inactive") };
     }
 

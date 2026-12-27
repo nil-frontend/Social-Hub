@@ -7,6 +7,7 @@ import {
   exchangeCodeForUserToken,
   exchangeForLongLivedUserToken,
   fetchFacebookPagesOnly,
+  syncConnectedFacebookTesterRequests,
 } from "@/lib/meta/oauth";
 import { encryptToken } from "@/lib/crypto";
 import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
@@ -116,6 +117,8 @@ export async function GET(request: NextRequest) {
         throw upsertErr;
       }
     }
+
+    await syncConnectedFacebookTesterRequests(admin, user.id, longLived.access_token);
 
     channelsUrl.searchParams.set("status", "facebook_connected");
     channelsUrl.searchParams.set("connected_pages", String(pages.length));

@@ -242,6 +242,12 @@ export const adminIgRequestActionSchema = z.object({
   note: z.string().trim().max(300).optional().nullable(),
 });
 
+export const adminFbRequestActionSchema = z.object({
+  requestId: uuidSchema,
+  status: z.enum(["invite_sent", "connected", "rejected"]),
+  note: z.string().trim().max(300).optional().nullable(),
+});
+
 export const adminRoleChangeSchema = z.object({
   targetUserId: uuidSchema,
   role: z.enum(["user", "admin"]),

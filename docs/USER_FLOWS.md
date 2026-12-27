@@ -154,6 +154,7 @@ sequenceDiagram
 
 ---
 
-## 7. Admin Approval & Instagram Tester Onboarding Flow (`/admin`)
+## 7. Admin Approval & Meta Tester Onboarding Flow (`/admin`)
 - New sign-ups confirm their email and wait on `/account-status` (`approval_status = 'pending'`) until an allowlisted Super Admin approves or sets a `[access_starts_at, access_expires_at]` UTC window on `/admin` (logged to `admin_audit_logs`).
 - Creators wanting Instagram access submit their handle on `/channels` (`submitInstagramTesterRequestAction`) → Admin invites & marks `invite_sent` → Creator accepts Meta Website Permissions → OAuth callback automatically updates matching requests to `connected`.
+- Creators wanting Facebook Page access submit their personal Facebook Profile ID, username, or profile URL on `/channels` (`submitFacebookTesterRequestAction`, validated with zero SSRF via `parseFacebookProfileInput`) → Admin adds them under Meta App Roles & marks `invite_sent` → Creator accepts at `developers.facebook.com/requests` → OAuth callback best-effort auto-resolves matching app-scoped numeric IDs via `/me?fields=id` (or admin clicks **Mark Connected**).

@@ -112,13 +112,42 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const pruneMcpRetention = async (): Promise<boolean> => {
+      try {
+        const nowIso = new Date().toISOString();
+        const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+        const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
+        const results = await Promise.all([
+          admin.from("mcp_oauth_codes").delete().lt("expires_at", oneHourAgo),
+          admin.from("mcp_oauth_clients").delete().lt("expires_at", nowIso),
+          admin.from("mcp_audit_logs").delete().lt("created_at", ninetyDaysAgo),
+        ]);
+        const errors = results.map((r) => r.error).filter(Boolean);
+        if (errors.length > 0) {
+          console.warn(
+            "[Worker Storage Cleanup] MCP retention prune errors:",
+            errors.map((e) => e?.message)
+          );
+          return false;
+        }
+        return true;
+      } catch (mcpErr) {
+        console.warn("[Worker Storage Cleanup] MCP retention prune warning:", mcpErr);
+        return false;
+      }
+    };
+
     const activePaths = activeRes.paths;
     const cutoffMs = Date.now() - ORPHAN_MAX_AGE_MS;
 
     const listed = await listBucketObjectsRecursive(admin, "scheduled-videos", "");
     if (!listed.ok) {
       console.error("[Worker Storage Cleanup] Storage list error:", listed.error);
-      return NextResponse.json({ error: "Failed listing storage objects." }, { status: 500 });
+      const mcpPruned = await pruneMcpRetention();
+      return NextResponse.json(
+        { error: "Failed listing storage objects.", mcpPruned },
+        { status: 500 }
+      );
     }
 
     const stalePaths: string[] = [];
@@ -144,20 +173,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    let mcpPruned = false;
-    try {
-      const nowIso = new Date().toISOString();
-      const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-      const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000).toISOString();
-      await Promise.all([
-        admin.from("mcp_oauth_codes").delete().lt("expires_at", oneHourAgo),
-        admin.from("mcp_oauth_clients").delete().lt("expires_at", nowIso),
-        admin.from("mcp_audit_logs").delete().lt("created_at", ninetyDaysAgo),
-      ]);
-      mcpPruned = true;
-    } catch (mcpErr) {
-      console.warn("[Worker Storage Cleanup] MCP retention prune warning:", mcpErr);
-    }
+    const mcpPruned = await pruneMcpRetention();
 
     return NextResponse.json({ success: true, cleanedCount, orphanCount, mcpPruned });
   } catch (err: any) {

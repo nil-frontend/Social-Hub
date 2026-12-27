@@ -10,6 +10,7 @@ import {
   adminUserDecisionSchema,
   adminAccessWindowSchema,
   adminIgRequestActionSchema,
+  adminFbRequestActionSchema,
   adminRoleChangeSchema,
   adminErrorReportUpdateSchema,
 } from "@/lib/validation/schemas";
@@ -17,6 +18,7 @@ import { sanitizeErrorDetails } from "@/lib/utils/error-sanitizer";
 import type {
   Profile,
   InstagramTesterRequest,
+  FacebookTesterRequest,
   UserApprovalStatus,
   ErrorReport,
   ErrorReportStatus,
@@ -29,6 +31,11 @@ export interface AdminUserRow extends Profile {
 }
 
 export interface AdminIgRequestRow extends InstagramTesterRequest {
+  user_email: string;
+  user_name: string | null;
+}
+
+export interface AdminFbRequestRow extends FacebookTesterRequest {
   user_email: string;
   user_name: string | null;
 }
@@ -72,6 +79,7 @@ export interface AdminDashboardData {
   currentAdminId: string;
   users: AdminUserRow[];
   igRequests: AdminIgRequestRow[];
+  fbRequests: AdminFbRequestRow[];
   auditLogs: AdminAuditLogRow[];
   errorReports: AdminErrorReportRow[];
   failedTasks: AdminFailedTaskRow[];
@@ -194,6 +202,7 @@ export async function getAdminDashboardDataAction(): Promise<{
     const [
       profilesList,
       requestsList,
+      fbRequestsList,
       logsList,
       reportsList,
       failedTasksRes,
@@ -206,6 +215,10 @@ export async function getAdminDashboardDataAction(): Promise<{
       fetchPaginatedRows<InstagramTesterRequest>(
         "instagram_tester_requests",
         "id, user_id, instagram_username, submitted_input, status, admin_note, invited_at, connected_at, reviewed_by, created_at, updated_at"
+      ),
+      fetchPaginatedRows<FacebookTesterRequest>(
+        "facebook_tester_requests",
+        "id, user_id, facebook_profile_id, submitted_input, status, admin_note, invited_at, connected_at, reviewed_by, created_at, updated_at"
       ),
       fetchPaginatedRows<any>(
         "admin_audit_logs",
@@ -275,6 +288,15 @@ export async function getAdminDashboardDataAction(): Promise<{
       };
     });
 
+    const fbRequests: AdminFbRequestRow[] = fbRequestsList.map((req) => {
+      const owner = profileMap.get(req.user_id);
+      return {
+        ...req,
+        user_email: owner?.email || "Unknown user",
+        user_name: owner?.full_name || null,
+      };
+    });
+
     const auditLogs: AdminAuditLogRow[] = logsList.map((log) => ({
       id: log.id,
       admin_id: log.admin_id,
@@ -336,6 +358,7 @@ export async function getAdminDashboardDataAction(): Promise<{
         currentAdminId: auth.user.id,
         users,
         igRequests,
+        fbRequests,
         auditLogs,
         errorReports,
         failedTasks,
@@ -441,7 +464,8 @@ export async function updateUserApprovalAction(input: {
     .eq("id", targetUserId);
 
   if (updateErr) {
-    return { success: false, error: updateErr.message };
+    console.error("[Admin] Failed updating user approval:", updateErr.message);
+    return { success: false, error: "Could not update user approval status." };
   }
 
   await writeAdminAuditLog({
@@ -541,7 +565,8 @@ export async function updateUserAccessWindowAction(input: {
     .eq("id", targetUserId);
 
   if (updateErr) {
-    return { success: false, error: updateErr.message };
+    console.error("[Admin] Failed updating user access window:", updateErr.message);
+    return { success: false, error: "Could not update user access window." };
   }
 
   await writeAdminAuditLog({
@@ -621,7 +646,8 @@ export async function updateInstagramTesterRequestAction(input: {
     .eq("id", requestId);
 
   if (updateErr) {
-    return { success: false, error: updateErr.message };
+    console.error("[Admin] Failed updating Instagram tester request:", updateErr.message);
+    return { success: false, error: "Could not update Instagram tester request." };
   }
 
   await writeAdminAuditLog({
@@ -631,6 +657,111 @@ export async function updateInstagramTesterRequestAction(input: {
     targetRequestId: reqRow.id,
     details: {
       instagram_username: reqRow.instagram_username,
+      previous_status: reqRow.status,
+      new_status: status,
+      note: note?.trim() || null,
+    },
+  });
+
+  revalidatePath("/admin");
+  revalidatePath("/channels");
+  revalidatePath("/dashboard");
+  return { success: true };
+}
+
+export async function updateFacebookTesterRequestAction(input: {
+  requestId: string;
+  status: "invite_sent" | "connected" | "rejected";
+  note?: string | null;
+}): Promise<{ success: boolean; error?: string }> {
+  const auth = await requireAdminUser();
+  if (!auth.ok) {
+    return { success: false, error: auth.error };
+  }
+
+  const rl = await checkRateLimit(
+    RATE_LIMITS.DRAFT_MUTATION,
+    `admin:${auth.user.id}:fb_req_update`
+  );
+  if (!rl.allowed) {
+    return {
+      success: false,
+      error: `Please wait ${rl.retryAfterSeconds}s before updating requests.`,
+    };
+  }
+
+  const parsed = parseBody(adminFbRequestActionSchema, input);
+  if (!parsed.success) {
+    return { success: false, error: parsed.error };
+  }
+
+  const { requestId, status, note } = parsed.data;
+  const admin = createAdminClient();
+
+  const { data: reqRow, error: reqErr } = await admin
+    .from("facebook_tester_requests")
+    .select("id, user_id, facebook_profile_id, status, invited_at")
+    .eq("id", requestId)
+    .single();
+
+  if (reqErr || !reqRow) {
+    return { success: false, error: "Facebook tester request not found." };
+  }
+
+  const allowedTransitions: Record<string, Array<"invite_sent" | "connected" | "rejected">> = {
+    pending_admin: ["invite_sent", "rejected"],
+    invite_sent: ["connected", "rejected"],
+    connected: [],
+    rejected: [],
+  };
+
+  if (!allowedTransitions[reqRow.status]?.includes(status)) {
+    return {
+      success: false,
+      error: `Cannot move request from "${reqRow.status}" to "${status}".`,
+    };
+  }
+
+  const now = new Date().toISOString();
+  const { data: updated, error: updateErr } = await admin
+    .from("facebook_tester_requests")
+    .update({
+      status,
+      invited_at:
+        status === "invite_sent"
+          ? now
+          : status === "connected"
+          ? reqRow.invited_at || now
+          : reqRow.invited_at,
+      connected_at: status === "connected" ? now : null,
+      reviewed_by: auth.user.id,
+      admin_note: note?.trim() || null,
+      updated_at: now,
+    })
+    .eq("id", requestId)
+    .eq("status", reqRow.status)
+    .select("id")
+    .maybeSingle();
+
+  if (updateErr) {
+    console.error("[Admin] Failed updating Facebook tester request:", updateErr.message);
+    return { success: false, error: "Could not update Facebook tester request." };
+  }
+
+  if (!updated) {
+    return {
+      success: false,
+      error: "Request status changed concurrently. Refresh and try again.",
+    };
+  }
+
+  await writeAdminAuditLog({
+    adminId: auth.user.id,
+    action: `fb_tester_${status}`,
+    targetUserId: reqRow.user_id,
+    details: {
+      facebook_request_id: reqRow.id,
+      facebook_profile_id: reqRow.facebook_profile_id,
       previous_status: reqRow.status,
       new_status: status,
       note: note?.trim() || null,
@@ -722,7 +853,8 @@ export async function updateUserRoleAction(input: {
     .eq("id", targetUserId);
 
   if (updateErr) {
-    return { success: false, error: updateErr.message };
+    console.error("[Admin] Failed updating user role:", updateErr.message);
+    return { success: false, error: "Could not update user role." };
   }
 
   await writeAdminAuditLog({
@@ -803,7 +935,8 @@ export async function updateErrorReportStatusAction(input: {
     .eq("id", reportId);
 
   if (updateErr) {
-    return { success: false, error: updateErr.message };
+    console.error("[Admin] Failed updating error report status:", updateErr.message);
+    return { success: false, error: "Could not update report status." };
   }
 
   await writeAdminAuditLog({

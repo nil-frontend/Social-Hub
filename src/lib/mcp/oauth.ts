@@ -34,9 +34,11 @@ export function validateOAuthRedirectUri(rawUri: string): string | null {
   }
 
   if (parsed.username || parsed.password) return null;
-  if (parsed.protocol === "https:") return parsed.toString();
+  const canonical = parsed.toString();
+  if (canonical.length > 1024) return null;
+  if (parsed.protocol === "https:") return canonical;
   if (parsed.protocol === "http:" && isLoopbackHostname(parsed.hostname)) {
-    return parsed.toString();
+    return canonical;
   }
   return null;
 }

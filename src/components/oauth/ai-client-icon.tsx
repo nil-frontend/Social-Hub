@@ -18,6 +18,7 @@ export interface ResolvedAiClientMeta {
   displayLabel: string;
   isVerifiedBrand: boolean;
   isLoopback: boolean;
+  isSharedRelay: boolean;
 }
 
 function matchesDomain(hostname: string, domain: string): boolean {
@@ -38,6 +39,7 @@ export function resolveAiClientByOrigin(callbackOrigin: string): ResolvedAiClien
       displayLabel: "Custom Client",
       isVerifiedBrand: false,
       isLoopback: false,
+      isSharedRelay: false,
     };
   }
 
@@ -47,6 +49,7 @@ export function resolveAiClientByOrigin(callbackOrigin: string): ResolvedAiClien
       displayLabel: "Local Client",
       isVerifiedBrand: false,
       isLoopback: true,
+      isSharedRelay: false,
     };
   }
   if (matchesDomain(hostname, "chatgpt.com") || matchesDomain(hostname, "openai.com")) {
@@ -55,6 +58,7 @@ export function resolveAiClientByOrigin(callbackOrigin: string): ResolvedAiClien
       displayLabel: "ChatGPT",
       isVerifiedBrand: true,
       isLoopback: false,
+      isSharedRelay: false,
     };
   }
   if (matchesDomain(hostname, "claude.ai") || matchesDomain(hostname, "anthropic.com")) {
@@ -63,20 +67,32 @@ export function resolveAiClientByOrigin(callbackOrigin: string): ResolvedAiClien
       displayLabel: "Claude",
       isVerifiedBrand: true,
       isLoopback: false,
+      isSharedRelay: false,
     };
   }
   if (
     hostname === "gemini.google.com" ||
-    hostname === "vertexaisearch.cloud.google.com" ||
-    hostname === "oauth-redirect.googleusercontent.com" ||
-    hostname === "oauth-redirect-sandbox.googleusercontent.com" ||
-    hostname === "oauth-redirect-test.googleusercontent.com"
+    hostname === "vertexaisearch.cloud.google.com"
   ) {
     return {
       id: "gemini",
       displayLabel: "Gemini",
       isVerifiedBrand: true,
       isLoopback: false,
+      isSharedRelay: false,
+    };
+  }
+  if (
+    hostname === "oauth-redirect.googleusercontent.com" ||
+    hostname === "oauth-redirect-sandbox.googleusercontent.com" ||
+    hostname === "oauth-redirect-test.googleusercontent.com"
+  ) {
+    return {
+      id: "custom",
+      displayLabel: "Google OAuth Relay",
+      isVerifiedBrand: false,
+      isLoopback: false,
+      isSharedRelay: true,
     };
   }
   if (matchesDomain(hostname, "cursor.sh") || matchesDomain(hostname, "cursor.com")) {
@@ -85,6 +101,7 @@ export function resolveAiClientByOrigin(callbackOrigin: string): ResolvedAiClien
       displayLabel: "Cursor",
       isVerifiedBrand: true,
       isLoopback: false,
+      isSharedRelay: false,
     };
   }
   if (matchesDomain(hostname, "perplexity.ai")) {
@@ -93,6 +110,7 @@ export function resolveAiClientByOrigin(callbackOrigin: string): ResolvedAiClien
       displayLabel: "Perplexity",
       isVerifiedBrand: true,
       isLoopback: false,
+      isSharedRelay: false,
     };
   }
   if (matchesDomain(hostname, "github.com")) {
@@ -101,6 +119,7 @@ export function resolveAiClientByOrigin(callbackOrigin: string): ResolvedAiClien
       displayLabel: "GitHub",
       isVerifiedBrand: true,
       isLoopback: false,
+      isSharedRelay: false,
     };
   }
 
@@ -109,6 +128,7 @@ export function resolveAiClientByOrigin(callbackOrigin: string): ResolvedAiClien
     displayLabel: "External Client",
     isVerifiedBrand: false,
     isLoopback: false,
+    isSharedRelay: false,
   };
 }
 

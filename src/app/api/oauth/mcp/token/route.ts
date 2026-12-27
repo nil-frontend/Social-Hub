@@ -142,20 +142,22 @@ export async function POST(request: NextRequest) {
   const admin = createAdminClient();
   const codeHash = hashOAuthCode(code);
 
-  // Atomically consume single-use authorization code
-  const { data: consumedCode, error: consumeErr } = await admin
+  // Look up active authorization code first so transient 503/quota checks do not burn it prematurely
+  const { data: codeRow, error: lookupErr } = await admin
     .from("mcp_oauth_codes")
-    .update({ used_at: new Date().toISOString() })
+    .select(
+      "id, user_id, client_id, redirect_uri, scopes, code_challenge, resource, token_expiry_days"
+    )
     .eq("code_hash", codeHash)
     .eq("client_id", clientId)
     .is("used_at", null)
     .gt("expires_at", new Date().toISOString())
-    .select(
-      "id, user_id, client_id, redirect_uri, scopes, code_challenge, resource, token_expiry_days"
-    )
     .maybeSingle();
 
-  if (consumeErr || !consumedCode) {
+  if (lookupErr) {
+    return oauthError("server_error", "Could not validate authorization code.", 503);
+  }
+  if (!codeRow) {
     await writeMcpAuditLog({
       eventType: "auth_denied",
       outcome: "denied",
@@ -164,17 +166,28 @@ export async function POST(request: NextRequest) {
     return oauthError("invalid_grant", "Authorization code is invalid, expired, or already used.");
   }
 
+  const burnCode = async () => {
+    await admin
+      .from("mcp_oauth_codes")
+      .update({ used_at: new Date().toISOString() })
+      .eq("id", codeRow.id)
+      .is("used_at", null);
+  };
+
   const normalizedRedirectUri = validateOAuthRedirectUri(redirectUri);
-  if (!normalizedRedirectUri || consumedCode.redirect_uri !== normalizedRedirectUri) {
+  if (!normalizedRedirectUri || codeRow.redirect_uri !== normalizedRedirectUri) {
+    await burnCode();
     return oauthError("invalid_grant", "redirect_uri mismatch.");
   }
   const normResource = (r: string) => r.trim().replace(/\/+$/, "");
-  if (resource && consumedCode.resource && normResource(resource) !== normResource(consumedCode.resource)) {
+  if (resource && codeRow.resource && normResource(resource) !== normResource(codeRow.resource)) {
+    await burnCode();
     return oauthError("invalid_target", "resource parameter mismatch.");
   }
-  if (!verifyPkceS256(codeVerifier, consumedCode.code_challenge)) {
+  if (!verifyPkceS256(codeVerifier, codeRow.code_challenge)) {
+    await burnCode();
     await writeMcpAuditLog({
-      userId: consumedCode.user_id,
+      userId: codeRow.user_id,
       eventType: "auth_denied",
       outcome: "denied",
       details: { reason: "oauth_pkce_failed", ip_hash: ipHash },
@@ -185,17 +198,20 @@ export async function POST(request: NextRequest) {
   // Re-verify live workspace access approval / date-window gate
   const { data: allowed, error: allowedErr } = await admin.rpc(
     "is_user_access_allowed",
-    { p_user_id: consumedCode.user_id }
+    { p_user_id: codeRow.user_id }
   );
-  if (allowedErr || allowed !== true) {
+  if (allowedErr) {
+    return oauthError("server_error", "Could not verify workspace access.", 503);
+  }
+  if (allowed !== true) {
     return oauthError("access_denied", "Account is not currently approved for API access.", 403);
   }
 
-  // Verify active token cap (fail closed on DB errors)
+  // Verify active token cap (fail closed on DB errors without burning the code)
   const { count: activeCount, error: countErr } = await admin
     .from("mcp_api_tokens")
     .select("id", { count: "exact", head: true })
-    .eq("user_id", consumedCode.user_id)
+    .eq("user_id", codeRow.user_id)
     .is("revoked_at", null)
     .gt("expires_at", new Date().toISOString());
 
@@ -217,20 +233,43 @@ export async function POST(request: NextRequest) {
     .gt("expires_at", new Date().toISOString())
     .maybeSingle();
 
-  if (clientErr || !clientRow) {
+  if (clientErr) {
+    return oauthError("server_error", "Could not verify OAuth client registration.", 503);
+  }
+  if (!clientRow) {
     return oauthError("invalid_client", "OAuth client is unknown or expired.", 401);
   }
 
   const allowedSet = new Set<string>(MCP_SCOPES);
-  const scopes = ((consumedCode.scopes as string[]) || []).filter((s): s is McpScope =>
+  const scopes = ((codeRow.scopes as string[]) || []).filter((s): s is McpScope =>
     allowedSet.has(s)
   );
   if (scopes.length === 0) {
     return oauthError("invalid_scope", "No valid scopes associated with authorization code.");
   }
 
-  const expiryDays = [7, 30, 90].includes(Number(consumedCode.token_expiry_days))
-    ? Number(consumedCode.token_expiry_days)
+  // Atomically consume single-use code right before issuing the access token
+  const { data: consumedCode, error: consumeErr } = await admin
+    .from("mcp_oauth_codes")
+    .update({ used_at: new Date().toISOString() })
+    .eq("id", codeRow.id)
+    .is("used_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .select("id")
+    .maybeSingle();
+
+  if (consumeErr || !consumedCode) {
+    await writeMcpAuditLog({
+      userId: codeRow.user_id,
+      eventType: "auth_denied",
+      outcome: "denied",
+      details: { reason: "oauth_code_replay_or_expired", ip_hash: ipHash },
+    });
+    return oauthError("invalid_grant", "Authorization code is invalid, expired, or already used.");
+  }
+
+  const expiryDays = [7, 30, 90].includes(Number(codeRow.token_expiry_days))
+    ? Number(codeRow.token_expiry_days)
     : 30;
   const expiresInSeconds = expiryDays * 24 * 60 * 60;
   const expiresAtIso = new Date(Date.now() + expiresInSeconds * 1000).toISOString();
@@ -243,7 +282,7 @@ export async function POST(request: NextRequest) {
   const { data: insertedToken, error: insertErr } = await admin
     .from("mcp_api_tokens")
     .insert({
-      user_id: consumedCode.user_id,
+      user_id: codeRow.user_id,
       name: tokenName,
       token_prefix: tokenPrefix,
       token_hash: tokenHash,
@@ -258,7 +297,7 @@ export async function POST(request: NextRequest) {
   }
 
   await writeMcpAuditLog({
-    userId: consumedCode.user_id,
+    userId: codeRow.user_id,
     tokenId: insertedToken.id,
     eventType: "token_created",
     toolName: "oauth_token_exchange",

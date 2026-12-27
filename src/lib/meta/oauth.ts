@@ -279,6 +279,81 @@ export async function syncConnectedInstagramTesterRequests(
 }
 
 /**
+ * Best-effort auto-resolution for Facebook Tester requests when Meta's `/me`
+ * identifier matches a submitted `facebook_profile_id`.
+ * Note: Meta returns an app-scoped ID that may differ from a user's global profile ID,
+ * so unmatched requests can still be marked Connected manually by an admin.
+ */
+export async function syncConnectedFacebookTesterRequests(
+  admin: { from: (table: string) => any },
+  userId: string,
+  userAccessToken: string
+): Promise<void> {
+  try {
+    const { data: activeRows, error: lookupErr } = await admin
+      .from("facebook_tester_requests")
+      .select("facebook_profile_id")
+      .eq("user_id", userId)
+      .in("status", ["pending_admin", "invite_sent"])
+      .limit(20);
+
+    if (lookupErr) {
+      console.warn("[Facebook OAuth] Failed checking active tester requests:", lookupErr.message);
+      return;
+    }
+
+    const hasNumericActive = Array.isArray(activeRows)
+      ? activeRows.some((r: { facebook_profile_id?: string }) =>
+          /^[0-9]{5,25}$/.test(String(r?.facebook_profile_id || ""))
+        )
+      : false;
+    if (!hasNumericActive) return;
+
+    const meRes = await fetch(`${META_GRAPH_BASE_URL}/me?fields=id`, {
+      headers: {
+        Authorization: `Bearer ${userAccessToken}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!meRes.ok) {
+      const errBody = (await meRes.json().catch(() => null)) as {
+        error?: { code?: number };
+      } | null;
+      console.warn(
+        `[Facebook OAuth] /me lookup failed during tester sync: status=${meRes.status} code=${errBody?.error?.code ?? "unknown"}`
+      );
+      return;
+    }
+
+    const meJson = (await meRes.json().catch(() => null)) as { id?: unknown } | null;
+    const rawId = typeof meJson?.id === "string" ? meJson.id.trim().toLowerCase() : "";
+    if (!/^[0-9]{5,25}$/.test(rawId)) return;
+
+    const now = new Date().toISOString();
+    const { error } = await admin
+      .from("facebook_tester_requests")
+      .update({
+        status: "connected",
+        connected_at: now,
+        updated_at: now,
+      })
+      .eq("user_id", userId)
+      .eq("facebook_profile_id", rawId)
+      .in("status", ["pending_admin", "invite_sent"]);
+
+    if (error) {
+      console.warn("[Facebook OAuth] Failed to auto-resolve tester request:", error);
+    }
+  } catch (err) {
+    console.warn(
+      "[Facebook OAuth] Skipped tester request auto-sync:",
+      err instanceof Error ? err.message : "unknown"
+    );
+  }
+}
+
+/**
  * Generates the combined Meta OAuth 2.0 authorization URL (legacy).
  */
 export function getMetaAuthUrl(state: string, requestOrigin?: string): string {

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState, useTransition } from "react";
+import React, { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import {
@@ -26,23 +26,30 @@ import { AppleBadge } from "@/components/ui/apple/badge";
 import { AppleInput } from "@/components/ui/apple/input";
 import { LocalTime } from "@/components/ui/local-time";
 import { PaginationBar } from "@/components/ui/pagination-bar";
+import { PlatformIcon } from "@/components/ui/platform-icon";
 import { AdminReportsTab } from "@/components/admin/admin-reports-tab";
 import { buildSafeInstagramProfileUrl } from "@/lib/meta/instagram-handle";
+import {
+  buildSafeFacebookProfileUrl,
+  formatFacebookProfileDisplay,
+} from "@/lib/meta/facebook-profile";
 import {
   updateUserApprovalAction,
   updateUserAccessWindowAction,
   updateInstagramTesterRequestAction,
+  updateFacebookTesterRequestAction,
   updateUserRoleAction,
   type AdminDashboardData,
   type AdminUserRow,
   type AdminIgRequestRow,
+  type AdminFbRequestRow,
 } from "@/app/actions/admin";
 
 interface AdminConsoleProps {
   initialData: AdminDashboardData;
 }
 
-type MainTab = "users" | "instagram" | "reports" | "audit";
+type MainTab = "users" | "instagram" | "facebook" | "reports" | "audit";
 type UserFilter =
   | "pending_verified"
   | "approved"
@@ -98,17 +105,20 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
   const [mainTab, setMainTab] = useState<MainTab>("users");
   const [userFilter, setUserFilter] = useState<UserFilter>("pending_verified");
   const [igFilter, setIgFilter] = useState<IgFilter>("pending_admin");
+  const [fbFilter, setFbFilter] = useState<IgFilter>("pending_admin");
   const [search, setSearch] = useState("");
 
   const [adminPageSize, setAdminPageSize] = useState(20);
   const [userPage, setUserPage] = useState(1);
   const [igPage, setIgPage] = useState(1);
+  const [fbPage, setFbPage] = useState(1);
   const [auditPage, setAuditPage] = useState(1);
 
   const handleAdminPageSizeChange = (nextSize: number) => {
     setAdminPageSize(nextSize);
     setUserPage(1);
     setIgPage(1);
+    setFbPage(1);
     setAuditPage(1);
   };
 
@@ -132,9 +142,30 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
   const [igRejectModal, setIgRejectModal] = useState<AdminIgRequestRow | null>(null);
   const [igRejectNote, setIgRejectNote] = useState("");
 
+  // Reject FB Request Modal State
+  const [fbRejectModal, setFbRejectModal] = useState<AdminFbRequestRow | null>(null);
+  const [fbRejectNote, setFbRejectNote] = useState("");
+
+  useEffect(() => {
+    if (!fbRejectModal) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !isPending) {
+        setFbRejectModal(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [fbRejectModal, isPending]);
+
   const {
     users,
     igRequests,
+    fbRequests,
     auditLogs,
     errorReports,
     failedTasks,
@@ -161,6 +192,9 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
     const pendingIgInvites = igRequests.filter(
       (r) => r.status === "pending_admin"
     ).length;
+    const pendingFbInvites = fbRequests.filter(
+      (r) => r.status === "pending_admin"
+    ).length;
     const openReports = errorReports.filter(
       (r) => r.status === "open" || r.status === "investigating"
     ).length;
@@ -170,9 +204,10 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
       activeApproved,
       restrictedOrExpired,
       pendingIgInvites,
+      pendingFbInvites,
       openReports,
     };
-  }, [users, igRequests, errorReports]);
+  }, [users, igRequests, fbRequests, errorReports]);
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -215,6 +250,20 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
     });
   }, [igRequests, igFilter, search]);
 
+  const filteredFbRequests = useMemo(() => {
+    const q = search.trim().toLowerCase().replace(/^id:\s*/i, "");
+    return fbRequests.filter((r) => {
+      if (q) {
+        const hay = `${r.facebook_profile_id} ${r.user_email} ${
+          r.user_name || ""
+        }`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (fbFilter === "all") return true;
+      return r.status === fbFilter;
+    });
+  }, [fbRequests, fbFilter, search]);
+
   const safeUserPage = Math.min(
     userPage,
     Math.max(1, Math.ceil(filteredUsers.length / adminPageSize))
@@ -231,6 +280,15 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
   const paginatedIgRequests = filteredIgRequests.slice(
     (safeIgPage - 1) * adminPageSize,
     safeIgPage * adminPageSize
+  );
+
+  const safeFbPage = Math.min(
+    fbPage,
+    Math.max(1, Math.ceil(filteredFbRequests.length / adminPageSize))
+  );
+  const paginatedFbRequests = filteredFbRequests.slice(
+    (safeFbPage - 1) * adminPageSize,
+    safeFbPage * adminPageSize
   );
 
   const safeAuditPage = Math.min(
@@ -394,6 +452,50 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
     });
   };
 
+  const handleMarkFbStatus = (
+    req: AdminFbRequestRow,
+    status: "invite_sent" | "connected"
+  ) => {
+    startTransition(async () => {
+      const res = await updateFacebookTesterRequestAction({
+        requestId: req.id,
+        status,
+      });
+      if (!res.success) {
+        toast.error(res.error || "Could not update request.");
+        return;
+      }
+      toast.success(
+        status === "invite_sent"
+          ? `Marked tester invite sent for ${formatFacebookProfileDisplay(req.facebook_profile_id)}`
+          : `Marked ${formatFacebookProfileDisplay(req.facebook_profile_id)} connected`
+      );
+      refreshData();
+    });
+  };
+
+  const handleConfirmFbReject = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!fbRejectModal) return;
+    startTransition(async () => {
+      const res = await updateFacebookTesterRequestAction({
+        requestId: fbRejectModal.id,
+        status: "rejected",
+        note: fbRejectNote.trim() || null,
+      });
+      if (!res.success) {
+        toast.error(res.error || "Could not decline request.");
+        return;
+      }
+      toast.success(
+        `Declined ${formatFacebookProfileDisplay(fbRejectModal.facebook_profile_id)}`
+      );
+      setFbRejectModal(null);
+      setFbRejectNote("");
+      refreshData();
+    });
+  };
+
   return (
     <div className="space-y-6">
       {/* KPI Strip */}
@@ -439,21 +541,21 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
 
         <AppleCard variant="canvas" className="p-4">
           <div className="flex items-center justify-between text-neutral-500 mb-1.5">
-            <span className="text-[12px] font-medium">IG Tester Queue</span>
+            <span className="text-[12px] font-medium">Meta Tester Queue</span>
             <Instagram className="w-4 h-4 text-fuchsia-600" strokeWidth={1.65} />
           </div>
           <div className="text-2xl font-semibold text-neutral-900 tabular-nums">
-            {kpis.pendingIgInvites}
+            {kpis.pendingIgInvites + kpis.pendingFbInvites}
           </div>
-          <p className="text-[11px] text-neutral-500 mt-1">
-            Handles waiting for Meta tester invite
+          <p className="text-[11px] text-neutral-500 mt-1 tabular-nums">
+            IG: {kpis.pendingIgInvites} &bull; FB: {kpis.pendingFbInvites} awaiting invite
           </p>
         </AppleCard>
       </div>
 
       {/* Top Tabs & Search */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center flex-wrap sm:flex-nowrap gap-1 p-1 bg-neutral-100 rounded-[6px] border border-neutral-200 w-full sm:w-fit max-w-full overflow-x-auto">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="flex items-center flex-wrap gap-1 p-1 bg-neutral-100 rounded-[6px] border border-neutral-200 w-full xl:w-fit max-w-full">
           <button
             type="button"
             onClick={() => setMainTab("users")}
@@ -477,6 +579,18 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
           >
             <Instagram className="w-3.5 h-3.5 text-fuchsia-600" />
             <span>IG Tester Queue ({igRequests.length})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMainTab("facebook")}
+            className={`px-3 py-1.5 rounded-[4px] text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
+              mainTab === "facebook"
+                ? "bg-white text-neutral-900 shadow-apple-soft"
+                : "text-neutral-600 hover:text-neutral-900"
+            }`}
+          >
+            <PlatformIcon platform="facebook" variant="brand" className="w-3.5 h-3.5" />
+            <span>FB Tester Queue ({fbRequests.length})</span>
           </button>
           <button
             type="button"
@@ -516,10 +630,13 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
                 setSearch(e.target.value);
                 setUserPage(1);
                 setIgPage(1);
+                setFbPage(1);
               }}
               placeholder={
                 mainTab === "users"
                   ? "Search user email or name..."
+                  : mainTab === "facebook"
+                  ? "Search FB Profile ID or user email..."
                   : mainTab === "reports"
                   ? "Search bug, code, user, or channel..."
                   : "Search @handle or user email..."
@@ -901,6 +1018,188 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
         </AppleCard>
       )}
 
+      {/* TAB 2B: FB TESTER QUEUE */}
+      {mainTab === "facebook" && (
+        <AppleCard variant="canvas" className="overflow-hidden">
+          <div className="px-4 py-3 border-b border-neutral-200 bg-neutral-50 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  { id: "pending_admin", label: "Needs Invite" },
+                  { id: "invite_sent", label: "Invite Sent" },
+                  { id: "connected", label: "Connected" },
+                  { id: "rejected", label: "Declined" },
+                  { id: "all", label: "All Requests" },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => {
+                    setFbFilter(f.id);
+                    setFbPage(1);
+                  }}
+                  className={`px-2.5 py-1 rounded-[4px] text-[11.5px] font-medium transition-colors cursor-pointer ${
+                    fbFilter === f.id
+                      ? "bg-neutral-900 text-white"
+                      : "bg-white border border-neutral-200 text-neutral-600 hover:text-neutral-900"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            <a
+              href={metaAppRolesUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex"
+            >
+              <AppleButton type="button" size="sm" variant="secondary">
+                <span>Open Meta App Roles</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </AppleButton>
+            </a>
+          </div>
+
+          {filteredFbRequests.length === 0 ? (
+            <div className="p-10 text-center text-xs text-neutral-500">
+              No Facebook tester requests match this filter.
+            </div>
+          ) : (
+            <>
+              <div className="divide-y divide-neutral-200">
+                {paginatedFbRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <a
+                          href={buildSafeFacebookProfileUrl(req.facebook_profile_id)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[13.5px] font-semibold text-neutral-900 hover:underline inline-flex items-center gap-1"
+                        >
+                          <span>{formatFacebookProfileDisplay(req.facebook_profile_id)}</span>
+                          <ExternalLink className="w-3 h-3 text-neutral-400" />
+                        </a>
+
+                        {req.status === "pending_admin" && (
+                          <AppleBadge variant="warning" size="sm">
+                            Needs Meta Tester Invite
+                          </AppleBadge>
+                        )}
+                        {req.status === "invite_sent" && (
+                          <AppleBadge variant="success" size="sm">
+                            Invite Sent • Waiting User Accept
+                          </AppleBadge>
+                        )}
+                        {req.status === "connected" && (
+                          <AppleBadge variant="success" size="sm">
+                            Connected
+                          </AppleBadge>
+                        )}
+                        {req.status === "rejected" && (
+                          <AppleBadge variant="error" size="sm">
+                            Declined
+                          </AppleBadge>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-neutral-500 tabular-nums">
+                        <span>
+                          User: <strong className="text-neutral-700">{req.user_email}</strong>
+                        </span>
+                        <span>
+                          Submitted: <LocalTime date={req.created_at} format="short" />
+                        </span>
+                        {req.invited_at && (
+                          <span>
+                            Invited: <LocalTime date={req.invited_at} format="short" />
+                          </span>
+                        )}
+                        {req.connected_at && (
+                          <span>
+                            Connected: <LocalTime date={req.connected_at} format="short" />
+                          </span>
+                        )}
+                        {req.admin_note && (
+                          <span className="text-rose-700">Note: {req.admin_note}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <AppleButton
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => handleCopyHandle(req.facebook_profile_id)}
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Copy ID</span>
+                      </AppleButton>
+
+                      {req.status === "pending_admin" && (
+                        <AppleButton
+                          type="button"
+                          size="sm"
+                          disabled={isPending}
+                          onClick={() => handleMarkFbStatus(req, "invite_sent")}
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Mark Invite Sent</span>
+                        </AppleButton>
+                      )}
+
+                      {req.status === "invite_sent" && (
+                        <AppleButton
+                          type="button"
+                          size="sm"
+                          disabled={isPending}
+                          onClick={() => handleMarkFbStatus(req, "connected")}
+                        >
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Mark Connected</span>
+                        </AppleButton>
+                      )}
+
+                      {(req.status === "pending_admin" || req.status === "invite_sent") && (
+                        <AppleButton
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          disabled={isPending}
+                          onClick={() => {
+                            setFbRejectModal(req);
+                            setFbRejectNote("");
+                          }}
+                        >
+                          <X className="w-3.5 h-3.5 text-rose-600" />
+                          <span>Decline</span>
+                        </AppleButton>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <PaginationBar
+                page={safeFbPage}
+                pageSize={adminPageSize}
+                totalCount={filteredFbRequests.length}
+                onPageChange={setFbPage}
+                onPageSizeChange={handleAdminPageSizeChange}
+                pageSizeOptions={[10, 20, 50, 100]}
+                itemLabel="requests"
+              />
+            </>
+          )}
+        </AppleCard>
+      )}
+
       {/* TAB 3: ERRORS & REPORTS */}
       {mainTab === "reports" && (
         <AdminReportsTab
@@ -1176,6 +1475,7 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
                 </label>
                 <AppleInput
                   type="text"
+                  maxLength={300}
                   value={igRejectNote}
                   onChange={(e) => setIgRejectNote(e.target.value)}
                   placeholder="Account not found or still personal..."
@@ -1187,6 +1487,80 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
                   variant="secondary"
                   size="sm"
                   onClick={() => setIgRejectModal(null)}
+                >
+                  Cancel
+                </AppleButton>
+                <AppleButton
+                  type="submit"
+                  size="sm"
+                  variant="danger"
+                  isLoading={isPending}
+                >
+                  Decline Request
+                </AppleButton>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL: DECLINE FB TESTER REQUEST */}
+      {fbRejectModal && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-neutral-950/45"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="fb-decline-modal-title"
+          onClick={() => {
+            if (!isPending) setFbRejectModal(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md max-h-[90dvh] flex flex-col bg-white rounded-[8px] border border-neutral-200 shadow-apple-product overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-neutral-200 bg-neutral-50 flex items-center justify-between gap-2 shrink-0">
+              <h3
+                id="fb-decline-modal-title"
+                className="text-[14.5px] font-semibold text-neutral-900"
+              >
+                Decline Facebook Tester Request
+              </h3>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() => setFbRejectModal(null)}
+                aria-label="Close modal"
+                className="w-9 h-9 sm:w-7 sm:h-7 rounded-[4px] flex items-center justify-center text-neutral-400 hover:text-neutral-900 shrink-0 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleConfirmFbReject} className="p-5 space-y-4 text-xs overflow-y-auto flex-1">
+              <p className="text-neutral-600">
+                Profile:{" "}
+                <strong>{formatFacebookProfileDisplay(fbRejectModal.facebook_profile_id)}</strong>{" "}
+                (submitted by {fbRejectModal.user_email})
+              </p>
+              <div className="space-y-1.5">
+                <label className="block font-medium text-neutral-700">
+                  Note for User (e.g. invalid ID / profile not found / Page access required)
+                </label>
+                <AppleInput
+                  type="text"
+                  maxLength={300}
+                  value={fbRejectNote}
+                  onChange={(e) => setFbRejectNote(e.target.value)}
+                  placeholder="Profile ID not found on Facebook..."
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-neutral-200">
+                <AppleButton
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isPending}
+                  onClick={() => setFbRejectModal(null)}
                 >
                   Cancel
                 </AppleButton>

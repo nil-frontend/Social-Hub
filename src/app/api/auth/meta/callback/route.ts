@@ -8,6 +8,7 @@ import {
   exchangeForLongLivedUserToken,
   fetchFacebookPagesAndInstagram,
   syncConnectedInstagramTesterRequests,
+  syncConnectedFacebookTesterRequests,
 } from "@/lib/meta/oauth";
 import { encryptToken } from "@/lib/crypto";
 import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
@@ -146,6 +147,10 @@ export async function GET(request: NextRequest) {
         console.error("Error upserting Instagram account:", upsertErr);
         throw upsertErr;
       }
+    }
+
+    if (pages.length > 0) {
+      await syncConnectedFacebookTesterRequests(admin, user.id, longLived.access_token);
     }
 
     if (instagramAccounts.length > 0) {

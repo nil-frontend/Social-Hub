@@ -6,8 +6,11 @@ import { AlertBanner } from "@/components/ui/alert-banner";
 import { ChannelCard } from "@/components/channels/channel-card";
 import { InstagramConnectTrigger } from "@/components/channels/instagram-connect-modal";
 import { InstagramTesterCard } from "@/components/channels/instagram-tester-card";
+import { FacebookConnectTrigger } from "@/components/channels/facebook-connect-modal";
+import { FacebookTesterCard } from "@/components/channels/facebook-tester-card";
 import { getConnectedChannels } from "@/app/actions/channels";
 import { getMyInstagramTesterRequestsAction } from "@/app/actions/instagram-requests";
+import { getMyFacebookTesterRequestsAction } from "@/app/actions/facebook-requests";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import { safeDecodeURIComponent } from "@/lib/storage/hosted-url";
 import { Plus, AlertCircle, ArrowUpRight, BookOpen } from "lucide-react";
@@ -25,9 +28,10 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
   const connectedInstagram = resolvedParams.connected_instagram as string | undefined;
   const currentTab = (resolvedParams.tab as string) || "all";
 
-  const [channels, testerRequests] = await Promise.all([
+  const [channels, testerRequests, fbTesterRequests] = await Promise.all([
     getConnectedChannels(),
     getMyInstagramTesterRequestsAction(),
+    getMyFacebookTesterRequestsAction(),
   ]);
   const inactiveChannels = channels.filter((c) => !c.is_active);
 
@@ -63,12 +67,12 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
               <span>Add YouTube</span>
             </AppleButton>
           </a>
-          <a href="/api/auth/facebook/connect">
+          <FacebookConnectTrigger>
             <AppleButton size="sm" variant="secondary">
               <PlatformIcon platform="facebook" variant="brand" className="w-3.5 h-3.5" />
               <span>Add Facebook</span>
             </AppleButton>
-          </a>
+          </FacebookConnectTrigger>
           <InstagramConnectTrigger>
             <AppleButton size="sm">
               <PlatformIcon platform="instagram" variant="mono" className="w-3.5 h-3.5" />
@@ -193,6 +197,7 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
         )}
 
         <InstagramTesterCard initialRequests={testerRequests} />
+        <FacebookTesterCard initialRequests={fbTesterRequests} />
 
         {/* Header Info & Filter Tabs */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
@@ -282,9 +287,9 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
                 </div>
               </a>
 
-              <a
-                href="/api/auth/facebook/connect"
-                className="p-4 rounded-[6px] border border-neutral-200 bg-white hover:border-neutral-300 text-left transition-colors group flex flex-col justify-between"
+              <FacebookConnectTrigger
+                asButton
+                className="p-4 rounded-[6px] border border-neutral-200 bg-white hover:border-neutral-300 text-left transition-colors group flex flex-col justify-between cursor-pointer w-full"
               >
                 <div className="flex items-center justify-between mb-2">
                   <PlatformIcon platform="facebook" variant="brand" className="w-4 h-4" />
@@ -292,9 +297,9 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
                 </div>
                 <div>
                   <h4 className="text-[13.5px] font-semibold text-neutral-900">Facebook Page</h4>
-                  <p className="text-[11.5px] text-neutral-500 mt-0.5">Pages & Reels OAuth</p>
+                  <p className="text-[11.5px] text-neutral-500 mt-0.5">Pages &amp; Reels OAuth</p>
                 </div>
-              </a>
+              </FacebookConnectTrigger>
 
               <InstagramConnectTrigger className="p-4 rounded-[6px] border border-neutral-200 bg-white hover:border-neutral-300 text-left transition-colors group flex flex-col justify-between cursor-pointer">
                 <div className="flex items-center justify-between mb-2">

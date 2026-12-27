@@ -1423,11 +1423,13 @@ export async function cancelScheduledDropForUser(
 
   const warnings: string[] = [];
   let cancelledCount = 0;
+  let hadSkippedOrFailed = false;
   const targetTaskIds = new Set(targetTasks.map((t) => t.id));
 
   for (const task of targetTasks) {
     const info = preview.find((p) => p.taskId === task.id)!;
     if (!info.canCancel) {
+      hadSkippedOrFailed = true;
       if (info.skipReason) warnings.push(`${info.channelName}: ${info.skipReason}`);
       continue;
     }
@@ -1493,6 +1495,7 @@ export async function cancelScheduledDropForUser(
       }
     }
     if (remoteDeleteFailed) {
+      hadSkippedOrFailed = true;
       continue;
     }
 
@@ -1508,6 +1511,7 @@ export async function cancelScheduledDropForUser(
       .select("id");
 
     if (cancelErr || !cancelledRows || cancelledRows.length === 0) {
+      hadSkippedOrFailed = true;
       warnings.push(
         `${info.channelName}: Task started publishing concurrently and was not cancelled.`
       );
@@ -1521,7 +1525,7 @@ export async function cancelScheduledDropForUser(
   }
 
   const remainingTasks = activeTasks.filter((t) => !targetTaskIds.has(t.id));
-  if (!isSingleTask || remainingTasks.length === 0) {
+  if (cancelledCount > 0 && !hadSkippedOrFailed && (!isSingleTask || remainingTasks.length === 0)) {
     await admin
       .from("video_drafts")
       .update({

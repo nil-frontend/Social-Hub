@@ -52,6 +52,19 @@ export default async function McpConsentPage(props: {
   }
 
   const sp = await props.searchParams;
+  const duplicateParam = [
+    "client_id",
+    "redirect_uri",
+    "response_type",
+    "code_challenge",
+    "code_challenge_method",
+    "scope",
+    "state",
+    "resource",
+  ].find((k) => Array.isArray(sp[k]));
+  if (duplicateParam) {
+    return <ErrorView message={`Duplicate OAuth parameter: ${duplicateParam}.`} />;
+  }
   const pick = (k: string) => (typeof sp[k] === "string" ? sp[k].trim() : "");
 
   const clientId = pick("client_id");

@@ -179,12 +179,27 @@ export const McpConsentClient: React.FC<McpConsentClientProps> = ({
               }`}
             >
               <ExternalLink className="w-3 h-3 shrink-0" />
-              <span className="truncate">{callbackOrigin}</span>
+              <span className="truncate">
+                {clientMeta.isSharedRelay
+                  ? (() => {
+                      try {
+                        const parsed = new URL(redirectUri);
+                        return `${parsed.origin}${parsed.pathname}`;
+                      } catch {
+                        return callbackOrigin;
+                      }
+                    })()
+                  : callbackOrigin}
+              </span>
             </div>
             {!clientMeta.isVerifiedBrand && !clientMeta.isLoopback && (
-              <p className="text-[10.5px] text-amber-800 flex items-center gap-1">
+              <p className="text-[10.5px] text-amber-800 flex items-center gap-1 text-center">
                 <AlertTriangle className="w-3 h-3 shrink-0" />
-                <span>Verify this callback domain — client name &ldquo;{clientName}&rdquo; is self-reported.</span>
+                <span>
+                  {clientMeta.isSharedRelay
+                    ? `Shared Google OAuth relay — verify the project path above and client name "${clientName}".`
+                    : `Verify this callback domain — client name "${clientName}" is self-reported.`}
+                </span>
               </p>
             )}
           </div>
