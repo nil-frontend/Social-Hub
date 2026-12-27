@@ -246,19 +246,25 @@ export async function signInWithGoogle(
  * Records explicit DPDP Act 2023 (18+) consent for an authenticated user whose
  * profile lacks a persisted consent timestamp (e.g., first-time OAuth signup).
  */
-export async function confirmDpdpConsentAction() {
+export async function confirmDpdpConsentAction(): Promise<{
+  success: boolean;
+  error?: string;
+}> {
   const user = await getCurrentUser();
   if (!user) {
-    redirect("/login");
+    return { success: false, error: "Your session has expired. Please sign in again." };
   }
 
   const rl = await checkRateLimit(RATE_LIMITS.DRAFT_MUTATION, `dpdp_consent:${user.id}`);
   if (!rl.allowed) {
-    redirect("/account-status");
+    return {
+      success: false,
+      error: `Please wait ${rl.retryAfterSeconds}s before trying again.`,
+    };
   }
 
   const admin = createAdminClient();
-  await admin
+  const { error } = await admin
     .from("profiles")
     .update({
       dpdp_consent_at: new Date().toISOString(),
@@ -268,8 +274,16 @@ export async function confirmDpdpConsentAction() {
     .eq("id", user.id)
     .is("dpdp_consent_at", null);
 
+  if (error) {
+    console.error("[Auth] Failed recording DPDP consent:", error.message);
+    return {
+      success: false,
+      error: "Could not save your consent right now. Please try again.",
+    };
+  }
+
   revalidatePath("/account-status");
-  redirect("/account-status");
+  return { success: true };
 }
 
 /**

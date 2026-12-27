@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Clock, ShieldAlert, CalendarClock, MailCheck, LogOut, Ban, ShieldCheck } from "lucide-react";
-import { confirmDpdpConsentAction, signOut } from "@/app/actions/auth";
+import { signOut } from "@/app/actions/auth";
+import { DpdpConsentForm } from "@/components/auth/dpdp-consent-form";
 import { getUserAccessState } from "@/lib/security/access-control";
 import { createClient } from "@/lib/supabase/server";
 import { AppleCard } from "@/components/ui/apple/card";
@@ -194,11 +195,7 @@ export default async function AccountStatusPage() {
                 </p>
               </div>
             </div>
-            <form action={confirmDpdpConsentAction} className="flex justify-end">
-              <AppleButton type="submit" size="sm">
-                Confirm 18+ &amp; DPDP Consent
-              </AppleButton>
-            </form>
+            <DpdpConsentForm />
           </AppleCard>
         )}
 
