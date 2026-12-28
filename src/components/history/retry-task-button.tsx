@@ -6,6 +6,7 @@ import { RotateCcw } from "lucide-react";
 import { AppleButton } from "@/components/ui/apple/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { retryScheduledTaskAction } from "@/app/actions/tasks";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 
 interface RetryTaskButtonProps {
   taskId: string;
@@ -17,12 +18,17 @@ export const RetryTaskButton: React.FC<RetryTaskButtonProps> = ({ taskId }) => {
 
   const handleConfirmRetry = () => {
     startTransition(async () => {
-      const res = await retryScheduledTaskAction(taskId);
-      setConfirmOpen(false);
-      if (res.success) {
-        toast.success("Task re-queued. It will execute on the next worker tick.");
-      } else {
-        toast.error(res.error || "Could not retry this task.");
+      try {
+        const res = await retryScheduledTaskAction(taskId);
+        setConfirmOpen(false);
+        if (res.success) {
+          toast.success("Task re-queued. It will execute on the next worker tick.");
+        } else {
+          toast.error(res.error || "Could not retry this task.");
+        }
+      } catch (err) {
+        setConfirmOpen(false);
+        toast.error(formatClientActionError(err, "Could not retry this task."));
       }
     });
   };

@@ -23,6 +23,7 @@ import {
   cancelInstagramTesterRequestAction,
 } from "@/app/actions/instagram-requests";
 import { buildSafeInstagramProfileUrl } from "@/lib/meta/instagram-handle";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import type { InstagramTesterRequest } from "@/types/database";
 
 interface InstagramTesterCardProps {
@@ -54,32 +55,40 @@ export const InstagramTesterCard: React.FC<InstagramTesterCardProps> = ({
     }
 
     startTransition(async () => {
-      const res = await submitInstagramTesterRequestAction(trimmed);
-      if (!res.success || !res.request) {
-        toast.error(res.error || "Failed to submit Instagram handle.");
-        return;
-      }
+      try {
+        const res = await submitInstagramTesterRequestAction(trimmed);
+        if (!res.success || !res.request) {
+          toast.error(res.error || "Failed to submit Instagram handle.");
+          return;
+        }
 
-      setRequests((prev) => [res.request!, ...prev]);
-      setInput("");
-      toast.success(`@${res.request.instagram_username} submitted for tester invite.`);
-      setGuideState({
-        open: true,
-        username: res.request.instagram_username,
-        status: "pending_admin",
-      });
+        setRequests((prev) => [res.request!, ...prev]);
+        setInput("");
+        toast.success(`@${res.request.instagram_username} submitted for tester invite.`);
+        setGuideState({
+          open: true,
+          username: res.request.instagram_username,
+          status: "pending_admin",
+        });
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Failed to submit Instagram handle."));
+      }
     });
   };
 
   const handleCancel = (id: string, username: string) => {
     startTransition(async () => {
-      const res = await cancelInstagramTesterRequestAction(id);
-      if (!res.success) {
-        toast.error(res.error || "Could not cancel request.");
-        return;
+      try {
+        const res = await cancelInstagramTesterRequestAction(id);
+        if (!res.success) {
+          toast.error(res.error || "Could not cancel request.");
+          return;
+        }
+        setRequests((prev) => prev.filter((r) => r.id !== id));
+        toast.success(`Cancelled request for @${username}.`);
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Could not cancel request."));
       }
-      setRequests((prev) => prev.filter((r) => r.id !== id));
-      toast.success(`Cancelled request for @${username}.`);
     });
   };
 

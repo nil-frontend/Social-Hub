@@ -33,6 +33,7 @@ import {
   buildSafeFacebookProfileUrl,
   formatFacebookProfileDisplay,
 } from "@/lib/meta/facebook-profile";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import {
   updateUserApprovalAction,
   updateUserAccessWindowAction,
@@ -306,35 +307,43 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
 
   const handleQuickApprove = (user: AdminUserRow) => {
     startTransition(async () => {
-      const res = await updateUserApprovalAction({
-        targetUserId: user.id,
-        action: "approve",
-      });
-      if (!res.success) {
-        toast.error(res.error || "Could not approve user.");
-        return;
+      try {
+        const res = await updateUserApprovalAction({
+          targetUserId: user.id,
+          action: "approve",
+        });
+        if (!res.success) {
+          toast.error(res.error || "Could not approve user.");
+          return;
+        }
+        toast.success(`Approved ${user.email}`);
+        refreshData();
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Could not approve user."));
       }
-      toast.success(`Approved ${user.email}`);
-      refreshData();
     });
   };
 
   const handleToggleAdminRole = (user: AdminUserRow, nextRole: "admin" | "user") => {
     startTransition(async () => {
-      const res = await updateUserRoleAction({
-        targetUserId: user.id,
-        role: nextRole,
-      });
-      if (!res.success) {
-        toast.error(res.error || "Could not update user role.");
-        return;
+      try {
+        const res = await updateUserRoleAction({
+          targetUserId: user.id,
+          role: nextRole,
+        });
+        if (!res.success) {
+          toast.error(res.error || "Could not update user role.");
+          return;
+        }
+        toast.success(
+          nextRole === "admin"
+            ? `Promoted ${user.email} to Admin`
+            : `Demoted ${user.email} to Standard User`
+        );
+        refreshData();
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Could not update user role."));
       }
-      toast.success(
-        nextRole === "admin"
-          ? `Promoted ${user.email} to Admin`
-          : `Demoted ${user.email} to Standard User`
-      );
-      refreshData();
     });
   };
 
@@ -342,23 +351,27 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
     e.preventDefault();
     if (!decisionModal) return;
     startTransition(async () => {
-      const res = await updateUserApprovalAction({
-        targetUserId: decisionModal.user.id,
-        action: decisionModal.action,
-        reason: decisionReason.trim() || null,
-      });
-      if (!res.success) {
-        toast.error(res.error || "Failed to update user status.");
-        return;
+      try {
+        const res = await updateUserApprovalAction({
+          targetUserId: decisionModal.user.id,
+          action: decisionModal.action,
+          reason: decisionReason.trim() || null,
+        });
+        if (!res.success) {
+          toast.error(res.error || "Failed to update user status.");
+          return;
+        }
+        toast.success(
+          `${decisionModal.action === "suspend" ? "Suspended" : "Declined"} ${
+            decisionModal.user.email
+          }`
+        );
+        setDecisionModal(null);
+        setDecisionReason("");
+        refreshData();
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Failed to update user status."));
       }
-      toast.success(
-        `${decisionModal.action === "suspend" ? "Suspended" : "Declined"} ${
-          decisionModal.user.email
-        }`
-      );
-      setDecisionModal(null);
-      setDecisionReason("");
-      refreshData();
     });
   };
 
@@ -391,20 +404,24 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
       windowMode === "unlimited" ? null : toIsoOrNull(expiresAtInput);
 
     startTransition(async () => {
-      const res = await updateUserAccessWindowAction({
-        targetUserId: windowModalUser.id,
-        mode: windowMode,
-        startsAt: startsIso,
-        expiresAt: expiresIso,
-        reason: windowReason.trim() || null,
-      });
-      if (!res.success) {
-        toast.error(res.error || "Failed to save access window.");
-        return;
+      try {
+        const res = await updateUserAccessWindowAction({
+          targetUserId: windowModalUser.id,
+          mode: windowMode,
+          startsAt: startsIso,
+          expiresAt: expiresIso,
+          reason: windowReason.trim() || null,
+        });
+        if (!res.success) {
+          toast.error(res.error || "Failed to save access window.");
+          return;
+        }
+        toast.success(`Updated access window for ${windowModalUser.email}`);
+        setWindowModalUser(null);
+        refreshData();
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Failed to save access window."));
       }
-      toast.success(`Updated access window for ${windowModalUser.email}`);
-      setWindowModalUser(null);
-      refreshData();
     });
   };
 
@@ -419,16 +436,20 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
 
   const handleMarkIgInviteSent = (req: AdminIgRequestRow) => {
     startTransition(async () => {
-      const res = await updateInstagramTesterRequestAction({
-        requestId: req.id,
-        status: "invite_sent",
-      });
-      if (!res.success) {
-        toast.error(res.error || "Could not update request.");
-        return;
+      try {
+        const res = await updateInstagramTesterRequestAction({
+          requestId: req.id,
+          status: "invite_sent",
+        });
+        if (!res.success) {
+          toast.error(res.error || "Could not update request.");
+          return;
+        }
+        toast.success(`Marked tester invite sent for @${req.instagram_username}`);
+        refreshData();
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Could not update request."));
       }
-      toast.success(`Marked tester invite sent for @${req.instagram_username}`);
-      refreshData();
     });
   };
 
@@ -436,19 +457,23 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
     e.preventDefault();
     if (!igRejectModal) return;
     startTransition(async () => {
-      const res = await updateInstagramTesterRequestAction({
-        requestId: igRejectModal.id,
-        status: "rejected",
-        note: igRejectNote.trim() || null,
-      });
-      if (!res.success) {
-        toast.error(res.error || "Could not decline request.");
-        return;
+      try {
+        const res = await updateInstagramTesterRequestAction({
+          requestId: igRejectModal.id,
+          status: "rejected",
+          note: igRejectNote.trim() || null,
+        });
+        if (!res.success) {
+          toast.error(res.error || "Could not decline request.");
+          return;
+        }
+        toast.success(`Declined @${igRejectModal.instagram_username}`);
+        setIgRejectModal(null);
+        setIgRejectNote("");
+        refreshData();
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Could not decline request."));
       }
-      toast.success(`Declined @${igRejectModal.instagram_username}`);
-      setIgRejectModal(null);
-      setIgRejectNote("");
-      refreshData();
     });
   };
 
@@ -457,20 +482,24 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
     status: "invite_sent" | "connected"
   ) => {
     startTransition(async () => {
-      const res = await updateFacebookTesterRequestAction({
-        requestId: req.id,
-        status,
-      });
-      if (!res.success) {
-        toast.error(res.error || "Could not update request.");
-        return;
+      try {
+        const res = await updateFacebookTesterRequestAction({
+          requestId: req.id,
+          status,
+        });
+        if (!res.success) {
+          toast.error(res.error || "Could not update request.");
+          return;
+        }
+        toast.success(
+          status === "invite_sent"
+            ? `Marked tester invite sent for ${formatFacebookProfileDisplay(req.facebook_profile_id)}`
+            : `Marked ${formatFacebookProfileDisplay(req.facebook_profile_id)} connected`
+        );
+        refreshData();
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Could not update request."));
       }
-      toast.success(
-        status === "invite_sent"
-          ? `Marked tester invite sent for ${formatFacebookProfileDisplay(req.facebook_profile_id)}`
-          : `Marked ${formatFacebookProfileDisplay(req.facebook_profile_id)} connected`
-      );
-      refreshData();
     });
   };
 
@@ -478,21 +507,25 @@ export const AdminConsole: React.FC<AdminConsoleProps> = ({ initialData }) => {
     e.preventDefault();
     if (!fbRejectModal) return;
     startTransition(async () => {
-      const res = await updateFacebookTesterRequestAction({
-        requestId: fbRejectModal.id,
-        status: "rejected",
-        note: fbRejectNote.trim() || null,
-      });
-      if (!res.success) {
-        toast.error(res.error || "Could not decline request.");
-        return;
+      try {
+        const res = await updateFacebookTesterRequestAction({
+          requestId: fbRejectModal.id,
+          status: "rejected",
+          note: fbRejectNote.trim() || null,
+        });
+        if (!res.success) {
+          toast.error(res.error || "Could not decline request.");
+          return;
+        }
+        toast.success(
+          `Declined ${formatFacebookProfileDisplay(fbRejectModal.facebook_profile_id)}`
+        );
+        setFbRejectModal(null);
+        setFbRejectNote("");
+        refreshData();
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Could not decline request."));
       }
-      toast.success(
-        `Declined ${formatFacebookProfileDisplay(fbRejectModal.facebook_profile_id)}`
-      );
-      setFbRejectModal(null);
-      setFbRejectNote("");
-      refreshData();
     });
   };
 

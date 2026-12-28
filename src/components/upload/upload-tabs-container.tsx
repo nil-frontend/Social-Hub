@@ -35,6 +35,10 @@ export const UploadTabsContainer: React.FC<UploadTabsContainerProps> = ({
   );
   const [hasMountedBatch, setHasMountedBatch] = useState(Boolean(initialIsBatch));
   const [drafts, setDrafts] = useState<VideoDraft[]>(initialDrafts);
+
+  useEffect(() => {
+    setDrafts(initialDrafts);
+  }, [initialDrafts]);
   const [draftToLoad, setDraftToLoad] = useState<{
     draft: VideoDraft;
     key: number;

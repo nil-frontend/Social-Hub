@@ -23,6 +23,7 @@ import {
   submitErrorReportAction,
   type TaskReportPrefill,
 } from "@/app/actions/error-reports";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import type {
   ErrorReport,
   ErrorReportType,
@@ -129,39 +130,43 @@ export const FeedbackClient: React.FC<FeedbackClientProps> = ({
     }
 
     startTransition(async () => {
-      const res = await submitErrorReportAction({
-        reportType,
-        taskId: reportType === "bug" ? taskId : null,
-        platform: platform || null,
-        channelName: channelName.trim() || null,
-        route: route.trim() || "/feedback",
-        errorCode: reportType === "bug" ? errorCode.trim() || null : null,
-        title: title.trim(),
-        errorSummary: reportType === "bug" ? errorSummary.trim() || null : null,
-        userNote: userNote.trim(),
-        diagnosticPayload: reportType === "bug" ? diagnosticPayload || {} : {},
-      });
+      try {
+        const res = await submitErrorReportAction({
+          reportType,
+          taskId: reportType === "bug" ? taskId : null,
+          platform: platform || null,
+          channelName: channelName.trim() || null,
+          route: route.trim() || "/feedback",
+          errorCode: reportType === "bug" ? errorCode.trim() || null : null,
+          title: title.trim(),
+          errorSummary: reportType === "bug" ? errorSummary.trim() || null : null,
+          userNote: userNote.trim(),
+          diagnosticPayload: reportType === "bug" ? diagnosticPayload || {} : {},
+        });
 
-      if (!res.success || !res.report) {
-        toast.error(res.error || "Could not submit your feedback.");
-        return;
+        if (!res.success || !res.report) {
+          toast.error(res.error || "Could not submit your feedback.");
+          return;
+        }
+
+        setReports((prev) => [res.report!, ...prev]);
+        toast.success(
+          reportType === "bug"
+            ? "Bug report submitted! Our team can now inspect the full diagnostics."
+            : "Feature request submitted! Track status on the right."
+        );
+
+        // Reset inputs cleanly after submit
+        setTaskId(null);
+        setTitle("");
+        setErrorCode("");
+        setErrorSummary("");
+        setUserNote("");
+        setChannelName("");
+        setPlatform("");
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Could not submit your feedback."));
       }
-
-      setReports((prev) => [res.report!, ...prev]);
-      toast.success(
-        reportType === "bug"
-          ? "Bug report submitted! Our team can now inspect the full diagnostics."
-          : "Feature request submitted! Track status on the right."
-      );
-
-      // Reset inputs cleanly after submit
-      setTaskId(null);
-      setTitle("");
-      setErrorCode("");
-      setErrorSummary("");
-      setUserNote("");
-      setChannelName("");
-      setPlatform("");
     });
   };
 

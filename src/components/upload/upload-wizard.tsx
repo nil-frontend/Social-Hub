@@ -33,6 +33,11 @@ import {
 } from "@/lib/youtube/dispatcher";
 import { validateScheduleTimestamp } from "@/lib/utils/schedule-bounds";
 import { validatePreflightSync, type SocialPlatform } from "@/lib/validation/video-preflight";
+import {
+  formatClientActionError,
+  isStaleDeploymentError,
+  STALE_DEPLOY_MESSAGE,
+} from "@/lib/utils/server-action-error";
 import type { SocialAccount, VideoDraft } from "@/types/database";
 import { Check, Calendar, Plus, UploadCloud, Bookmark, CheckCircle2, AlertCircle, AlertTriangle, Sparkles, Loader2, Link2 } from "lucide-react";
 
@@ -128,6 +133,7 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
     setRawHostedUrlInput("");
     setAutoVerifyUrlError(null);
     setShowOptionalHostedUrl(false);
+    setYoutubePlaylistByChannel({});
 
     setDraftNotice(
       draft.original_filename
@@ -206,28 +212,35 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
   const handleSaveDraft = () => {
     if (!title) return;
     startDraftTransition(async () => {
-      const res = await saveVideoDraft({
-        id: currentDraftId || undefined,
-        title,
-        description,
-        tags,
-        category_id: categoryId,
-        privacy_status: privacyStatus,
-        made_for_kids: madeForKids,
-        scheduled_publish_at: isScheduled && scheduledDateTime ? scheduledDateTime : null,
-        original_filename: videoFile?.name || null,
-        file_size_bytes: videoFile?.size || null,
-      });
+      try {
+        const res = await saveVideoDraft({
+          id: currentDraftId || undefined,
+          title,
+          description,
+          tags,
+          category_id: categoryId,
+          privacy_status: privacyStatus,
+          made_for_kids: madeForKids,
+          scheduled_publish_at: isScheduled && scheduledDateTime ? scheduledDateTime : null,
+          original_filename: videoFile?.name || null,
+          file_size_bytes: videoFile ? videoFile.size : null,
+        });
 
-      if (res.error) {
-        setDraftNotice(`Error: ${res.error}`);
-        toast.error(res.error);
-      } else {
-        if (res.draftId) setCurrentDraftId(res.draftId);
-        if (res.draft) onDraftSaved?.(res.draft);
-        setDraftNotice("Draft saved to workspace.");
-        toast.success("Draft saved to workspace.");
-        setTimeout(() => setDraftNotice(null), 4000);
+        if (res.error) {
+          if (res.notFound) setCurrentDraftId(null);
+          setDraftNotice(`Error: ${res.error}`);
+          toast.error(res.error);
+        } else {
+          if (res.draftId) setCurrentDraftId(res.draftId);
+          if (res.draft) onDraftSaved?.(res.draft);
+          setDraftNotice("Draft saved to workspace.");
+          toast.success("Draft saved to workspace.");
+          setTimeout(() => setDraftNotice(null), 4000);
+        }
+      } catch (err) {
+        const msg = formatClientActionError(err, "Failed to save draft.");
+        setDraftNotice(`Error: ${msg}`);
+        toast.error(msg);
       }
     });
   };
@@ -238,43 +251,48 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
       return;
     }
     setIsGeneratingTags(true);
-    const res = await regenerateTagsAction(title, description);
-    setIsGeneratingTags(false);
-    if (res.success && res.data) {
-      setTags(res.data);
-      toast.success(`Generated ${res.data.length} search tags.`);
-    } else if (res.suggestSettingsKey) {
-      toast.custom(
-        (t) => (
-          <div className="pointer-events-auto max-w-sm w-full bg-white border border-rose-200 rounded-[8px] shadow-apple-card p-3.5 text-xs space-y-2">
-            <div className="flex items-start gap-2 text-rose-800">
-              <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              <p className="font-medium leading-snug">
-                {res.error || "Gemini API failed. Add your own free API key in Settings."}
-              </p>
+    try {
+      const res = await regenerateTagsAction(title, description);
+      if (res.success && res.data) {
+        setTags(res.data);
+        toast.success(`Generated ${res.data.length} search tags.`);
+      } else if (res.suggestSettingsKey) {
+        toast.custom(
+          (t) => (
+            <div className="pointer-events-auto max-w-sm w-full bg-white border border-rose-200 rounded-[8px] shadow-apple-card p-3.5 text-xs space-y-2">
+              <div className="flex items-start gap-2 text-rose-800">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <p className="font-medium leading-snug">
+                  {res.error || "Gemini API failed. Add your own free API key in Settings."}
+                </p>
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => toast.dismiss(t.id)}
+                  className="px-2.5 py-1 text-[11.5px] text-neutral-600 hover:text-neutral-900 cursor-pointer"
+                >
+                  Dismiss
+                </button>
+                <Link
+                  href="/settings"
+                  onClick={() => toast.dismiss(t.id)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-neutral-900 text-white text-[11.5px] font-medium hover:bg-neutral-800"
+                >
+                  <span>Open Settings</span>
+                </Link>
+              </div>
             </div>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => toast.dismiss(t.id)}
-                className="px-2.5 py-1 text-[11.5px] text-neutral-600 hover:text-neutral-900 cursor-pointer"
-              >
-                Dismiss
-              </button>
-              <Link
-                href="/settings"
-                onClick={() => toast.dismiss(t.id)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[4px] bg-neutral-900 text-white text-[11.5px] font-medium hover:bg-neutral-800"
-              >
-                <span>Open Settings</span>
-              </Link>
-            </div>
-          </div>
-        ),
-        { duration: 7000 }
-      );
-    } else {
-      toast.error(res.error || "Failed to generate tags.");
+          ),
+          { duration: 7000 }
+        );
+      } else {
+        toast.error(res.error || "Failed to generate tags.");
+      }
+    } catch (err) {
+      toast.error(formatClientActionError(err, "Failed to generate tags."));
+    } finally {
+      setIsGeneratingTags(false);
     }
   };
 
@@ -352,9 +370,17 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
         file_size_bytes: videoFile.size,
       });
 
-      const draftId = draftRes.draftId || currentDraftId;
-      if (draftId) setCurrentDraftId(draftId);
-      if (draftRes.draft) onDraftSaved?.(draftRes.draft);
+      if (draftRes.error || !draftRes.draftId) {
+        if (draftRes.notFound) setCurrentDraftId(null);
+        const msg = draftRes.error || "Could not prepare video draft for distribution.";
+        setDraftNotice(`Error: ${msg}`);
+        toast.error(msg);
+        setIsProgressModalOpen(false);
+        return;
+      }
+
+      const draftId = draftRes.draftId;
+      setCurrentDraftId(draftId);
 
       // 2. Select target channels
       const targetChannels = isRetryOnly
@@ -432,9 +458,15 @@ export const UploadWizard: React.FC<UploadWizardProps> = ({
       } else {
         toast.success(scheduledTarget ? "Scheduled release queued!" : "Video distribution finished!");
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Distribution failed:", err);
-      toast.error(err?.message || "Distribution failed.");
+      toast.error(
+        isStaleDeploymentError(err)
+          ? STALE_DEPLOY_MESSAGE
+          : err instanceof Error
+          ? err.message
+          : "Distribution failed."
+      );
     } finally {
       setIsDispatching(false);
     }

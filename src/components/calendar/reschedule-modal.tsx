@@ -6,9 +6,11 @@ import toast from "react-hot-toast";
 import { AppleButton } from "@/components/ui/apple/button";
 import { ConfirmModal } from "@/components/ui/confirm-modal";
 import { ChannelAvatar } from "@/components/ui/channel-avatar";
+import { LocalTime } from "@/components/ui/local-time";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import { rescheduleDropAction, cancelScheduledDropAction } from "@/app/actions/calendar";
 import { retryScheduledTaskAction } from "@/app/actions/tasks";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import {
   getScheduleBounds,
   validateScheduleTimestamp,
@@ -95,22 +97,28 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
     setIsUpdating(true);
     setErrorMessage(null);
 
-    const isoString = new Date(selectedDateTime).toISOString();
-    const res = await rescheduleDropAction(drop.draftId, isoString, drop.id);
-    setIsUpdating(false);
-    setConfirmAction(null);
-
-    if (res.success) {
-      if (res.warning) {
-        toast(res.warning, { duration: 5000 });
+    try {
+      const isoString = new Date(selectedDateTime).toISOString();
+      const res = await rescheduleDropAction(drop.draftId, isoString, drop.id);
+      if (res.success) {
+        if (res.warning) {
+          toast(res.warning, { duration: 5000 });
+        } else {
+          toast.success("Scheduled drop updated.");
+        }
+        onRescheduled(drop.id, drop.draftId, isoString);
+        onClose();
       } else {
-        toast.success("Scheduled drop updated.");
+        setErrorMessage(res.error || "Failed to update scheduled drop.");
+        toast.error(res.error || "Failed to update scheduled drop.");
       }
-      onRescheduled(drop.id, drop.draftId, isoString);
-      onClose();
-    } else {
-      setErrorMessage(res.error || "Failed to update scheduled drop.");
-      toast.error(res.error || "Failed to update scheduled drop.");
+    } catch (err) {
+      const msg = formatClientActionError(err, "Failed to update scheduled drop.");
+      setErrorMessage(msg);
+      toast.error(msg);
+    } finally {
+      setIsUpdating(false);
+      setConfirmAction(null);
     }
   };
 
@@ -118,37 +126,49 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
     setIsCancelling(true);
     setErrorMessage(null);
 
-    const res = await cancelScheduledDropAction(drop.draftId, drop.id);
-    setIsCancelling(false);
-    setConfirmAction(null);
-
-    if (res.success) {
-      if (res.warning) {
-        toast(res.warning, { duration: 5000 });
+    try {
+      const res = await cancelScheduledDropAction(drop.draftId, drop.id);
+      if (res.success) {
+        if (res.warning) {
+          toast(res.warning, { duration: 5000 });
+        } else {
+          toast.success("Scheduled drop cancelled.");
+        }
+        onCancelled(drop.id, drop.draftId);
+        onClose();
       } else {
-        toast.success("Scheduled drop cancelled.");
+        setErrorMessage(res.error || "Failed to cancel scheduled drop.");
+        toast.error(res.error || "Failed to cancel scheduled drop.");
       }
-      onCancelled(drop.id, drop.draftId);
-      onClose();
-    } else {
-      setErrorMessage(res.error || "Failed to cancel scheduled drop.");
-      toast.error(res.error || "Failed to cancel scheduled drop.");
+    } catch (err) {
+      const msg = formatClientActionError(err, "Failed to cancel scheduled drop.");
+      setErrorMessage(msg);
+      toast.error(msg);
+    } finally {
+      setIsCancelling(false);
+      setConfirmAction(null);
     }
   };
 
   const handleRetryFailedDrop = async () => {
     setIsRetrying(true);
     setErrorMessage(null);
-    const res = await retryScheduledTaskAction(drop.id);
-    setIsRetrying(false);
-
-    if (res.success) {
-      toast.success("Task re-queued. It will run on the next worker cycle.");
-      onRetried?.(drop.id);
-      onClose();
-    } else {
-      setErrorMessage(res.error || "Could not re-queue this drop.");
-      toast.error(res.error || "Could not re-queue this drop.");
+    try {
+      const res = await retryScheduledTaskAction(drop.id);
+      if (res.success) {
+        toast.success("Task re-queued. It will run on the next worker cycle.");
+        onRetried?.(drop.id);
+        onClose();
+      } else {
+        setErrorMessage(res.error || "Could not re-queue this drop.");
+        toast.error(res.error || "Could not re-queue this drop.");
+      }
+    } catch (err) {
+      const msg = formatClientActionError(err, "Could not re-queue this drop.");
+      setErrorMessage(msg);
+      toast.error(msg);
+    } finally {
+      setIsRetrying(false);
     }
   };
 
@@ -275,6 +295,17 @@ export const RescheduleModal: React.FC<RescheduleModalProps> = ({
                 <span>{drop.status}</span>
               </span>
             </div>
+
+            {drop.createdAt && (
+              <div className="flex items-center gap-1.5 text-[11px] text-neutral-500 tabular-nums">
+                <span>Created:</span>
+                <LocalTime
+                  date={drop.createdAt}
+                  format="full"
+                  className="font-medium text-neutral-700"
+                />
+              </div>
+            )}
 
             {sanitizeSafeHttpUrl(drop.platformVideoUrl) && (
               <a

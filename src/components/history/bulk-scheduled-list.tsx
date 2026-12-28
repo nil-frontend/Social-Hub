@@ -13,6 +13,7 @@ import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import { deleteBatchAction } from "@/app/actions/batch-scheduled";
 import { buildFeedbackErrorUrl } from "@/lib/utils/error-hints";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import type { ScheduledBatchGroup, ScheduledBatchItem } from "@/types/batch-scheduled";
 import {
   Layers,
@@ -132,6 +133,8 @@ export function BulkScheduledList({ batches: initialBatches }: BulkScheduledList
       } else {
         toast.error(res.error || "Could not delete batch.");
       }
+    } catch (err) {
+      toast.error(formatClientActionError(err, "Could not delete batch."));
     } finally {
       setIsDeleting(false);
     }

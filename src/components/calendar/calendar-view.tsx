@@ -7,6 +7,7 @@ import { CalendarHeader } from "@/components/calendar/calendar-header";
 import { CalendarGrid } from "@/components/calendar/calendar-grid";
 import { RescheduleModal } from "@/components/calendar/reschedule-modal";
 import { clearUnqueuedTargetDraftsAction } from "@/app/actions/calendar";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import type { CalendarDrop, CalendarViewMode } from "@/types/calendar";
 
 interface CalendarViewProps {
@@ -150,14 +151,19 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ initialDrops }) => {
 
   const handleClearTargetQueue = async () => {
     setIsClearingTargetQueue(true);
-    const res = await clearUnqueuedTargetDraftsAction();
-    setIsClearingTargetQueue(false);
-    if (res.success) {
-      setDrops((prev) => prev.filter((d) => d.channelName !== "Target Queue"));
-      toast.success(`Cleared ${res.deletedCount} empty drafts.`);
-      router.refresh();
-    } else {
-      toast.error(res.error || "Failed to clear empty drafts.");
+    try {
+      const res = await clearUnqueuedTargetDraftsAction();
+      if (res.success) {
+        setDrops((prev) => prev.filter((d) => d.channelName !== "Target Queue"));
+        toast.success(`Cleared ${res.deletedCount} empty drafts.`);
+        router.refresh();
+      } else {
+        toast.error(res.error || "Failed to clear empty drafts.");
+      }
+    } catch (err) {
+      toast.error(formatClientActionError(err, "Failed to clear empty drafts."));
+    } finally {
+      setIsClearingTargetQueue(false);
     }
   };
 

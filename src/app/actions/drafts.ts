@@ -43,7 +43,7 @@ const batchDraftItemSchema = z.object({
   customTags: z.array(z.string().max(60)).max(50).optional(),
   hostedVideoUrl: z
     .string()
-    .max(1000)
+    .max(2048)
     .optional()
     .transform((val) => sanitizeSafeHttpsUrl(val) || undefined),
   scheduledAt: z.string().datetime({ offset: true }),
@@ -80,7 +80,12 @@ const saveBatchDraftSchema = z.object({
  */
 export async function saveVideoDraft(
   draft: Partial<VideoDraft> & { title: string }
-): Promise<{ draftId: string | null; draft?: VideoDraft | null; error: string | null }> {
+): Promise<{
+  draftId: string | null;
+  draft?: VideoDraft | null;
+  error: string | null;
+  notFound?: boolean;
+}> {
   try {
     const auth = await requireApprovedUser();
     if (!auth.ok) {
@@ -130,9 +135,17 @@ export async function saveVideoDraft(
         .eq("id", clean.id)
         .eq("user_id", user.id)
         .select("*")
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
+      if (!data) {
+        return {
+          draftId: null,
+          draft: null,
+          error: "This draft no longer exists. Click Save Draft again to save as a new draft.",
+          notFound: true,
+        };
+      }
       revalidatePath("/upload");
       return {
         draftId: (data as VideoDraft | null)?.id || clean.id,
@@ -154,9 +167,9 @@ export async function saveVideoDraft(
         error: null,
       };
     }
-  } catch (err: any) {
-    console.error("Error saving video draft:", err);
-    return { draftId: null, draft: null, error: err?.message || "Failed to save draft" };
+  } catch (err: unknown) {
+    console.error("Error saving video draft:", err instanceof Error ? err.message : err);
+    return { draftId: null, draft: null, error: "Could not save draft. Please try again." };
   }
 }
 
@@ -174,7 +187,12 @@ export async function saveBatchDraft(input: {
   original_filename?: string | null;
   file_size_bytes?: number | null;
   batch_payload: BatchDraftPayload;
-}): Promise<{ draftId: string | null; draft: VideoDraft | null; error: string | null }> {
+}): Promise<{
+  draftId: string | null;
+  draft: VideoDraft | null;
+  error: string | null;
+  notFound?: boolean;
+}> {
   try {
     const auth = await requireApprovedUser();
     if (!auth.ok) {
@@ -222,9 +240,17 @@ export async function saveBatchDraft(input: {
         .eq("id", clean.id)
         .eq("user_id", user.id)
         .select("*")
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
+      if (!data) {
+        return {
+          draftId: null,
+          draft: null,
+          error: "This batch draft no longer exists. Click Save Batch Draft again to save a new copy.",
+          notFound: true,
+        };
+      }
       revalidatePath("/upload");
       return {
         draftId: (data as VideoDraft | null)?.id || clean.id,
@@ -246,12 +272,12 @@ export async function saveBatchDraft(input: {
         error: null,
       };
     }
-  } catch (err: any) {
-    console.error("Error saving batch draft:", err);
+  } catch (err: unknown) {
+    console.error("Error saving batch draft:", err instanceof Error ? err.message : err);
     return {
       draftId: null,
       draft: null,
-      error: err?.message || "Failed to save batch draft",
+      error: "Could not save batch draft. Please try again.",
     };
   }
 }

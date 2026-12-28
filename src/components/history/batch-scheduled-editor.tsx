@@ -20,6 +20,7 @@ import {
   rescheduleBatchItemsAction,
   updateScheduledVideoMetadataAction,
 } from "@/app/actions/batch-scheduled";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import {
   STAGGER_INTERVAL_HOURS,
   STAGGER_OPTIONS,
@@ -322,6 +323,8 @@ export function BatchScheduledEditor({ initialBatch }: BatchScheduledEditorProps
         );
       }
       router.refresh();
+    } catch (err) {
+      toast.error(formatClientActionError(err, "Could not reschedule batch timeline."));
     } finally {
       setIsApplyingTimeline(false);
     }
@@ -374,18 +377,22 @@ export function BatchScheduledEditor({ initialBatch }: BatchScheduledEditorProps
 
     // 1. Metadata update (YT, FB, IG caption)
     if (metaDirty) {
-      const metaRes = await updateScheduledVideoMetadataAction({
-        draftId: item.draftId,
-        title: state.title.trim(),
-        description: state.description,
-        tags: state.tags,
-        categoryId: item.categoryId,
-      });
-      if (!metaRes.success) {
-        errors.push(metaRes.error || "Metadata update failed.");
-      } else {
-        successes.push(`Metadata (${metaRes.updatedChannels.join(", ")})`);
-        notes.push(...metaRes.warnings);
+      try {
+        const metaRes = await updateScheduledVideoMetadataAction({
+          draftId: item.draftId,
+          title: state.title.trim(),
+          description: state.description,
+          tags: state.tags,
+          categoryId: item.categoryId,
+        });
+        if (!metaRes.success) {
+          errors.push(metaRes.error || "Metadata update failed.");
+        } else {
+          successes.push(`Metadata (${metaRes.updatedChannels.join(", ")})`);
+          notes.push(...metaRes.warnings);
+        }
+      } catch (err) {
+        errors.push(formatClientActionError(err, "Metadata update failed."));
       }
     }
 
@@ -419,19 +426,23 @@ export function BatchScheduledEditor({ initialBatch }: BatchScheduledEditorProps
 
     // 3. Schedule update
     if (timeDirty) {
-      const reschedRes = await rescheduleBatchItemsAction({
-        items: [
-          {
-            draftId: item.draftId,
-            scheduledPublishAt: new Date(state.scheduledLocal).toISOString(),
-          },
-        ],
-      });
-      if (!reschedRes.success) {
-        errors.push(reschedRes.error || "Reschedule failed.");
-      } else {
-        successes.push("Schedule time");
-        notes.push(...reschedRes.warnings);
+      try {
+        const reschedRes = await rescheduleBatchItemsAction({
+          items: [
+            {
+              draftId: item.draftId,
+              scheduledPublishAt: new Date(state.scheduledLocal).toISOString(),
+            },
+          ],
+        });
+        if (!reschedRes.success) {
+          errors.push(reschedRes.error || "Reschedule failed.");
+        } else {
+          successes.push("Schedule time");
+          notes.push(...reschedRes.warnings);
+        }
+      } catch (err) {
+        errors.push(formatClientActionError(err, "Reschedule failed."));
       }
     }
 
@@ -512,6 +523,8 @@ export function BatchScheduledEditor({ initialBatch }: BatchScheduledEditorProps
       } else {
         toast.error(res.error || "Failed to cancel scheduled drop.");
       }
+    } catch (err) {
+      toast.error(formatClientActionError(err, "Failed to cancel scheduled drop."));
     } finally {
       setIsCancelling(false);
     }
@@ -543,6 +556,8 @@ export function BatchScheduledEditor({ initialBatch }: BatchScheduledEditorProps
       } else {
         toast.error(res.error || "Could not delete batch.");
       }
+    } catch (err) {
+      toast.error(formatClientActionError(err, "Could not delete batch."));
     } finally {
       setIsDeletingBatch(false);
     }

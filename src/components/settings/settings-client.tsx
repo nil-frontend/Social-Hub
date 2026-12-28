@@ -22,6 +22,7 @@ import { InstallAppButton } from "@/components/providers/pwa-provider";
 import { GeminiGuideModal } from "@/components/settings/gemini-guide-modal";
 import { DangerZoneCard } from "@/components/settings/danger-zone-card";
 import { McpTokensCard } from "@/components/settings/mcp-tokens-card";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import type { McpApiToken } from "@/types/database";
 import {
   updateDisplayNameAction,
@@ -76,15 +77,19 @@ export const SettingsClient: React.FC<SettingsClientProps> = ({
     }
 
     setIsSavingName(true);
-    const res = await updateDisplayNameAction(displayName);
-    setIsSavingName(false);
-
-    if (res.success) {
-      if (res.displayName) setDisplayName(res.displayName);
-      toast.success("Display name updated.");
-      router.refresh();
-    } else {
-      toast.error(res.error || "Failed to update display name.");
+    try {
+      const res = await updateDisplayNameAction(displayName);
+      if (res.success) {
+        if (res.displayName) setDisplayName(res.displayName);
+        toast.success("Display name updated.");
+        router.refresh();
+      } else {
+        toast.error(res.error || "Failed to update display name.");
+      }
+    } catch (err) {
+      toast.error(formatClientActionError(err, "Failed to update display name."));
+    } finally {
+      setIsSavingName(false);
     }
   };
 
@@ -96,32 +101,40 @@ export const SettingsClient: React.FC<SettingsClientProps> = ({
     }
 
     setIsUpdatingPassword(true);
-    const res = await updatePasswordAction({
-      currentPassword,
-      newPassword,
-      confirmPassword,
-    });
-    setIsUpdatingPassword(false);
-
-    if (res.success) {
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      toast.success("Password updated successfully.");
-    } else {
-      toast.error(res.error || "Failed to update password.");
+    try {
+      const res = await updatePasswordAction({
+        currentPassword,
+        newPassword,
+        confirmPassword,
+      });
+      if (res.success) {
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        toast.success("Password updated successfully.");
+      } else {
+        toast.error(res.error || "Failed to update password.");
+      }
+    } catch (err) {
+      toast.error(formatClientActionError(err, "Failed to update password."));
+    } finally {
+      setIsUpdatingPassword(false);
     }
   };
 
   const handleSendResetEmail = async () => {
     setIsSendingResetEmail(true);
-    const res = await sendPasswordResetEmailAction();
-    setIsSendingResetEmail(false);
-
-    if (res.success) {
-      toast.success(`Password reset link sent to ${initialData.email}`);
-    } else {
-      toast.error(res.error || "Failed to send reset email.");
+    try {
+      const res = await sendPasswordResetEmailAction();
+      if (res.success) {
+        toast.success(`Password reset link sent to ${initialData.email}`);
+      } else {
+        toast.error(res.error || "Failed to send reset email.");
+      }
+    } catch (err) {
+      toast.error(formatClientActionError(err, "Failed to send reset email."));
+    } finally {
+      setIsSendingResetEmail(false);
     }
   };
 
@@ -133,37 +146,45 @@ export const SettingsClient: React.FC<SettingsClientProps> = ({
     }
 
     setIsVerifyingKey(true);
-    const res = await saveAndVerifyGeminiKeyAction(geminiKeyInput);
-    setIsVerifyingKey(false);
-
-    if (res.success) {
-      setGeminiKeyInput("");
-      setGeminiKeyHint(res.hint || "••••••••");
-      setGeminiKeyUpdatedAt(res.updatedAt || new Date().toISOString());
-      setVerifiedModel(res.model || "gemini-4-hydrogen");
-      toast.success(
-        `Gemini API key verified${res.model ? ` (${res.model})` : ""} and saved.`
-      );
-      router.refresh();
-    } else {
-      toast.error(res.error || "Gemini API key verification failed.");
+    try {
+      const res = await saveAndVerifyGeminiKeyAction(geminiKeyInput);
+      if (res.success) {
+        setGeminiKeyInput("");
+        setGeminiKeyHint(res.hint || "••••••••");
+        setGeminiKeyUpdatedAt(res.updatedAt || new Date().toISOString());
+        setVerifiedModel(res.model || "gemini-4-hydrogen");
+        toast.success(
+          `Gemini API key verified${res.model ? ` (${res.model})` : ""} and saved.`
+        );
+        router.refresh();
+      } else {
+        toast.error(res.error || "Gemini API key verification failed.");
+      }
+    } catch (err) {
+      toast.error(formatClientActionError(err, "Gemini API key verification failed."));
+    } finally {
+      setIsVerifyingKey(false);
     }
   };
 
   const handleRemoveKey = async () => {
     setIsRemovingKey(true);
-    const res = await removeGeminiKeyAction();
-    setIsRemovingKey(false);
-    setIsRemoveConfirmOpen(false);
-
-    if (res.success) {
-      setGeminiKeyHint(null);
-      setGeminiKeyUpdatedAt(null);
-      setVerifiedModel(null);
-      toast.success("Personal Gemini API key removed.");
-      router.refresh();
-    } else {
-      toast.error(res.error || "Failed to remove API key.");
+    try {
+      const res = await removeGeminiKeyAction();
+      if (res.success) {
+        setGeminiKeyHint(null);
+        setGeminiKeyUpdatedAt(null);
+        setVerifiedModel(null);
+        toast.success("Personal Gemini API key removed.");
+        router.refresh();
+      } else {
+        toast.error(res.error || "Failed to remove API key.");
+      }
+    } catch (err) {
+      toast.error(formatClientActionError(err, "Failed to remove API key."));
+    } finally {
+      setIsRemovingKey(false);
+      setIsRemoveConfirmOpen(false);
     }
   };
 

@@ -23,6 +23,7 @@ import {
   type AdminErrorReportRow,
   type AdminFailedTaskRow,
 } from "@/app/actions/admin";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import type { ErrorReportStatus } from "@/types/database";
 
 type ReportsSubTab = "all" | "bug" | "feature" | "task_failures";
@@ -70,18 +71,22 @@ export const AdminReportsTab: React.FC<AdminReportsTabProps> = ({
     e.preventDefault();
     if (!triageTarget) return;
     startTransition(async () => {
-      const res = await updateErrorReportStatusAction({
-        reportId: triageTarget.id,
-        status: triageStatus,
-        adminNote: triageNote.trim() || null,
-      });
-      if (!res.success) {
-        toast.error(res.error || "Could not update report status.");
-        return;
+      try {
+        const res = await updateErrorReportStatusAction({
+          reportId: triageTarget.id,
+          status: triageStatus,
+          adminNote: triageNote.trim() || null,
+        });
+        if (!res.success) {
+          toast.error(res.error || "Could not update report status.");
+          return;
+        }
+        toast.success(`Report marked ${triageStatus}`);
+        setTriageTarget(null);
+        onRefresh();
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Could not update report status."));
       }
-      toast.success(`Report marked ${triageStatus}`);
-      setTriageTarget(null);
-      onRefresh();
     });
   };
 

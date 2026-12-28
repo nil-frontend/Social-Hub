@@ -6,6 +6,7 @@ import { AppleButton } from "@/components/ui/apple/button";
 import { AppleCard } from "@/components/ui/apple/card";
 import { AppleBadge } from "@/components/ui/apple/badge";
 import { generateVideoMetadataAction } from "@/app/actions/ai";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import type { GeneratedMetadataOutput } from "@/lib/ai/gemini-client";
 import {
   Sparkles,
@@ -81,13 +82,19 @@ export const AIMetadataModal: React.FC<AIMetadataModalProps> = ({
     setErrorMessage(null);
     setSuggestSettingsKey(false);
 
-    const res = await generateVideoMetadataAction({
-      topicOrSummary: topic,
-      tone,
-      durationSeconds,
-    });
-
-    setIsGenerating(false);
+    let res: Awaited<ReturnType<typeof generateVideoMetadataAction>>;
+    try {
+      res = await generateVideoMetadataAction({
+        topicOrSummary: topic,
+        tone,
+        durationSeconds,
+      });
+    } catch (err) {
+      setErrorMessage(formatClientActionError(err, "Failed to generate metadata."));
+      return;
+    } finally {
+      setIsGenerating(false);
+    }
 
     if (!res.success || !res.data) {
       setErrorMessage(res.error || "Failed to generate metadata.");

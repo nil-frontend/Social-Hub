@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import toast from "react-hot-toast";
 import { MetricSummaryCard } from "@/components/analytics/metric-summary-card";
 import { PerformanceChart } from "@/components/analytics/performance-chart";
 import { PlatformDistributionChart } from "@/components/analytics/platform-distribution-chart";
@@ -11,6 +12,7 @@ import { ReleaseSlotInsights } from "@/components/analytics/release-slot-insight
 import { AlertBanner } from "@/components/ui/alert-banner";
 import { AppleButton } from "@/components/ui/apple/button";
 import { getCrossPlatformAnalyticsAction } from "@/app/actions/analytics";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import {
   buildDailyTimeline,
   computeOptimalReleaseSlots,
@@ -45,9 +47,15 @@ export const AnalyticsView: React.FC<AnalyticsViewProps> = ({ initialSummary }) 
     setTimeRange(range);
     const reqId = ++requestIdRef.current;
     startTransition(async () => {
-      const updated = await getCrossPlatformAnalyticsAction(range, clientTz || undefined);
-      if (reqId === requestIdRef.current) {
-        setSummary(updated);
+      try {
+        const updated = await getCrossPlatformAnalyticsAction(range, clientTz || undefined);
+        if (reqId === requestIdRef.current) {
+          setSummary(updated);
+        }
+      } catch (err) {
+        if (reqId === requestIdRef.current) {
+          toast.error(formatClientActionError(err, "Could not load analytics for this range."));
+        }
       }
     });
   };

@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
 import { getGoogleAuthUrl } from "@/lib/youtube/oauth";
 import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
 import { attachOAuthStateCookie, generateOAuthState } from "@/lib/security/oauth-state";

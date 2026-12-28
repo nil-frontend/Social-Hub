@@ -176,6 +176,7 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
           <div className="min-w-0 flex-1 space-y-0.5">
             <input
               type="text"
+              maxLength={150}
               value={item.title}
               onChange={(e) => onTitleChange(item.id, e.target.value)}
               className="w-full text-[13px] font-semibold text-neutral-900 bg-transparent border-b border-transparent hover:border-neutral-200 focus:border-neutral-900 outline-none py-0.5 truncate"
@@ -344,6 +345,7 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
               </label>
               <input
                 type="text"
+                maxLength={300}
                 value={item.hook || ""}
                 onChange={(e) => onDetailsChange(item.id, { hook: e.target.value })}
                 placeholder="Wait until the end to see why..."
@@ -357,6 +359,7 @@ export const SortableBatchItem: React.FC<SortableBatchItemProps> = ({
               </label>
               <textarea
                 rows={2}
+                maxLength={5000}
                 value={item.customDescription || ""}
                 onChange={(e) =>
                   onDetailsChange(item.id, { customDescription: e.target.value })

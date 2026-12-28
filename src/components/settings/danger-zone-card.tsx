@@ -6,6 +6,7 @@ import { AlertCircle, AlertTriangle, Trash2, X } from "lucide-react";
 import { deleteOwnAccountAction } from "@/app/actions/settings";
 import { matchesConfirmationEmail } from "@/lib/validation/schemas";
 import { AppleButton } from "@/components/ui/apple/button";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 
 interface DangerZoneCardProps {
   email: string;
@@ -131,17 +132,24 @@ export const DangerZoneCard: React.FC<DangerZoneCardProps> = ({
 
                 setIsDeletingAccount(true);
                 setDeleteError(null);
-                const res = await deleteOwnAccountAction(deleteEmailConfirm);
-                if (!res.success) {
-                  setIsDeletingAccount(false);
-                  const msg = res.error || "Failed to delete account.";
+                try {
+                  const res = await deleteOwnAccountAction(deleteEmailConfirm);
+                  if (!res.success) {
+                    const msg = res.error || "Failed to delete account.";
+                    setDeleteError(msg);
+                    toast.error(msg);
+                    return;
+                  }
+
+                  toast.success("Account deleted permanently.");
+                  window.location.assign("/login");
+                } catch (err) {
+                  const msg = formatClientActionError(err, "Failed to delete account.");
                   setDeleteError(msg);
                   toast.error(msg);
-                  return;
+                } finally {
+                  setIsDeletingAccount(false);
                 }
-
-                toast.success("Account deleted permanently.");
-                window.location.assign("/login");
               }}
               className="p-5 space-y-4 text-xs"
             >

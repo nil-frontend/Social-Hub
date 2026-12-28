@@ -214,12 +214,16 @@ export const BatchUploadProvider: React.FC<{ children: React.ReactNode }> = ({
 
     setIsFinished(true);
 
-    onBatchComplete?.({
-      succeededItemIds,
-      succeededDraftIds,
-      totalCount: queue.length,
-      channelCount: targetChannels.length,
-    });
+    try {
+      onBatchComplete?.({
+        succeededItemIds,
+        succeededDraftIds,
+        totalCount: queue.length,
+        channelCount: targetChannels.length,
+      });
+    } catch (callbackErr) {
+      console.error("[BatchUploadProvider] onBatchComplete failed:", callbackErr);
+    }
 
     if (succeededItemIds.length > 0) {
       router.refresh();

@@ -44,6 +44,7 @@ import {
 } from "@/lib/utils/schedule-bounds";
 import { ScheduleRulesPopover } from "@/components/upload/schedule-rules-popover";
 import { SUPABASE_FREE_FILE_LIMIT_BYTES } from "@/lib/storage/hosted-url";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import type { SocialPlatform } from "@/lib/validation/video-preflight";
 import { ChannelAvatar } from "@/components/ui/channel-avatar";
 import type {
@@ -202,11 +203,12 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
       if (restored.length > 0) setSelectedChannelIds(restored);
     }
     setYoutubePlaylistByChannel(payload.youtubePlaylistByChannel || {});
+    const restoredItems = Array.isArray(payload.items) ? payload.items : [];
     setQueue([]);
-    setPendingDraftItems(Array.isArray(payload.items) ? payload.items : []);
+    setPendingDraftItems(restoredItems);
     setDraftNotice(
-      `Restored batch draft "${draft.title}". Drop the ${payload.items.length} local video file${
-        payload.items.length === 1 ? "" : "s"
+      `Restored batch draft "${draft.title}". Drop the ${restoredItems.length} local video file${
+        restoredItems.length === 1 ? "" : "s"
       } below to auto-reattach all saved titles, tags, and schedules.`
     );
     setErrorMessage(null);
@@ -391,16 +393,25 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
     setIsGeneratingAI(true);
     setErrorMessage(null);
     setSuggestSettingsKey(false);
-    const res = await generateBatchMetadataAction({
-      topicContext,
-      tone,
-      items: queue.map((q) => ({
-        id: q.id,
-        filename: q.file.name,
-        currentTitle: q.title,
-      })),
-    });
-    setIsGeneratingAI(false);
+    let res: Awaited<ReturnType<typeof generateBatchMetadataAction>>;
+    try {
+      res = await generateBatchMetadataAction({
+        topicContext,
+        tone,
+        items: queue.map((q) => ({
+          id: q.id,
+          filename: q.file.name,
+          currentTitle: q.title,
+        })),
+      });
+    } catch (err) {
+      const msg = formatClientActionError(err, "Failed to generate batch metadata.");
+      setErrorMessage(msg);
+      toast.error(msg);
+      return;
+    } finally {
+      setIsGeneratingAI(false);
+    }
 
     if (!res.success || !res.data) {
       const msg = res.error || "Failed to generate batch metadata.";
@@ -526,8 +537,9 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
     const selectedSet = new Set(stateSnapshot.selectedChannelIds);
     const cleanPlaylists: Record<string, string> = {};
     for (const [chId, plId] of Object.entries(stateSnapshot.youtubePlaylistByChannel)) {
-      if (selectedSet.has(chId) && plId && plId.trim().length >= 8) {
-        cleanPlaylists[chId] = plId.trim();
+      const trimmedPl = plId ? plId.trim() : "";
+      if (selectedSet.has(chId) && /^[a-zA-Z0-9_-]{8,64}$/.test(trimmedPl)) {
+        cleanPlaylists[chId] = trimmedPl;
       }
     }
 
@@ -573,6 +585,7 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
       const res = await saveBatchDraft(payload);
 
       if (res.error) {
+        if (res.notFound) setCurrentBatchDraftId(null);
         toast.error(res.error);
         setErrorMessage(res.error);
       } else {
@@ -584,8 +597,10 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
             : `Saved batch draft (${combinedItems.length} videos).`
         );
       }
-    } catch {
-      toast.error("Failed to save batch draft.");
+    } catch (err) {
+      const msg = formatClientActionError(err, "Failed to save batch draft.");
+      toast.error(msg);
+      setErrorMessage(msg);
     } finally {
       setIsSavingDrafts(false);
     }
@@ -706,14 +721,26 @@ export const BatchUploadWizard: React.FC<BatchUploadWizardProps> = ({
 
           if (remainingCombined.length === 0) {
             setCurrentBatchDraftId(null);
-            void deleteVideoDraft(activeDraftId).then((ok) => {
-              if (ok) onDraftDeleted?.(activeDraftId);
-            });
+            void deleteVideoDraft(activeDraftId)
+              .then((ok) => {
+                if (ok) onDraftDeleted?.(activeDraftId);
+              })
+              .catch(() => {
+                // Non-fatal post-dispatch cleanup
+              });
           } else {
             const updatedPayload = buildBatchDraftPayload(remainingCombined, snap);
-            void saveBatchDraft(updatedPayload).then((res) => {
-              if (res.draft) onDraftSaved?.(res.draft);
-            });
+            void saveBatchDraft(updatedPayload)
+              .then((res) => {
+                if (res.error) {
+                  toast.error(res.error);
+                } else if (res.draft) {
+                  onDraftSaved?.(res.draft);
+                }
+              })
+              .catch((err) => {
+                toast.error(formatClientActionError(err, "Could not update remaining batch draft."));
+              });
           }
         }
         setSuccessMessage(

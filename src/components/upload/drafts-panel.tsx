@@ -9,6 +9,7 @@ import { LocalTime } from "@/components/ui/local-time";
 import { PaginationBar } from "@/components/ui/pagination-bar";
 import { deleteVideoDraft } from "@/app/actions/drafts";
 import { formatBytes } from "@/lib/utils";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import type { VideoDraft } from "@/types/database";
 import {
   Bookmark,
@@ -58,8 +59,8 @@ export const DraftsPanel: React.FC<DraftsPanelProps> = ({
       } else {
         toast.error("Failed to delete draft.");
       }
-    } catch {
-      toast.error("Failed to delete draft.");
+    } catch (err) {
+      toast.error(formatClientActionError(err, "Failed to delete draft."));
     } finally {
       setDeletingId(null);
     }

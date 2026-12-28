@@ -26,6 +26,7 @@ import {
   buildSafeFacebookProfileUrl,
   formatFacebookProfileDisplay,
 } from "@/lib/meta/facebook-profile";
+import { formatClientActionError } from "@/lib/utils/server-action-error";
 import type { FacebookTesterRequest } from "@/types/database";
 
 interface FacebookTesterCardProps {
@@ -58,34 +59,42 @@ export const FacebookTesterCard: React.FC<FacebookTesterCardProps> = ({
     }
 
     startTransition(async () => {
-      const res = await submitFacebookTesterRequestAction(trimmed);
-      if (!res.success || !res.request) {
-        toast.error(res.error || "Failed to submit Facebook Profile ID.");
-        return;
-      }
+      try {
+        const res = await submitFacebookTesterRequestAction(trimmed);
+        if (!res.success || !res.request) {
+          toast.error(res.error || "Failed to submit Facebook Profile ID.");
+          return;
+        }
 
-      setRequests((prev) => [res.request!, ...prev]);
-      setInput("");
-      toast.success(
-        `${formatFacebookProfileDisplay(res.request.facebook_profile_id)} submitted for tester invite.`
-      );
-      setGuideState({
-        open: true,
-        profileId: res.request.facebook_profile_id,
-        status: "pending_admin",
-      });
+        setRequests((prev) => [res.request!, ...prev]);
+        setInput("");
+        toast.success(
+          `${formatFacebookProfileDisplay(res.request.facebook_profile_id)} submitted for tester invite.`
+        );
+        setGuideState({
+          open: true,
+          profileId: res.request.facebook_profile_id,
+          status: "pending_admin",
+        });
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Failed to submit Facebook Profile ID."));
+      }
     });
   };
 
   const handleCancel = (id: string, profileId: string) => {
     startTransition(async () => {
-      const res = await cancelFacebookTesterRequestAction(id);
-      if (!res.success) {
-        toast.error(res.error || "Could not cancel request.");
-        return;
+      try {
+        const res = await cancelFacebookTesterRequestAction(id);
+        if (!res.success) {
+          toast.error(res.error || "Could not cancel request.");
+          return;
+        }
+        setRequests((prev) => prev.filter((r) => r.id !== id));
+        toast.success(`Cancelled request for ${formatFacebookProfileDisplay(profileId)}.`);
+      } catch (err) {
+        toast.error(formatClientActionError(err, "Could not cancel request."));
       }
-      setRequests((prev) => prev.filter((r) => r.id !== id));
-      toast.success(`Cancelled request for ${formatFacebookProfileDisplay(profileId)}.`);
     });
   };
 

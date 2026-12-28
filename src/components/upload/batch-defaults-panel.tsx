@@ -278,6 +278,7 @@ export const BatchDefaultsPanel: React.FC<BatchDefaultsPanelProps> = ({
             </div>
             <textarea
               rows={3}
+              maxLength={5000}
               value={defaults.descriptionTemplate}
               onChange={(e) =>
                 onChange({ ...defaults, descriptionTemplate: e.target.value })
