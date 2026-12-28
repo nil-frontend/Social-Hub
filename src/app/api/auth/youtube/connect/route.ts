@@ -33,10 +33,13 @@ export async function GET(request: NextRequest) {
     const response = NextResponse.redirect(authUrl);
     attachOAuthStateCookie(response, "youtube_oauth_state", state);
     return response;
-  } catch (error: any) {
-    console.error("Error starting YouTube OAuth connect:", error);
+  } catch (error: unknown) {
+    console.error(
+      "Error starting YouTube OAuth connect:",
+      error instanceof Error ? error.message : "unknown"
+    );
     const channelsUrl = new URL("/channels", origin);
-    channelsUrl.searchParams.set("error", error?.message || "oauth_init_failed");
+    channelsUrl.searchParams.set("error", "oauth_init_failed");
     return NextResponse.redirect(channelsUrl);
   }
 }

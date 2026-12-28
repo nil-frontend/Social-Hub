@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { exchangeCodeForTokens, fetchChannelProfile, getRedirectUri } from "@/lib/youtube/oauth";
+import {
+  exchangeCodeForTokens,
+  fetchChannelProfile,
+  getRedirectUri,
+  YouTubeOAuthError,
+} from "@/lib/youtube/oauth";
 import { encryptToken } from "@/lib/crypto";
 import { resolveTrustedRequestOrigin } from "@/lib/security/url-safety";
 import { clearOAuthStateCookie, verifyOAuthStateCookie } from "@/lib/security/oauth-state";
@@ -34,8 +38,9 @@ export async function GET(request: NextRequest) {
   }
 
   if (error) {
-    console.error("Google OAuth returned error:", error);
-    channelsUrl.searchParams.set("error", `google_${error}`);
+    const safeGoogleErr = error.replace(/[^a-zA-Z0-9_]/g, "").toLowerCase().slice(0, 48) || "unknown";
+    console.error("Google OAuth returned error:", safeGoogleErr);
+    channelsUrl.searchParams.set("error", `google_${safeGoogleErr}`);
     return redirectWithClear(channelsUrl);
   }
 
@@ -60,13 +65,35 @@ export async function GET(request: NextRequest) {
 
     const redirectUri = getRedirectUri(origin);
     const tokens = await exchangeCodeForTokens(code, redirectUri);
+    if (!tokens.access_token || typeof tokens.access_token !== "string") {
+      throw new YouTubeOAuthError(
+        "youtube_token_exchange_failed",
+        "Google returned an empty access token."
+      );
+    }
+    if (typeof tokens.scope === "string" && tokens.scope.trim().length > 0) {
+      const grantedScopes = new Set(tokens.scope.split(/\s+/));
+      const canUpload =
+        grantedScopes.has("https://www.googleapis.com/auth/youtube.upload") ||
+        grantedScopes.has("https://www.googleapis.com/auth/youtube");
+      if (!canUpload) {
+        throw new YouTubeOAuthError(
+          "youtube_insufficient_permissions",
+          "YouTube upload permission was not granted during Google sign-in."
+        );
+      }
+    }
     const profile = await fetchChannelProfile(tokens.access_token);
 
     const encryptedAccessToken = encryptToken(tokens.access_token);
     const encryptedRefreshToken = tokens.refresh_token
       ? encryptToken(tokens.refresh_token)
       : undefined;
-    const expiresAt = new Date(Date.now() + tokens.expires_in * 1000).toISOString();
+    const expiresInSeconds =
+      Number.isFinite(tokens.expires_in) && tokens.expires_in > 0
+        ? tokens.expires_in
+        : 3600;
+    const expiresAt = new Date(Date.now() + expiresInSeconds * 1000).toISOString();
 
     const accountPayload: Record<string, unknown> = {
       user_id: user.id,
@@ -97,15 +124,18 @@ export async function GET(request: NextRequest) {
       });
 
     if (upsertError) {
-      console.error("Database upsert failed:", upsertError);
-      throw upsertError;
+      console.error("Database upsert failed:", upsertError.message);
+      channelsUrl.searchParams.set("error", "youtube_save_failed");
+      return redirectWithClear(channelsUrl);
     }
 
     const successUrl = new URL("/channels?success=channel_connected", origin);
     return redirectWithClear(successUrl);
   } catch (err: unknown) {
     console.error("Error completing YouTube OAuth connection:", err);
-    channelsUrl.searchParams.set("error", "channel_connect_failed");
+    const errorCode =
+      err instanceof YouTubeOAuthError ? err.code : "youtube_connect_failed";
+    channelsUrl.searchParams.set("error", errorCode);
     return redirectWithClear(channelsUrl);
   }
 }

@@ -13,6 +13,7 @@ import { getMyInstagramTesterRequestsAction } from "@/app/actions/instagram-requ
 import { getMyFacebookTesterRequestsAction } from "@/app/actions/facebook-requests";
 import { PlatformIcon } from "@/components/ui/platform-icon";
 import { safeDecodeURIComponent } from "@/lib/storage/hosted-url";
+import { resolveChannelConnectionError } from "@/lib/channels/oauth-errors";
 import { Plus, AlertCircle, ArrowUpRight, BookOpen } from "lucide-react";
 
 interface ChannelsPageProps {
@@ -23,7 +24,11 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
   const resolvedParams = await searchParams;
   const success = resolvedParams.success as string | undefined;
   const status = resolvedParams.status as string | undefined;
-  const error = resolvedParams.error as string | undefined;
+  const error =
+    typeof resolvedParams.error === "string" ? resolvedParams.error : undefined;
+  const channelError = error
+    ? resolveChannelConnectionError(safeDecodeURIComponent(error))
+    : null;
   const connectedPages = resolvedParams.connected_pages as string | undefined;
   const connectedInstagram = resolvedParams.connected_instagram as string | undefined;
   const currentTab = (resolvedParams.tab as string) || "all";
@@ -143,22 +148,42 @@ export default async function ChannelsPage({ searchParams }: ChannelsPageProps) 
           </AlertBanner>
         )}
 
-        {error && (
-          <AlertBanner variant="error" title="Channel connection failed">
-            <div className="space-y-1">
-              <p>{safeDecodeURIComponent(error)}</p>
-              <p className="text-xs opacity-90">
-                Tip: If this happened while connecting Facebook or Instagram, try logging out of your Facebook account on{" "}
+        {channelError && (
+          <AlertBanner
+            variant="error"
+            title={channelError.title}
+            action={
+              channelError.actionHref && channelError.actionLabel ? (
                 <a
-                  href="https://www.facebook.com"
+                  href={channelError.actionHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="underline font-medium"
+                  className="shrink-0"
                 >
-                  facebook.com
-                </a>{" "}
-                first, then try again.
-              </p>
+                  <AppleButton size="sm" variant="secondary" className="whitespace-nowrap">
+                    <span>{channelError.actionLabel}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" />
+                  </AppleButton>
+                </a>
+              ) : undefined
+            }
+          >
+            <div className="space-y-1">
+              <p>{channelError.message}</p>
+              {channelError.showFacebookTip && (
+                <p className="text-xs opacity-90">
+                  Tip: If this happened while connecting Facebook or Instagram, try logging out of your Facebook account on{" "}
+                  <a
+                    href="https://www.facebook.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline font-medium"
+                  >
+                    facebook.com
+                  </a>{" "}
+                  first, then try again.
+                </p>
+              )}
             </div>
           </AlertBanner>
         )}
